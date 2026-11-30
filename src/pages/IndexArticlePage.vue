@@ -51,6 +51,14 @@ const entry = computed(() => getIndexEntry(String(route.params.articleSlug ?? ""
 const renderedMarkdown = computed(() => entry.value ? renderIndexMarkdown(entry.value.markdown) : "");
 
 watchEffect(() => {
-  document.title = entry.value ? `${entry.value.title} | ItemTraxx Index` : "Not Found | ItemTraxx Index";
+  const currentEntry = entry.value;
+  const title = currentEntry?.seoTitle ?? (currentEntry ? `${currentEntry.title} | ItemTraxx Index` : "Not Found | ItemTraxx Index");
+  document.title = title;
+  if (currentEntry) {
+    const description = currentEntry.seoDescription ?? currentEntry.summary;
+    document.querySelector<HTMLMetaElement>('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.setAttribute("content", title);
+    document.querySelector<HTMLMetaElement>('meta[property="og:description"]')?.setAttribute("content", description);
+  }
 });
 </script>

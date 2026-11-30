@@ -142,7 +142,7 @@ test("replaces the app shell while preserving built scripts", () => {
   assert.match(output, /data-agent-prerendered="true"/);
   assert.match(output, /<h1>The people and thinking behind ItemTraxx\.<\/h1>/);
   assert.match(output, /src="\/assets\/index\.js"/);
-  assert.match(output, /<title>About \| ItemTraxx<\/title>/);
+  assert.match(output, /<title>About ItemTraxx \| Inventory Checkout for Teams<\/title>/);
   assert.match(output, /href="https:\/\/itemtraxx\.com\/about"/);
   assert.doesNotMatch(output, /<div id="app"><\/div>/);
 });

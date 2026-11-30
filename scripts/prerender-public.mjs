@@ -38,10 +38,12 @@ const makePage = (page) => ({
   links: page.links ?? sharedLinks,
 });
 
-const legalDocumentPage = ({ slug, name, description, summary, audience }) => ({
+const legalDocumentPage = ({ slug, name, description, summary, audience, seoTitle, seoDescription }) => ({
   path: `/legal/${slug}`,
-  title: `${name} | ItemTraxx`,
-  description,
+  title: seoTitle ?? `${name} | ItemTraxx`,
+  description: seoDescription ?? description,
+  twitterTitle: `${name} | ItemTraxx`,
+  twitterDescription: description,
   eyebrow: "ItemTraxx Legal Center",
   heading: name,
   paragraphs: [
@@ -70,6 +72,8 @@ const LEGAL_DOCUMENT_PAGES = [
     slug: "privacy",
     name: "Privacy Policy",
     description: "What personal information ItemTraxx collects, why, who receives it, how long it is kept, and your choices.",
+    seoTitle: "ItemTraxx Privacy Policy | Data Use & Choices",
+    seoDescription: "Learn what personal information ItemTraxx collects, why it is used, who receives it, how long it is kept and your choices.",
     summary: "The ItemTraxx Privacy Policy explains what personal information is collected through the website and application, why it is collected, which providers receive it, how long it is kept, and the choices and rights available to people, including California residents.",
     audience: "website and application users",
   }),
@@ -98,6 +102,8 @@ const LEGAL_DOCUMENT_PAGES = [
     slug: "cookies",
     name: "Cookie Notice",
     description: "The cookies and browser storage ItemTraxx uses, how long they last, and how cookie choices work.",
+    seoTitle: "ItemTraxx Cookie Notice | Browser Storage Choices",
+    seoDescription: "Learn about essential cookies, optional analytics, browser storage and the choices available on ItemTraxx.",
     summary: "The Cookie Notice lists the essential and optional cookies and browser storage used by ItemTraxx, how long each lasts, how the cookie banner choices are recorded, and how to change them.",
     audience: "website and application users",
   }),
@@ -138,9 +144,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/about",
-    title: "About | ItemTraxx",
+    title: "About ItemTraxx | Inventory Checkout for Teams",
     description:
-      "Learn who ItemTraxx is built for, the inventory problem it addresses, and how the product is operated.",
+      "See how ItemTraxx helps schools and organizations track shared equipment, checkouts, returns, borrowers and item history.",
+    twitterTitle: "About | ItemTraxx",
+    twitterDescription: "Learn who ItemTraxx is built for, the inventory problem it addresses, and how the product is operated.",
     eyebrow: "About ItemTraxx",
     heading: "The people and thinking behind ItemTraxx.",
     paragraphs: [
@@ -163,9 +171,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/contact",
-    title: "Contact | ItemTraxx",
+    title: "Contact ItemTraxx | Sales, Support & Demos",
     description:
-      "Choose the ItemTraxx contact path for demos, sales, support, privacy questions, or security reports.",
+      "Choose the right path for a product demo, pricing, account support, privacy question or security report.",
+    twitterTitle: "Contact | ItemTraxx",
+    twitterDescription: "Choose the ItemTraxx contact path for demos, sales, support, privacy questions, or security reports.",
     eyebrow: "Get in touch",
     heading: "Use the right contact path the first time.",
     paragraphs: [
@@ -263,9 +273,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/login",
-    title: "Login | ItemTraxx",
+    title: "ItemTraxx Login | Sign In to Your Workspace",
     description:
-      "Sign in to ItemTraxx with email and password, your workspace single sign-on provider, or a passkey.",
+      "Sign in to your ItemTraxx inventory workspace with your configured email, single sign-on or passkey method.",
+    twitterTitle: "Login | ItemTraxx",
+    twitterDescription: "Sign in to ItemTraxx with email and password, your workspace single sign-on provider, or a passkey.",
     eyebrow: "ItemTraxx account access",
     heading: "Sign in to your ItemTraxx workspace.",
     paragraphs: [
@@ -363,9 +375,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/faq",
-    title: "FAQ | ItemTraxx",
+    title: "ItemTraxx FAQ: Inventory Checkout & Returns",
     description:
-      "Common ItemTraxx questions about setup, inventory workflows, support, plans, and operational use.",
+      "Find answers about ItemTraxx setup, shared inventory, checkout and returns, access, support and plans.",
+    twitterTitle: "FAQ | ItemTraxx",
+    twitterDescription: "Common ItemTraxx questions about setup, inventory workflows, support, plans, and operational use.",
     eyebrow: "ItemTraxx FAQ",
     heading: "Common questions about ItemTraxx, setup, support, and operations.",
     paragraphs: [
@@ -388,9 +402,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/getting-started",
-    title: "Getting Started | ItemTraxx",
+    title: "Getting Started with ItemTraxx Inventory Tracking",
     description:
-      "Follow the normal ItemTraxx setup path from account access to a first checkout or return.",
+      "Set up account access, choose your workspace, and follow a first item checkout and return with ItemTraxx.",
+    twitterTitle: "Getting Started | ItemTraxx",
+    twitterDescription: "Follow the normal ItemTraxx setup path from account access to a first checkout or return.",
     eyebrow: "Start using ItemTraxx",
     heading: "Get up and running without guessing your way through setup.",
     paragraphs: [
@@ -413,9 +429,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/pricing",
-    title: "Pricing | ItemTraxx",
+    title: "ItemTraxx Pricing for Schools & Organizations",
     description:
-      "Review ItemTraxx plan categories and contact sales for organization, school, district, or individual fit.",
+      "Compare ItemTraxx plan categories for schools, districts, organizations and individuals, then contact sales for fit.",
+    twitterTitle: "Pricing | ItemTraxx",
+    twitterDescription: "Review ItemTraxx plan categories and contact sales for organization, school, district, or individual fit.",
     eyebrow: "Pricing",
     heading: "Simple pricing for teams of any size.",
     paragraphs: [
@@ -438,9 +456,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/legal",
-    title: "Legal Center | ItemTraxx",
+    title: "ItemTraxx Legal Center | Policies & Agreements",
     description:
-      "Read the public ItemTraxx Terms of Service, Data Processing Addendum, Privacy Policy, Student Privacy Notice, Subprocessor Directory, Cookie Notice, and Vulnerability Disclosure Policy.",
+      "Find ItemTraxx terms, privacy policy, data processing addendum, student privacy notice, subprocessors and cookie policy.",
+    twitterTitle: "Legal Center | ItemTraxx",
+    twitterDescription: "Read the public ItemTraxx Terms of Service, Data Processing Addendum, Privacy Policy, Student Privacy Notice, Subprocessor Directory, Cookie Notice, and Vulnerability Disclosure Policy.",
     eyebrow: "ItemTraxx legal center",
     heading: "Public terms and policy references.",
     paragraphs: [
@@ -473,9 +493,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   ...LEGAL_DOCUMENT_PAGES.map((page) => makePage(page)),
   makePage({
     path: "/cookies",
-    title: "Cookies | ItemTraxx",
+    title: "ItemTraxx Cookie Notice | Browser Storage Choices",
     description:
-      "Learn how ItemTraxx describes essential cookies, analytics choices, diagnostics, and browser preferences.",
+      "Learn about essential cookies, optional analytics, browser storage and the choices available on ItemTraxx.",
+    twitterTitle: "Cookies | ItemTraxx",
+    twitterDescription: "Learn how ItemTraxx describes essential cookies, analytics choices, diagnostics, and browser preferences.",
     eyebrow: "ItemTraxx cookie information",
     heading: "Cookies, preferences, and optional telemetry.",
     paragraphs: [
@@ -523,9 +545,11 @@ export const PUBLIC_PRERENDER_PAGES = [
   }),
   makePage({
     path: "/accessibility",
-    title: "Accessibility | ItemTraxx",
+    title: "ItemTraxx Accessibility | Guidance & Feedback",
     description:
-      "Read the public ItemTraxx accessibility guidance and how to report an accessibility barrier.",
+      "Read ItemTraxx accessibility guidance and report a barrier with the affected page, device, browser and steps.",
+    twitterTitle: "Accessibility | ItemTraxx",
+    twitterDescription: "Read the public ItemTraxx accessibility guidance and how to report an accessibility barrier.",
     eyebrow: "ItemTraxx accessibility",
     heading: "Accessibility information and feedback paths.",
     paragraphs: [
@@ -625,11 +649,15 @@ const loadPublishedIndexPages = () => {
     const color = INDEX_COLORS[cover] ?? INDEX_COLORS[INDEX_CATEGORY_COLORS[category]];
     const imageVersion = createHash("sha256").update(`v7:${title}:${color}`).digest("hex").slice(0, 12);
     const summary = metadata.summary?.trim() || `Read ${title} from the ItemTraxx Index.`;
+    const seoTitle = metadata.seotitle?.trim();
+    const seoDescription = metadata.seodescription?.trim();
     const articleParagraphs = readableIndexParagraphs(markdown);
     pages.push(makePage({
       path: `/index/${slug}`,
-      title: `${title} | ItemTraxx Index`,
-      description: summary,
+      title: seoTitle || `${title} | ItemTraxx Index`,
+      description: seoDescription || summary,
+      twitterTitle: `${title} | ItemTraxx Index`,
+      twitterDescription: summary,
       eyebrow: `ItemTraxx Index · ${category}`,
       heading: title,
       socialImage: `/brand/index/${slug}-${imageVersion}.png`,
@@ -769,13 +797,13 @@ export const applyPublicMetadata = (html, page) => {
     result,
     /<meta\s+name="twitter:title"[\s\S]*?\/>/,
     "content",
-    page.title,
+    page.twitterTitle ?? page.title,
   );
   result = replaceTagAttribute(
     result,
     /<meta\s+name="twitter:description"[\s\S]*?\/>/,
     "content",
-    page.description,
+    page.twitterDescription ?? page.description,
   );
   if (page.socialImage) {
     result = replaceTagAttribute(result, /<meta\s+property="og:image"[\s\S]*?\/>/, "content", pageUrl(page.socialImage));

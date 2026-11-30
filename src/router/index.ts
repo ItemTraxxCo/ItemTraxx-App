@@ -6,6 +6,17 @@ import { getWorkspaceState } from "../store/workspaceState";
 import { buildWorkspaceAppUrl, lookupWorkspaceById } from "../services/workspaceService";
 import { sanitizeReturnTo } from "./returnTo";
 
+const LEGAL_ROUTE_SEO_OVERRIDES: Partial<Record<string, { title: string; description: string }>> = {
+  privacy: {
+    title: "ItemTraxx Privacy Policy | Data Use & Choices",
+    description: "Learn what personal information ItemTraxx collects, why it is used, who receives it, how long it is kept and your choices.",
+  },
+  cookies: {
+    title: "ItemTraxx Cookie Notice | Browser Storage Choices",
+    description: "Learn about essential cookies, optional analytics, browser storage and the choices available on ItemTraxx.",
+  },
+};
+
 const isInternalHostRuntime = () =>
   typeof window !== "undefined" &&
   window.location.hostname === "internal.itemtraxx.com";
@@ -30,7 +41,12 @@ const routes: RouteRecordRaw[] = [
     path: "/login",
     name: "public-login",
     component: () => import("../pages/Login.vue"),
-    meta: { public: true, title: "Login | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "ItemTraxx Login | Sign In to Your Workspace",
+      description: "Sign in to your ItemTraxx inventory workspace with your configured email, single sign-on or passkey method.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/access-denied",
@@ -70,22 +86,38 @@ const routes: RouteRecordRaw[] = [
     path: "/forgot-password",
     name: "public-forgot-password",
     component: () => import("../pages/ForgotPassword.vue"),
-    meta: { public: true, title: "Forgot Password | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "Reset Your ItemTraxx Password | Account Help",
+      description: "Request a password reset link for your ItemTraxx account. Contact support if the message does not arrive.",
+    },
   },
   {
     path: "/legal",
     name: "public-legal",
     component: () => import("../pages/Legal.vue"),
-    meta: { public: true, title: "Legal Center | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "ItemTraxx Legal Center | Policies & Agreements",
+      description: "Find ItemTraxx terms, privacy policy, data processing addendum, student privacy notice, subprocessors and cookie policy.",
+      syncOpenGraph: true,
+    },
   },
   // One route per legal document, all rendered from docs/legal/*.md.
-  ...Object.entries(LEGAL_ROUTE_TITLES).map(([slug, title]) => ({
-    path: `/legal/${slug}`,
-    name: `public-legal-${slug}`,
-    component: () => import("../pages/LegalDocumentPage.vue"),
-    props: { docSlug: slug },
-    meta: { public: true, title: `${title} | ItemTraxx` },
-  })),
+  ...Object.entries(LEGAL_ROUTE_TITLES).map(([slug, title]) => {
+    const seo = LEGAL_ROUTE_SEO_OVERRIDES[slug];
+    return {
+      path: `/legal/${slug}`,
+      name: `public-legal-${slug}`,
+      component: () => import("../pages/LegalDocumentPage.vue"),
+      props: { docSlug: slug },
+      meta: {
+        public: true,
+        title: seo?.title ?? `${title} | ItemTraxx`,
+        ...(seo ? { description: seo.description, syncOpenGraph: true } : {}),
+      },
+    };
+  }),
   // Legacy aliases permanently redirect to their canonical legal documents.
   { path: "/privacy", redirect: "/legal/privacy" },
   { path: "/cookies", redirect: "/legal/cookies" },
@@ -94,7 +126,12 @@ const routes: RouteRecordRaw[] = [
     path: "/pricing",
     name: "public-pricing",
     component: () => import("../pages/Pricing.vue"),
-    meta: { public: true, title: "Pricing | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "ItemTraxx Pricing for Schools & Organizations",
+      description: "Compare ItemTraxx plan categories for schools, districts, organizations and individuals, then contact sales for fit.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/contact-sales",
@@ -124,13 +161,22 @@ const routes: RouteRecordRaw[] = [
     path: "/privacy-request",
     name: "public-privacy-request",
     component: () => import("../pages/ContactSupport.vue"),
-    meta: { public: true, title: "Privacy Request | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "Submit a Privacy Request | ItemTraxx",
+      description: "Use the ItemTraxx support form to submit a privacy or data rights request and receive follow-up by email.",
+    },
   },
   {
     path: "/contact",
     name: "public-contact",
     component: () => import("../pages/ContactPage.vue"),
-    meta: { public: true, title: "Contact | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "Contact ItemTraxx | Sales, Support & Demos",
+      description: "Choose the right path for a product demo, pricing, account support, privacy question or security report.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/submitconfirmation",
@@ -160,7 +206,12 @@ const routes: RouteRecordRaw[] = [
     path: "/about",
     name: "public-about",
     component: () => import("../pages/About.vue"),
-    meta: { public: true, title: "About | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "About ItemTraxx | Inventory Checkout for Teams",
+      description: "See how ItemTraxx helps schools and organizations track shared equipment, checkouts, returns, borrowers and item history.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/security",
@@ -213,13 +264,23 @@ const routes: RouteRecordRaw[] = [
     path: "/faq",
     name: "public-faq",
     component: () => import("../pages/FaqPage.vue"),
-    meta: { public: true, title: "FAQ | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "ItemTraxx FAQ: Inventory Checkout & Returns",
+      description: "Find answers about ItemTraxx setup, shared inventory, checkout and returns, access, support and plans.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/getting-started",
     name: "public-getting-started",
     component: () => import("../pages/GettingStartedPage.vue"),
-    meta: { public: true, title: "Getting Started | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "Getting Started with ItemTraxx Inventory Tracking",
+      description: "Set up account access, choose your workspace, and follow a first item checkout and return with ItemTraxx.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/itemscanner",
@@ -231,7 +292,12 @@ const routes: RouteRecordRaw[] = [
     path: "/accessibility",
     name: "public-accessibility",
     component: () => import("../pages/AccessibilityPage.vue"),
-    meta: { public: true, title: "Accessibility | ItemTraxx" },
+    meta: {
+      public: true,
+      title: "ItemTraxx Accessibility | Guidance & Feedback",
+      description: "Read ItemTraxx accessibility guidance and report a barrier with the affected page, device, browser and steps.",
+      syncOpenGraph: true,
+    },
   },
   {
     path: "/checkout",
@@ -872,6 +938,14 @@ router.afterEach((to) => {
   const title = typeof to.meta.title === "string" ? to.meta.title : "ItemTraxx";
   if (typeof document !== "undefined") {
     document.title = title;
+    const description = typeof to.meta.description === "string" ? to.meta.description : undefined;
+    if (description) {
+      document.querySelector<HTMLMetaElement>('meta[name="description"]')?.setAttribute("content", description);
+      if (to.meta.syncOpenGraph === true) {
+        document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.setAttribute("content", title);
+        document.querySelector<HTMLMetaElement>('meta[property="og:description"]')?.setAttribute("content", description);
+      }
+    }
   }
 });
 

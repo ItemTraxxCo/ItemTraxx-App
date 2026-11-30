@@ -7,6 +7,8 @@ date: 2026-09-10
 cover: mauve
 draft: false
 summary: Recent public product and engineering changes across ItemTraxx.
+seoTitle: ItemTraxx Changelog | Product Updates
+seoDescription: Follow user-facing ItemTraxx product updates, improvements and changes to inventory checkout and return workflows.
 
 ---
 

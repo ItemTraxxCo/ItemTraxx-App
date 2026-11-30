@@ -37,6 +37,8 @@ export type IndexEntry = {
   coverColor: IndexCoverColor;
   date: string;
   summary: string;
+  seoTitle?: string;
+  seoDescription?: string;
   markdown: string;
   draft: boolean;
   image?: string;
@@ -112,6 +114,8 @@ const parseFile = ([path, source]: [string, string]): IndexEntry | null => {
     coverColor,
     date,
     summary,
+    seoTitle: metadata.seotitle || undefined,
+    seoDescription: metadata.seodescription || undefined,
     markdown,
     draft: metadata.draft?.toLowerCase() !== "false",
     image: metadata.image || undefined,

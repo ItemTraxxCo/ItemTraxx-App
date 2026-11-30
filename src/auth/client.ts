@@ -11,7 +11,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 const configuredOrigin = (import.meta.env.VITE_EDGE_PROXY_URL as string | undefined)?.trim();
 const baseURL = configuredOrigin ? trimTrailingSlash(configuredOrigin) : window.location.origin;
 const sentinelIdentifyUrl = import.meta.env.VITE_BETTER_AUTH_IDENTIFY_URL?.trim() ||
-  "https://kv.better-auth.com/projects/sigITsymX5OlVKCKgvuvKTOnjHJOF6p8";
+  "https://kv.better-auth.com/api/v1/projects/sigITsymX5OlVKCKgvuvKTOnjHJOF6p8";
 
 // Session reads are idempotent and a Cloudflare managed challenge is exposed
 // to browser JavaScript as a rejected CORS fetch. Retry that transport once so

@@ -23,6 +23,7 @@ const textLength = (html) =>
   html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
 
 const sourceIndexHtml = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const sourceFallbackScript = readFileSync(new URL("../public/app-fallback.js", import.meta.url), "utf8");
 const sourceMainTs = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
 const sourcePrerender = readFileSync(new URL("./prerender-public.mjs", import.meta.url), "utf8");
 
@@ -165,9 +166,10 @@ test("keeps the fallback available while preventing a normal-load flash", () => 
   assert.match(sourceIndexHtml, /data-itemtraxx-fallback-state="pending"/);
   assert.match(sourceIndexHtml, /data-itemtraxx-fallback-state="slow"/);
   assert.match(sourceIndexHtml, /data-itemtraxx-app-mounted="true"/);
-  assert.match(sourceIndexHtml, /effectiveType/);
-  assert.match(sourceIndexHtml, /isSlowConnection/);
-  assert.match(sourceIndexHtml, /isSlowConnection \? 400 : 3000/);
+  assert.match(sourceIndexHtml, /<script\b[^>]*src="\/app-fallback\.js"[^>]*>/);
+  assert.match(sourceFallbackScript, /effectiveType/);
+  assert.match(sourceFallbackScript, /isSlowConnection/);
+  assert.match(sourceFallbackScript, /isSlowConnection \? 400 : 3000/);
 
   const mountIndex = sourceMainTs.indexOf('app.mount("#app");');
   const markerIndex = sourceMainTs.indexOf("markAgentFallbackMounted();", mountIndex);

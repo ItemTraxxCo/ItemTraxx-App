@@ -12,7 +12,7 @@ const FORBIDDEN_INITIAL_MODULE_RE = /node_modules\/(?:jspdf|html2canvas|jsbarcod
 // must be a small, dependency-free, audited bootstrap script (no npm imports,
 // so it can never trip FORBIDDEN_INITIAL_MODULE_RE) — its bytes still count
 // against the initial-load budget below.
-const ALLOWED_STATIC_ROOT_SCRIPTS = new Set(["theme-init.js"]);
+const ALLOWED_STATIC_ROOT_SCRIPTS = new Set(["theme-init.js", "app-fallback.js"]);
 
 const resolveAssetPath = (assetsDir, assetName) => {
   // Asset names come from the generated HTML, but keep the read explicitly

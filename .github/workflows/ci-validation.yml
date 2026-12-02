@@ -461,7 +461,7 @@ jobs:
       # nested edge-proxy npm lock and the Deno lock as well as the app root.
       - name: Generate multi-ecosystem SBOM
         if: ${{ github.event_name != 'pull_request' }}
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # pinned action commit
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # pinned action commit
         env:
           SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES: "true"
         with:

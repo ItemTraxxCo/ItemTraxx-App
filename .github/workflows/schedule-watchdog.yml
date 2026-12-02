@@ -5,8 +5,7 @@ permissions:
   contents: read
 
 on:
-  schedule:
-    - cron: "11,26,41,56 * * * *"
+  # Temporarily manual-only while Cloudflare Under Attack Mode is in use.
   workflow_dispatch:
 
 concurrency:

@@ -5,9 +5,8 @@ permissions:
   contents: read
 
 on:
+  # Temporarily manual-only while Cloudflare Under Attack Mode is in use.
   workflow_dispatch:
-  schedule:
-    - cron: "7,37 * * * *"
 
 jobs:
   require-trusted-ref:

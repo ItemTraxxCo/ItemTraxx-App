@@ -445,11 +445,12 @@ jobs:
       # SBOMs are release evidence, not PR gates: nothing consumes the PR
       # artifacts, so generate them only for pushes to protected branches.
       - name: Generate SBOM
+        id: sbom
         if: ${{ github.event_name != 'pull_request' }}
         run: npm run security:sbom
 
       - name: Upload SBOM artifact
-        if: ${{ always() && github.event_name != 'pull_request' }}
+        if: ${{ always() && github.event_name != 'pull_request' && steps.sbom.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom

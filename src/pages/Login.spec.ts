@@ -6,10 +6,12 @@ const mocks = vi.hoisted(() => ({
   capturePostHogEvent: vi.fn(),
   getAuthState: vi.fn(),
   identifyPostHogUser: vi.fn(),
+  passkeySignIn: vi.fn(),
   resetTurnstile: vi.fn(),
   routerReplace: vi.fn(),
   routerPush: vi.fn(),
   routeQuery: {} as Record<string, string>,
+  ssoSignIn: vi.fn(),
   workspaceLogin: vi.fn(),
 }));
 
@@ -39,6 +41,15 @@ vi.mock("../services/authService", () => ({
 vi.mock("../services/posthogService", () => ({
   capturePostHogEvent: mocks.capturePostHogEvent,
   identifyPostHogUser: mocks.identifyPostHogUser,
+}));
+
+vi.mock("../auth/client", () => ({
+  authClient: {
+    signIn: {
+      passkey: mocks.passkeySignIn,
+      sso: mocks.ssoSignIn,
+    },
+  },
 }));
 
 import Login from "./Login.vue";

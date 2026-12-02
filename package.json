@@ -49,7 +49,6 @@
     "devops:check:edge-action-parity": "node ./scripts/check-edge-action-contract-parity.mjs",
     "devops:check:edge-contract-drift": "node ./scripts/check-edge-contract-drift.mjs",
     "devops:check:sql-coupling": "node ./scripts/check-sql-function-coupling.mjs",
-    "devops:bump-hub-sha": "node ./scripts/bump-devops-hub-sha.mjs",
     "analytics:report": "node ./scripts/vercel-analytics-agent.mjs",
     "observability:upload-sourcemaps": "node ./scripts/upload-posthog-sourcemaps.mjs",
     "email:preview": "node ./scripts/generate-email-previews.mjs",

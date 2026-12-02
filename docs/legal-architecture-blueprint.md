@@ -181,7 +181,7 @@ Not code-derived; included because Aikido/ISO auditors, enterprise procurement, 
 
 | # | Document | Purpose / law | Must name | Key clauses |
 |---|---|---|---|---|
-| 0.1 | **Founder IP Assignment (and any contractor/employee PIIA)** | Cal. Lab. Code § 2870 carve-out; 17 U.S.C. § 204 (written transfer) | Dennis Frenkel; every contributor in git history (e.g., `dev/mmango10`, `leo-dev` environments imply at least one more developer); repos `ItemTraxxCo/itemtraxx-app`, `devops`, `itemtraxx-backups`, internal-docs repos; domains itemtraxx.com | Present assignment of all code/design/brand/domain, moral-rights waiver, prior-inventions schedule, OSS inbound-license representations, confidentiality |
+| 0.1 | **Founder IP Assignment (and any contractor/employee PIIA)** | Cal. Lab. Code § 2870 carve-out; 17 U.S.C. § 204 (written transfer) | Dennis Frenkel; every contributor in git history (e.g., `dev/mmango10`, `leo-dev` environments imply at least one more developer); repos `ItemTraxxCo/itemtraxx-app`, `itemtraxx-backups`, internal-docs repos; domains itemtraxx.com | Present assignment of all code/design/brand/domain, moral-rights waiver, prior-inventions schedule, OSS inbound-license representations, confidentiality |
 | 0.2 | **Entity, bylaws/operating agreement, cap table, 83(b)** | Corporate hygiene | Legal entity name as it will sign DPAs | Authority to sign; officer titles |
 | 0.3 | **Trademark filings (ITEMTRAXX word + logo) and domain/registrar ownership record** | Lanham Act | Brand assets in `public/brand` | Ownership in company not founder personally |
 | 0.4 | **Open-source license inventory + SBOM statement** | License compliance | Output of `npm run security:sbom` (CycloneDX) | Notice file; no copyleft in distributed bundle |

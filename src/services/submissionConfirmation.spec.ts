@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clearSubmissionConfirmation,
+  getSubmissionConfirmation,
   saveSubmissionConfirmation,
   type SubmissionConfirmationPayload,
 } from "./submissionConfirmation";
@@ -45,6 +46,37 @@ describe("clearSubmissionConfirmation", () => {
 
   it("is a no-op when nothing was saved", () => {
     expect(() => clearSubmissionConfirmation()).not.toThrow();
+    expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe("getSubmissionConfirmation", () => {
+  it.each(["contact_sales", "demo", "support", "security_report"] as const)(
+    "returns a fresh %s confirmation written by a successful submission",
+    (kind) => {
+      const payload: SubmissionConfirmationPayload = {
+        kind,
+        submissionRef: `${kind}-123`,
+        submittedAt: new Date().toISOString(),
+      };
+      saveSubmissionConfirmation(payload);
+
+      expect(getSubmissionConfirmation()).toEqual(payload);
+    },
+  );
+
+  it("clears an expired or malformed confirmation", () => {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+      kind: "support",
+      submissionRef: "support-old",
+      submittedAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+    }));
+
+    expect(getSubmissionConfirmation()).toBeNull();
+    expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+
+    window.sessionStorage.setItem(STORAGE_KEY, "not-json");
+    expect(getSubmissionConfirmation()).toBeNull();
     expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 });

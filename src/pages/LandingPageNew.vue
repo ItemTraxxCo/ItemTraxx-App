@@ -657,7 +657,7 @@ onBeforeUnmount(() => {
     <section class="final-cta" aria-labelledby="final-cta-title">
       <div class="final-cta-inner">
         <h2 id="final-cta-title">Built for teams where inventory chaos isn’t an option</h2>
-        <p class="final-cta-copy"><span>Ready to integrate ItemTraxx to organize your inventory?</span><span>Request a demo today</span></p>
+        <p class="final-cta-copy"><span>Ready to integrate ItemTraxx to organize your inventory?</span><RouterLink class="final-cta-request-demo" to="/request-demo" @click="trackCta('request_demo', 'final')">Request a demo today</RouterLink></p>
         <div class="final-cta-actions"><RouterLink class="final-cta-action" to="/demo" @click="trackCta('demo', 'final')">Try demo</RouterLink><RouterLink class="final-cta-action secondary" to="/pricing" @click="trackCta('pricing', 'final')">Explore pricing</RouterLink></div>
       </div>
     </section>

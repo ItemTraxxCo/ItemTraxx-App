@@ -41,6 +41,9 @@ test.describe("Public contact forms", () => {
       turnstile_token: "",
       website: "",
     });
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toBeVisible();
   });
 
   test("contact support submits the expected edge payload and shows confirmation", async ({ page }) => {
@@ -75,5 +78,28 @@ test.describe("Public contact forms", () => {
       website: "",
       attachments: [],
     });
+  });
+
+  test("direct visits do not claim a submission succeeded", async ({ page }) => {
+    await page.goto("/submitconfirmation");
+
+    await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Choose a contact option" })).toHaveAttribute("href", "/contact");
+  });
+
+  test("stale submission confirmations fall back to the contact page", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem("itemtraxx.submit-confirmation", JSON.stringify({
+        kind: "support",
+        submissionRef: "support-old",
+        submittedAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      }));
+    });
+    await page.goto("/submitconfirmation");
+
+    await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Choose a contact option" })).toHaveAttribute("href", "/contact");
   });
 });

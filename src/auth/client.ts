@@ -6,6 +6,7 @@ import { dashClient, sentinelClient } from "@better-auth/infra/client";
 import { globalAccess, globalRoles, organizationAccess, organizationRoles } from "./permissions";
 import { fetchWithTransientRetry } from "../services/fetchWithTransientRetry";
 import { captureHandledRequestFailure, capturePostHogLog } from "../services/posthogDiagnostics";
+import { markPendingTwoFactorChallenge } from "../services/auth/twoFactorChallenge";
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 const configuredOrigin = (import.meta.env.VITE_EDGE_PROXY_URL as string | undefined)?.trim();
@@ -114,7 +115,10 @@ export const authClient = createAuthClient({
     adminClient({ ac: globalAccess, roles: globalRoles }),
     passkeyClient(),
     twoFactorClient({
-      onTwoFactorRedirect: () => window.location.assign("/login/two-factor"),
+      onTwoFactorRedirect: () => {
+        markPendingTwoFactorChallenge();
+        window.location.assign("/login/two-factor");
+      },
     }),
     ssoClient({ domainVerification: { enabled: true } }),
     dashClient(),

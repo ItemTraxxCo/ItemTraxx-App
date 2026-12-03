@@ -64,6 +64,9 @@ test.describe("Public surfaces", () => {
       await expect(image).toHaveAttribute("srcset", /800w/);
 
       const finalCta = page.locator("section.final-cta");
+      await expect(finalCta.getByText("Try a demo today", { exact: true })).toBeVisible();
+      await expect(finalCta.getByRole("link", { name: "Try a demo today", exact: true })).toHaveCount(0);
+      await expect(finalCta.getByRole("link", { name: "Request a demo today", exact: true })).toHaveCount(0);
       await expect(finalCta.getByRole("link", { name: "Try demo", exact: true })).toHaveAttribute("href", "/demo");
       await expect(finalCta.getByRole("link", { name: "Explore pricing", exact: true })).toHaveAttribute("href", "/pricing");
       const footer = page.locator("footer.public-footer");

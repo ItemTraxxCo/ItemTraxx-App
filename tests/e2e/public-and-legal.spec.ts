@@ -64,7 +64,9 @@ test.describe("Public surfaces", () => {
       await expect(image).toHaveAttribute("srcset", /800w/);
 
       const finalCta = page.locator("section.final-cta");
-      await expect(finalCta.getByRole("link", { name: "Request a demo today", exact: true })).toHaveAttribute("href", "/request-demo");
+      await expect(finalCta.getByText("Try a demo today", { exact: true })).toBeVisible();
+      await expect(finalCta.getByRole("link", { name: "Try a demo today", exact: true })).toHaveCount(0);
+      await expect(finalCta.getByRole("link", { name: "Request a demo today", exact: true })).toHaveCount(0);
       await expect(finalCta.getByRole("link", { name: "Try demo", exact: true })).toHaveAttribute("href", "/demo");
       await expect(finalCta.getByRole("link", { name: "Explore pricing", exact: true })).toHaveAttribute("href", "/pricing");
       const footer = page.locator("footer.public-footer");
@@ -167,7 +169,6 @@ test.describe("Public surfaces", () => {
       { locator: page.locator("header").getByRole("link", { name: "Login", exact: true }), destination: "/login" },
       { locator: page.locator(".hero-actions").getByRole("link", { name: "Pricing", exact: true }), destination: "/pricing" },
       { locator: page.locator(".hero-actions").getByRole("link", { name: "Try demo", exact: true }), destination: "/demo" },
-      { locator: page.locator(".final-cta-copy").getByRole("link", { name: "Request a demo today", exact: true }), destination: "/request-demo" },
       { locator: page.locator(".final-cta-actions").getByRole("link", { name: "Try demo", exact: true }), destination: "/demo" },
       { locator: page.locator(".final-cta-actions").getByRole("link", { name: "Explore pricing", exact: true }), destination: "/pricing" },
     ];
@@ -190,7 +191,6 @@ test.describe("Public surfaces", () => {
         { name: "landing_new_cta_click", properties: { cta: "login", location: "header" } },
         { name: "landing_new_cta_click", properties: { cta: "pricing", location: "hero" } },
         { name: "landing_new_cta_click", properties: { cta: "demo", location: "hero" } },
-        { name: "landing_new_cta_click", properties: { cta: "request_demo", location: "final" } },
         { name: "landing_new_cta_click", properties: { cta: "demo", location: "final" } },
         { name: "landing_new_cta_click", properties: { cta: "pricing", location: "final" } },
       ],
@@ -198,7 +198,6 @@ test.describe("Public surfaces", () => {
         { name: "landing_cta_clicked", properties: { cta: "login", location: "header" } },
         { name: "landing_cta_clicked", properties: { cta: "pricing", location: "hero" } },
         { name: "landing_cta_clicked", properties: { cta: "demo", location: "hero" } },
-        { name: "landing_cta_clicked", properties: { cta: "request_demo", location: "final" } },
         { name: "landing_cta_clicked", properties: { cta: "demo", location: "final" } },
         { name: "landing_cta_clicked", properties: { cta: "pricing", location: "final" } },
       ],

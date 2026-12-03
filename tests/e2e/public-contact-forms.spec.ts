@@ -41,6 +41,9 @@ test.describe("Public contact forms", () => {
       turnstile_token: "",
       website: "",
     });
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toBeVisible();
   });
 
   test("contact support submits the expected edge payload and shows confirmation", async ({ page }) => {
@@ -75,5 +78,84 @@ test.describe("Public contact forms", () => {
       website: "",
       attachments: [],
     });
+  });
+
+  test("direct visits do not claim a submission succeeded", async ({ page }) => {
+    await page.goto("/submitconfirmation");
+
+    await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Choose a contact option" })).toHaveAttribute("href", "/contact");
+  });
+
+  test("stale submission confirmations fall back to the contact page", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem("itemtraxx.submit-confirmation", JSON.stringify({
+        kind: "support",
+        submissionRef: "support-old",
+        submittedAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      }));
+    });
+    await page.goto("/submitconfirmation");
+
+    await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Choose a contact option" })).toHaveAttribute("href", "/contact");
+  });
+
+  test("confirmation content fills the viewport at desktop and mobile sizes without hiding consent UI", async ({ page }) => {
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.goto("/");
+      await page.evaluate(() => window.sessionStorage.removeItem("itemtraxx.submit-confirmation"));
+      await page.setViewportSize(viewport);
+      await page.goto("/submitconfirmation");
+      await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Cookie preferences" })).toBeVisible();
+
+      const expectFullViewportShell = async () => {
+        const bounds = await page.locator(".submit-confirmation-page-shell").evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            documentWidth: document.documentElement.scrollWidth,
+          };
+        });
+        expect(bounds.top).toBeCloseTo(0, 0);
+        expect(bounds.right).toBeCloseTo(viewport.width, 0);
+        expect(bounds.bottom).toBeCloseTo(viewport.height, 0);
+        expect(bounds.documentWidth).toBe(viewport.width);
+      };
+
+      await expectFullViewportShell();
+
+      await page.evaluate(() => {
+        window.sessionStorage.setItem("itemtraxx.submit-confirmation", JSON.stringify({
+          kind: "support",
+          submissionRef: "support-old",
+          submittedAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+        }));
+      });
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "No recent submission" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Cookie preferences" })).toBeVisible();
+      await expectFullViewportShell();
+
+      await page.evaluate(() => {
+        window.sessionStorage.setItem("itemtraxx.submit-confirmation", JSON.stringify({
+          kind: "support",
+          submissionRef: "support-current",
+          submittedAt: new Date().toISOString(),
+        }));
+      });
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Thanks for reaching out." })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Cookie preferences" })).toBeVisible();
+      await expectFullViewportShell();
+    }
   });
 });

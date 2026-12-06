@@ -2210,8 +2210,8 @@
     "path-expression-matcher@1.6.2": {
       "integrity": "sha512-enSlaiat05iasnzmgNxRj8reFdj3puY2QpNgP1aPIaVfT6nn9ICuPoFlKHk8EN22HcwewshO+mN2DGbkCEOtqQ=="
     },
-    "path-scurry@3.0.0": {
-      "integrity": "sha512-1pTbQqH1wIwMi/eleQ5leFTTCkzFsPcgXNjwOA8YGGW/W4/kHT3dssE7Z6NH+zuqNLOzOB0uaD61yl7cAcVhgg==",
+    "path-scurry@3.0.2": {
+      "integrity": "sha512-E0ZVheVHFejCJE37ddoScCZw0YnIPuzMx+5R2Eri3uly5lngwdZX0EbysM/eGpamZAJ+ci85JAAAPq3p0E/kzA==",
       "dependencies": [
         "lru-cache",
         "minipass"
@@ -2968,6 +2968,7 @@
         "es-module-lexer": "3.0.2",
         "fast-uri": "3.1.9",
         "glob": "14.0.7",
+        "path-scurry": "3.0.2",
         "sharp": "0.35.5",
         "source-map-js": "1.2.2",
         "undici": "8.14.1",

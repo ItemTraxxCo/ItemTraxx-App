@@ -71,7 +71,9 @@ const decodeBase64Url = (value: string) => {
   }
 };
 
-const importSigningKey = (secret: string, usages: KeyUsage[]) =>
+type SigningKeyUsage = "sign" | "verify";
+
+const importSigningKey = (secret: string, usages: SigningKeyUsage[]) =>
   crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),

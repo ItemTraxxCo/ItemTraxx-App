@@ -124,7 +124,7 @@
             </label>
 
             <label>
-              Attach images (optional, max 2 images)
+              Attach images (optional)
               <input
                 ref="attachmentsInput"
                 type="file"
@@ -146,7 +146,7 @@
             <label v-if="turnstileSiteKey">
               
               <div :ref="setTurnstileContainerRef"></div>
-              <p class="muted security-note">Complete the security check and ensure all fields are filled out before sending. If you do not see the security check please reload the page and try again.</p>
+              <p class="muted security-note">Complete the security check and ensure all fields are filled out before sending. If you do not see the security check please reload the page and try again. Information you input may be wiped on reload.</p>
             </label>
 
             <input

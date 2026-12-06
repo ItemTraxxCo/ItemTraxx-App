@@ -16,8 +16,7 @@
     <div class="page-intro">
       <h1>Request a Demo</h1>
       <p class="muted">
-        Send a demo request and our team will follow up within 72 hours (within active hours) to schedule next
-        steps.
+        Send a demo request and our team will follow up to schedule next steps.
       </p>
     </div>
 
@@ -77,7 +76,7 @@
         <label v-if="turnstileSiteKey" class="field field-full">
           
           <div :ref="setTurnstileContainerRef"></div>
-          <p class="muted security-note">Complete security check and ensure all fields are filled out before sending. If you do not see the security check please reload the page and try again.</p>
+          <p class="muted security-note">Complete security check and ensure all fields are filled out before sending. If you do not see the security check please reload the page and try again. Information you input may be wiped on reload.</p>
           <span v-if="fieldErrors.turnstile" class="field-error" v-app-toast-error="{ title: 'Please review the form' }">{{ fieldErrors.turnstile }}</span>
         </label>
 

@@ -9,10 +9,10 @@
       <h1 id="not-found-title">404 Not Found</h1>
       <p class="not-found-message">
         The page you requested does not exist. Check the URL, go back to the previous page,
-        or contact support from the menu in the top-right corner.
+        or contact support.
       </p>
       <p v-if="district.isWorkspaceHost && !district.workspaceId" class="not-found-message">
-        This district/organization URL is not recognized.
+        This organization URL is not recognized.
       </p>
 
       <dl class="not-found-details" aria-label="Error details">

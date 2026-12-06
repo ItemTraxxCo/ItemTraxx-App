@@ -1492,8 +1492,8 @@
       ],
       "bin": true
     },
-    "brace-expansion@2.1.7": {
-      "integrity": "sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==",
+    "brace-expansion@2.1.8": {
+      "integrity": "sha512-BnlDzDYQoplTsZSvPi86CNzmbcb07X8ufR8fk1zivaiEJlXJkiq1MQyDCVmlWcsWbj6aWXqHnrwwevbrm/Saig==",
       "dependencies": [
         "balanced-match"
       ]
@@ -2976,7 +2976,7 @@
         "undici": "8.12.4",
         "js-yaml": "5.5.0",
         "node-gyp": "^13.0.1",
-        "brace-expansion": "2.1.7",
+        "brace-expansion": "2.1.8",
         "better-call": "1.4.5",
         "@better-fetch/fetch": "1.3.3",
         "nanoid": "5.1.16",

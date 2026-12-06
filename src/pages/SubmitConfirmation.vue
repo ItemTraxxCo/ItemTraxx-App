@@ -2,16 +2,27 @@
   <div class="submit-confirmation-page-shell">
     <main class="submit-confirmation-layout">
       <section class="submit-confirmation-panel">
-        <p class="submit-confirmation-eyebrow">Submission received</p>
+        <p class="submit-confirmation-eyebrow">{{ confirmation ? "Submission received" : "Request information" }}</p>
         <div class="submit-confirmation-copy">
-          <h1>Thanks for reaching out.</h1>
-          <p>Our team will review your submission and get back to you as soon as possible.</p>
+          <h1>{{ confirmation ? "Thanks for reaching out." : "No recent submission" }}</h1>
+          <p v-if="confirmation">Our team will review your submission and get back to you as soon as possible.</p>
+          <p v-else role="status">This page appears after a successful form submission. Visit our contact page to choose a request and submit it.</p>
         </div>
 
         <div class="submit-confirmation-actions">
-          <RouterLink class="submit-confirmation-home" to="/" @click="clearSubmissionConfirmation">
-            Back to homepage
-          </RouterLink>
+          <template v-if="confirmation">
+            <RouterLink class="submit-confirmation-home" to="/" @click="clearSubmissionConfirmation">
+              Back to homepage
+            </RouterLink>
+          </template>
+          <template v-else>
+            <RouterLink class="submit-confirmation-home" to="/contact">
+              Choose a contact option
+            </RouterLink>
+            <RouterLink class="submit-confirmation-home" to="/">
+              Back to homepage
+            </RouterLink>
+          </template>
         </div>
       </section>
     </main>
@@ -19,8 +30,14 @@
 </template>
 
 <script setup lang="ts">
-import { RouterLink } from "vue-router";
-import { clearSubmissionConfirmation } from "../services/submissionConfirmation";
+import { onBeforeRouteLeave, RouterLink } from "vue-router";
+import { clearSubmissionConfirmation, getSubmissionConfirmation } from "../services/submissionConfirmation";
+
+const confirmation = getSubmissionConfirmation();
+
+// Keep the confirmation available for a page refresh, but clear it when the
+// visitor leaves so Back does not revive an old success state.
+onBeforeRouteLeave(() => clearSubmissionConfirmation());
 </script>
 
 <style>
@@ -112,6 +129,8 @@ html[data-theme="light"] .submit-confirmation-page-shell {
 
 .submit-confirmation-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
 .submit-confirmation-home {

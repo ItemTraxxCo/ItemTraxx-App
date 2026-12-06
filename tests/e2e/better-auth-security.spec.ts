@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   mockAdminOps,
   mockSuperDashboard,
@@ -9,6 +9,59 @@ import {
   setTenantAccountSession,
   setWorkspaceAdminSession,
 } from "./helpers/testHarness";
+
+const beginTwoFactorSignIn = async (page: Page) => {
+  await page.route("**/api/auth/sign-in/email", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ twoFactorRedirect: true, twoFactorMethods: ["totp"] }),
+  }));
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("taylor@example.edu");
+  await page.getByRole("textbox", { name: /Password/ }).fill("test-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\/two-factor$/);
+  await expect(page.getByLabel("Code")).toBeVisible();
+};
+
+const authenticateAfterVerification = async (page: Page) => {
+  let authenticated = false;
+  const now = new Date().toISOString();
+  await page.route("**/api/auth/get-session", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify(authenticated ? {
+      user: {
+        id: "better-auth-tenant",
+        email: "taylor@example.edu",
+        name: "Taylor Smith",
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      session: {
+        id: "session-tenant",
+        userId: "better-auth-tenant",
+        token: "session-token",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        createdAt: now,
+        updatedAt: now,
+      },
+    } : null),
+  }));
+  await page.route(/\/rest\/v1\/profiles(?:\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([{
+      id: "tenant-profile",
+      role: "tenant_account",
+      workspace_id: null,
+      auth_email: "taylor@example.edu",
+      is_active: true,
+    }]),
+  }));
+  return () => { authenticated = true; };
+};
 
 test.describe("Better Auth authorization boundaries", () => {
   test.beforeEach(async ({ page }) => {
@@ -106,13 +159,21 @@ test.describe("Better Auth two-factor challenge", () => {
     await mockUnauthenticatedSession(page);
   });
 
+  test("direct visits without a pending challenge return to sign in", async ({ page }) => {
+    await page.goto("/login/two-factor");
+
+    await expect(page.getByText("There is no pending sign-in to verify.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Code")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Return to sign in" })).toHaveAttribute("href", "/login");
+  });
+
   test("incorrect TOTP fails closed", async ({ page }) => {
     await page.route("**/api/auth/two-factor/verify-totp", (route) => route.fulfill({
       status: 400,
       contentType: "application/json",
       body: JSON.stringify({ code: "INVALID_CODE", message: "Invalid code" }),
     }));
-    await page.goto("/login/two-factor");
+    await beginTwoFactorSignIn(page);
     await page.getByLabel("Code").fill("000000");
     await page.getByRole("button", { name: "Verify authenticator code" }).click();
     await expect(page.getByRole("alert").getByText("Invalid code", { exact: true })).toBeVisible();
@@ -125,9 +186,34 @@ test.describe("Better Auth two-factor challenge", () => {
       contentType: "application/json",
       body: JSON.stringify({ code: "INVALID_BACKUP_CODE", message: "Invalid backup code" }),
     }));
-    await page.goto("/login/two-factor");
+    await beginTwoFactorSignIn(page);
     await page.getByLabel("Code").fill("used-backup-code");
     await page.getByRole("button", { name: "Use backup code" }).click();
     await expect(page.getByRole("alert").getByText("Invalid backup code", { exact: true })).toBeVisible();
   });
+
+  for (const flow of [
+    { label: "authenticator code", endpoint: "verify-totp", button: "Verify authenticator code" },
+    { label: "backup code", endpoint: "verify-backup-code", button: "Use backup code" },
+  ] as const) {
+    test(`successful ${flow.label} verification completes sign-in`, async ({ page }) => {
+      const authenticate = await authenticateAfterVerification(page);
+      await page.route(`**/api/auth/two-factor/${flow.endpoint}`, (route) => route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          token: "session-token",
+          user: { id: "better-auth-tenant", email: "taylor@example.edu" },
+        }),
+      }));
+      await beginTwoFactorSignIn(page);
+
+      authenticate();
+      await page.getByLabel("Code").fill("123456");
+      await page.getByRole("button", { name: flow.button }).click();
+
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { name: "Inventory Tracking Made Simple", exact: true })).toBeVisible();
+    });
+  }
 });

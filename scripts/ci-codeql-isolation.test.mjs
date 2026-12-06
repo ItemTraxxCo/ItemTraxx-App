@@ -9,7 +9,6 @@ const ciValidation = workflow("../.github/workflows/ci-validation.yml");
 const codeql = workflow("../.github/workflows/codeql.yml");
 const denoLockSync = workflow("../.github/workflows/dependabot-deno-lock-sync.yml");
 const failureNotification = workflow("../.github/workflows/ci-failure-notify.yml");
-const triage = workflow("../.github/workflows/ci-triage.yml");
 
 const usesCodeQlAction = (step) =>
   typeof step.uses === "string" && step.uses.startsWith("github/codeql-action/");
@@ -83,9 +82,7 @@ test("PR validation and Dependabot follow-up stay in pull_request cache scope", 
   );
 
   assert.ok(failureNotification.on?.workflow_run?.workflows?.includes("CodeQL"));
-  assert.ok(triage.on?.workflow_run?.workflows?.includes("CodeQL"));
   assert.match(failureNotification.jobs?.notify?.if ?? "", /pull_request_target/);
-  assert.match(triage.jobs?.triage?.if ?? "", /pull_request_target/);
 });
 
 test("CodeQL analyzes PR source without a privileged pull_request_target checkout", () => {

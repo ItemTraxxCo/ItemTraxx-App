@@ -1,4 +1,3 @@
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { resolveTrustedGeneralLocation } from "../../_shared/requestMetadata.ts";
 import {
   isMissingPrivilegedStepUpTable,

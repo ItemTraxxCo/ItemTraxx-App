@@ -1,5 +1,5 @@
 import { serve } from "../_shared/serve.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.108.2";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { getRequestId, logError, logInfo } from "../_shared/observability.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";

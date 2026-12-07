@@ -10,6 +10,7 @@
     "npm:@intercom/messenger-js-sdk@^0.0.20": "0.0.20",
     "npm:@playwright/test@^1.65.1": "1.65.1",
     "npm:@posthog/cli@0.20.2": "0.20.2",
+    "npm:@supabase/supabase-js@2.120.0": "2.120.0",
     "npm:@supabase/supabase-js@^2.120.0": "2.120.0",
     "npm:@types/node@^26.6.11": "26.6.11",
     "npm:@types/qrcode@^1.5.6": "1.5.6",
@@ -78,13 +79,25 @@
     "@bcoe/v8-coverage@1.0.2": {
       "integrity": "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="
     },
-    "@better-auth/core@1.7.29_@better-auth+utils@0.5.1_@better-fetch+fetch@1.3.3_better-call@1.4.5_jose@6.2.18_kysely@0.29.9_nanostores@1.5.5": {
+    "@better-auth/core@1.7.29_@better-auth+utils@0.5.1_@better-fetch+fetch@1.3.3_better-call@1.4.5_jose@6.2.18": {
       "integrity": "sha512-zLDC4nUtBz7t3uPM+TG6OukkALYQYi+IxWjBNX59ynSiyHomXLj0q2dDe6k61y3mFzhSAdDYhjZ/0D0W/LGcyw==",
       "dependencies": [
         "@better-auth/utils",
         "@better-fetch/fetch",
         "@standard-schema/spec",
         "better-call@1.4.5_zod@4.6.7",
+        "jose@6.2.18",
+        "kysely",
+        "nanostores",
+        "zod"
+      ]
+    },
+    "@better-auth/core@1.7.29_@better-auth+utils@0.5.1_@better-fetch+fetch@1.3.3_better-call@1.4.5_jose@6.2.18_kysely@0.29.9_nanostores@1.5.5": {
+      "integrity": "sha512-zLDC4nUtBz7t3uPM+TG6OukkALYQYi+IxWjBNX59ynSiyHomXLj0q2dDe6k61y3mFzhSAdDYhjZ/0D0W/LGcyw==",
+      "dependencies": [
+        "@better-auth/utils",
+        "@better-fetch/fetch",
+        "@standard-schema/spec",
         "jose@6.2.18",
         "kysely",
         "nanostores",
@@ -1574,7 +1587,7 @@
     "better-auth@1.7.29_vitest@5.1.2_vue@3.5.46": {
       "integrity": "sha512-UuLwvDBfg3dNMNfV8lubu13LNLhLtHMZbUVAn9nkTQ/a2pk+Keto+U7ZXbiP3k98GZ+fYWc/HX8Rv81iA+wGvg==",
       "dependencies": [
-        "@better-auth/core@1.7.29_@better-auth+utils@0.5.1_@better-fetch+fetch@1.3.3_better-call@1.4.5_jose@6.2.18_kysely@0.29.9_nanostores@1.5.5",
+        "@better-auth/core@1.7.29_@better-auth+utils@0.5.1_@better-fetch+fetch@1.3.3_better-call@1.4.5_jose@6.2.18",
         "@better-auth/drizzle-adapter",
         "@better-auth/kysely-adapter",
         "@better-auth/memory-adapter",

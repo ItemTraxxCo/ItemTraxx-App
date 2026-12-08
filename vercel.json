@@ -110,6 +110,29 @@
       ]
     }
   ],
+  "routes": [
+    {
+      "src": "^/(?:cgi-bin|cgi)(?:/.*)?$",
+      "dest": "/cgi-blocked.txt",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8"
+      },
+      "transforms": [
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": { "key": "server" }
+        },
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": { "key": { "pre": "x-vercel-" } }
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/functions/(.*)",

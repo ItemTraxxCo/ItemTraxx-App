@@ -130,7 +130,7 @@
     "@noble/curves": "2.3.0",
     "@noble/hashes": "2.4.0",
     "@peculiar/utils": "4.1.1",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.12",
     "node-rsa": "2.0.0",
     "yargs": "18.1.0"
   },

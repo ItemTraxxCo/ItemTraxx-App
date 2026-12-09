@@ -9,21 +9,29 @@ const repositoryRoot = dirname(scriptDirectory);
 const realRepositoryRoot = realpathSync(repositoryRoot);
 const runtime = getTrustedNpmRuntime();
 
-const run = (label, executable, args) => {
+const run = (label, executable, args, attempts = 1) => {
   console.log(`[security] ${label}`);
-  const result = spawnSync(executable, args, {
-    cwd: repositoryRoot,
-    encoding: "utf8",
-    env: runtime.env,
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
-  if (result.error) {
-    throw new Error(`[security] ${label} could not run: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`[security] ${label} failed with exit code ${result.status}.`);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const result = spawnSync(executable, args, {
+      cwd: repositoryRoot,
+      encoding: "utf8",
+      env: { ...runtime.env, npm_config_fetch_retries: "5" },
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    if (result.error) {
+      throw new Error(`[security] ${label} could not run: ${result.error.message}`);
+    }
+    if (result.status !== 0) {
+      if (attempt < attempts) {
+        console.error(`[security] ${label} failed; retrying (${attempt + 1}/${attempts}).`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 5000);
+        continue;
+      }
+      throw new Error(`[security] ${label} failed with exit code ${result.status}.`);
+    }
+    return;
   }
 };
 
@@ -110,6 +118,7 @@ run(
   "npm audit signatures",
   runtime.nodePath,
   [runtime.npmPath, "audit", "signatures"],
+  3,
 );
 
 console.log("[security] scanning for unsafe dynamic code execution patterns");

@@ -47,7 +47,7 @@ A KV deletion does not prove physical destruction of provider-retained copies. A
 Run focused tests from the repository root:
 
 ```sh
-fnm exec --using 24.22.3 -- node --test cloudflare/sgw/*.test.mjs
+fnm exec --using 24.24.0 -- node --test cloudflare/sgw/*.test.mjs
 ```
 
 The SQL assertions in `supabase/tests/sgw_key_lifecycle_assertions.sql` require an isolated database with the migration and a workspace fixture. No tests in this directory establish production readiness.

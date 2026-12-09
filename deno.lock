@@ -1936,8 +1936,8 @@
     "form-data-encoder@1.7.2": {
       "integrity": "sha512-qfqtYan3rxrnCk1VYaA4H+Ms9xdpPqvLZa6xmMgFvhO32x7/3J/ExcTd6qpxM0vH2GdMI+poehyBZvqfMTto8A=="
     },
-    "form-data@4.0.6": {
-      "integrity": "sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==",
+    "form-data@4.0.7": {
+      "integrity": "sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==",
       "dependencies": [
         "asynckit",
         "combined-stream",
@@ -1989,8 +1989,8 @@
         "es-object-atoms"
       ]
     },
-    "glob@14.0.7": {
-      "integrity": "sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==",
+    "glob@14.0.8": {
+      "integrity": "sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==",
       "dependencies": [
         "minimatch",
         "minipass",
@@ -3160,7 +3160,8 @@
         "dompurify": "3.5.0",
         "es-module-lexer": "3.0.2",
         "fast-uri": "3.1.9",
-        "glob": "14.0.7",
+        "form-data": "4.0.7",
+        "glob": "14.0.8",
         "path-scurry": "3.0.2",
         "sharp": "0.35.6",
         "source-map-js": "1.2.2",

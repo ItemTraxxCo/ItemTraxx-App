@@ -431,9 +431,23 @@ jobs:
 
       - name: Audit Cloudflare Worker dependencies
         if: ${{ !cancelled() }}
+        run: npm audit --audit-level=moderate --prefix cloudflare/edge-proxy
+
+      - name: Verify Cloudflare Worker dependency signatures
+        if: ${{ !cancelled() }}
+        env:
+          npm_config_fetch_retries: 5
         run: |
-          npm audit --audit-level=moderate --prefix cloudflare/edge-proxy
-          npm audit signatures --prefix cloudflare/edge-proxy
+          for attempt in 1 2 3; do
+            if npm audit signatures --prefix cloudflare/edge-proxy; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Signature verification failed; retrying ($((attempt + 1))/3)."
+            sleep $((attempt * 5))
+          done
 
       - name: Run security gate
         if: ${{ !cancelled() }}

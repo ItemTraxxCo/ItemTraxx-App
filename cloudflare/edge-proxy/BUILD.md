@@ -10,8 +10,8 @@ the package layout:
 - `SKIP_DEPENDENCY_INSTALL=1`
 
 The repository's `.nvmrc`, `.node-version`, and GitHub Actions workflows use
-Node `24.22.3`. The Cloudflare Workers Builds `NODE_VERSION` setting was last
-read back as `24.22.1` on 2026-10-22 and needs a separate dashboard update to
+Node `24.24.0`. The Cloudflare Workers Builds `NODE_VERSION` setting was last
+read back as `24.22.3` on 2026-12-09 and needs a separate dashboard update to
 match the repository runtime.
 
 The connected Worker uses `main` as its production branch and has

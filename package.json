@@ -5,7 +5,7 @@
   "description": "ItemTraxx application",
   "type": "module",
   "engines": {
-    "node": ">=24.22.3 <25"
+    "node": ">=24.24.0 <25"
   },
   "scripts": {
     "predev": "node ./scripts/generate-index-covers.mjs",

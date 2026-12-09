@@ -2288,8 +2288,8 @@
         "youch"
       ]
     },
-    "minimatch@11.0.10": {
-      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
+    "minimatch@11.0.12": {
+      "integrity": "sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==",
       "dependencies": [
         "@isaacs/nonrecursive-glob-match",
         "brace-expansion"
@@ -3179,7 +3179,7 @@
         "@noble/curves": "2.3.0",
         "@noble/hashes": "2.4.0",
         "@peculiar/utils": "4.1.1",
-        "minimatch": "11.0.10",
+        "minimatch": "11.0.12",
         "node-rsa": "2.0.0",
         "yargs": "18.1.0"
       }

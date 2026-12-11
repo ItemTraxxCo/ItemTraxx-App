@@ -74,7 +74,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "marked": "18.4.0",
-    "posthog-js": "1.457.10",
+    "posthog-js": "1.458.5",
     "qrcode": "^1.5.4",
     "vue": "^3.5.47",
     "vue-router": "^4.6.5",

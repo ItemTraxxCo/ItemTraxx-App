@@ -121,7 +121,7 @@ serve((req) => withRequestSpan(req, "POST /functions/admin-ops", async (span, re
 
     const { data: profile, error: profileError } = await adminClient
       .from("profiles")
-      .select("workspace_id, role, is_active, better_auth_user_id")
+      .select("workspace_id, role, is_active, deleted_at, better_auth_user_id")
       .eq("id", user.id)
       .single();
 
@@ -136,7 +136,7 @@ serve((req) => withRequestSpan(req, "POST /functions/admin-ops", async (span, re
     ) {
       return jsonResponse(403, { error: "Access denied" });
     }
-    if (profile.is_active === false) {
+    if (profile.is_active === false || profile.deleted_at) {
       return jsonResponse(403, { error: "Access denied" });
     }
 

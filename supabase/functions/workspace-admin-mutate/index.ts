@@ -304,6 +304,7 @@ serve(async (req) => {
         .select("id, workspace_id, auth_email, role, is_active, created_at")
         .eq("workspace_id", requesterProfile.workspace_id)
         .eq("role", "workspace_admin")
+        .is("deleted_at", null)
         .order("created_at", { ascending: true });
 
       if (error) {
@@ -571,13 +572,14 @@ serve(async (req) => {
       const updated = await setWorkspaceAdminStatusSafely({
         isActive,
         validateTarget: async () => {
-          if (!isActive) return;
+          if (!isActive) return false;
           const { data, error } = await adminClient
             .from("profiles")
             .select("id, is_active")
             .eq("id", id)
             .eq("workspace_id", requesterProfile.workspace_id)
             .eq("role", "workspace_admin")
+            .is("deleted_at", null)
             .maybeSingle();
 
           if (error || !data) {
@@ -592,6 +594,7 @@ serve(async (req) => {
             .eq("id", id)
             .eq("workspace_id", requesterProfile.workspace_id)
             .eq("role", "workspace_admin")
+            .is("deleted_at", null)
             .select("id, workspace_id, auth_email, role, is_active, created_at")
             .single();
 
@@ -604,6 +607,14 @@ serve(async (req) => {
           try {
             await callBetterAuthAdmin({ action: "revoke_sessions", profileId: id });
           } catch {
+            throw new ValidationError("Unable to revoke workspace admin sessions.", 503);
+          }
+          const { error: sessionRevokeError } = await adminClient
+            .from("account_sessions")
+            .update({ revoked_at: new Date().toISOString(), revoked_by: user.id })
+            .eq("profile_id", id)
+            .is("revoked_at", null);
+          if (sessionRevokeError) {
             throw new ValidationError("Unable to revoke workspace admin sessions.", 503);
           }
         },
@@ -635,6 +646,7 @@ serve(async (req) => {
         .eq("workspace_id", requesterProfile.workspace_id)
         .eq("role", "workspace_admin")
         .eq("auth_email", authEmail)
+        .is("deleted_at", null)
         .single();
 
       if (targetError || !target?.auth_email) {

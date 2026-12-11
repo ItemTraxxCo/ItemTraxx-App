@@ -71,9 +71,9 @@ serve(async (req) => {
       admin = createClient(url, secret, { auth: { persistSession: false } }),
       { data: { user } } = await getExternalAuthUser(uc, req.headers.get("Authorization") ?? "");
     if (!user) return json(401, { error: "Unauthorized" });
-    const { data: self } = await admin.from("profiles").select("role,is_active")
+    const { data: self } = await admin.from("profiles").select("role,is_active,deleted_at")
       .eq("id", user.id).maybeSingle();
-    if (self?.role !== "super_admin" || self.is_active === false) {
+    if (self?.role !== "super_admin" || self.is_active === false || self.deleted_at) {
       return json(403, { error: "Access denied" });
     }
     const revoked = await isSuperAdminTokenBlockedBySessionRevocation(admin, {
@@ -267,7 +267,7 @@ serve(async (req) => {
     }
     if (action === "list_super_admins") {
       const search = optionalText(p.search, { maxLen: 120 }).toLowerCase();
-      const { data, error } = await admin.from("profiles").select("id,auth_email,role,is_active,created_at").eq("role", "super_admin").order("created_at");
+      const { data, error } = await admin.from("profiles").select("id,auth_email,role,is_active,created_at").eq("role", "super_admin").is("deleted_at", null).order("created_at");
       if (error) throw error;
       return json(200, { data: (data ?? []).filter((row: any) => !search || row.auth_email?.toLowerCase().includes(search)) });
     }
@@ -302,7 +302,7 @@ serve(async (req) => {
     if (action === "send_super_admin_reset") {
       const email = requireEmail(p.auth_email), redirect = (Deno.env.get("ITX_PASSWORD_RESET_REDIRECT_URL") ?? "").trim();
       if (!redirect) return json(500, { error: "Password reset redirect is not configured." });
-      const {data:target}=await admin.from("profiles").select("id").eq("auth_email",email).eq("role","super_admin").maybeSingle();if(!target?.id)return json(404,{error:"Super Admin not found."});
+      const {data:target}=await admin.from("profiles").select("id").eq("auth_email",email).eq("role","super_admin").is("deleted_at",null).maybeSingle();if(!target?.id)return json(404,{error:"Super Admin not found."});
       try{await callBetterAuthAdmin({action:"request_password_reset",profileId:target.id,redirectTo:redirect});}catch{return json(400,{error:"Unable to send reset."});}
       await writeSuperAdminAudit(admin, {
         actorId: user.id,
@@ -325,8 +325,16 @@ serve(async (req) => {
           } catch {
             return json(503, { error: "Unable to revoke Super Admin sessions." });
           }
+          const { error: sessionRevokeError } = await admin
+            .from("super_admin_sessions")
+            .update({ revoked_at: new Date().toISOString(), revoked_by: user.id })
+            .eq("profile_id", id)
+            .is("revoked_at", null);
+          if (sessionRevokeError) {
+            return json(503, { error: "Unable to revoke Super Admin sessions." });
+          }
         }
-        const { data, error } = await admin.from("profiles").update({ is_active: p.is_active }).eq("id", id).eq("role", "super_admin").select("id,auth_email,role,is_active,created_at").single();
+        const { data, error } = await admin.from("profiles").update({ is_active: p.is_active }).eq("id", id).eq("role", "super_admin").is("deleted_at", null).select("id,auth_email,role,is_active,created_at").single();
         if (error || !data) return json(400, { error: "Unable to update Super Admin." });
         await writeSuperAdminAudit(admin, {
           actorId: user.id,
@@ -339,7 +347,7 @@ serve(async (req) => {
         return json(200, { data });
       }
       const email = requireEmail(p.auth_email); try{await callBetterAuthAdmin({action:"update_email",profileId:id,email});}catch{return json(400,{error:"Unable to update email."});}
-      const { data, error } = await admin.from("profiles").update({ auth_email: email }).eq("id", id).eq("role", "super_admin").select("id,auth_email,role,is_active,created_at").single();
+      const { data, error } = await admin.from("profiles").update({ auth_email: email }).eq("id", id).eq("role", "super_admin").is("deleted_at", null).select("id,auth_email,role,is_active,created_at").single();
       if (error || !data) return json(400, { error: "Unable to update Super Admin." });
       await writeSuperAdminAudit(admin, {
         actorId: user.id,
@@ -428,6 +436,14 @@ serve(async (req) => {
         try {
           await callBetterAuthAdmin({ action: "revoke_sessions", profileId: id });
         } catch {
+          return json(503, { error: "Unable to revoke Workspace Admin sessions." });
+        }
+        const { error: sessionRevokeError } = await admin
+          .from("account_sessions")
+          .update({ revoked_at: new Date().toISOString(), revoked_by: user.id })
+          .eq("profile_id", id)
+          .is("revoked_at", null);
+        if (sessionRevokeError) {
           return json(503, { error: "Unable to revoke Workspace Admin sessions." });
         }
       }

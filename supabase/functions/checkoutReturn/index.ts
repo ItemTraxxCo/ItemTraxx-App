@@ -235,9 +235,8 @@ serve((req) => withRequestSpan(req, "POST /functions/checkoutReturn", async (spa
     let borrower: { id: string; workspace_id: string; access_mode: string } | null = null;
 
     if (!isAdminReturn && !isQuickReturn) {
-      const borrowerId = requireText(borrower_id, { maxLen: 32 });
-
       const encryptedMode = await borrowerEncryptionEnabled(adminClient, callerProfile.workspace_id, Deno.env.get("ITX_ENCRYPTED_BORROWERS_LOCAL") === "true");
+      const borrowerId = requireText(borrower_id, encryptedMode ? { maxLen: 32 } : { maxLen: 32, transform: "uppercase" });
       const lookupValue = encryptedMode
         ? await hashBorrowerId(callerProfile.workspace_id, borrowerId, Deno.env.get("ITX_SGW_INTERNAL_SECRET") ?? "")
         : borrowerId;

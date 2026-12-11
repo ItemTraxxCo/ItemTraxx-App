@@ -912,11 +912,11 @@ export const getBetterAuth = (rawEnv: Env) => {
         provisionUser: async ({ user, provider }) => {
           if (!provider.organizationId) throw new Error("SSO provider is not linked to an ItemTraxx workspace");
           const { data: workspace, error: workspaceError } = await dataClient.schema("public").from("workspaces")
-            .select("id").eq("better_auth_organization_id", provider.organizationId).eq("status", "active").maybeSingle();
+            .select("id").eq("better_auth_organization_id", provider.organizationId).eq("status", "active").is("archived_at", null).maybeSingle();
           if (workspaceError) throw workspaceError;
           if (!workspace?.id) throw new Error("SSO workspace is unavailable");
           const { data: existing, error: existingError } = await dataClient.schema("public").from("profiles")
-            .select("workspace_id,role").eq("better_auth_user_id", user.id).maybeSingle();
+            .select("workspace_id,role,is_active,deleted_at").eq("better_auth_user_id", user.id).maybeSingle();
           if (existingError) throw existingError;
           if (
             existing &&
@@ -924,9 +924,12 @@ export const getBetterAuth = (rawEnv: Env) => {
           ) {
             throw new Error("SSO identity is already assigned to a different ItemTraxx security boundary");
           }
+          if (existing && (existing.is_active === false || existing.deleted_at != null)) {
+            throw new Error("SSO account is inactive");
+          }
           if (existing) {
             const { error } = await dataClient.schema("public").from("profiles").update({ auth_email: user.email })
-              .eq("better_auth_user_id", user.id).eq("workspace_id", workspace.id).eq("role", "tenant_account");
+              .eq("better_auth_user_id", user.id).eq("workspace_id", workspace.id).eq("role", "tenant_account").is("deleted_at", null);
             if (error) throw error;
           } else {
             const { error } = await dataClient.schema("public").from("profiles").insert({
@@ -1079,7 +1082,12 @@ const constantTimeSecretMatches = async (provided: string, expected: string) => 
     crypto.subtle.sign("HMAC", key, encoder.encode(expected)),
   ]);
   const a = new Uint8Array(left), b = new Uint8Array(right);
-  return a.length === b.length && a.every((value, index) => value === b[index]);
+  if (a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    mismatch |= a[index]! ^ b[index]!;
+  }
+  return mismatch === 0;
 };
 
 const resolveAccountFlowURL = (
@@ -1182,10 +1190,14 @@ export const handleOrganizationLogoUpload = async (
 
   const auth = getBetterAuth(env);
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session?.user || !cachedDataClient) {
+  if (!session?.user || !session.session?.id || !cachedDataClient) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!await isActiveLinkedBetterAuthProfile(cachedDataClient, session.user.id)) {
+    return Response.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const actor = await resolveSsoActor(cachedDataClient, session.user.id);
+  if (!actor || await hasRevokedSsoSession(cachedDataClient, actor, session.session.id)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -1281,13 +1293,16 @@ export const handleOrganizationLogoRead = async (
   const env = rawEnv as BetterAuthEnv;
   const auth = getBetterAuth(env);
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session?.user?.id || !cachedDataClient) {
+  if (!session?.user?.id || !session.session?.id || !cachedDataClient) {
     return Response.json({ error: "Unauthorized" }, {
       status: 401,
       headers: { "Cache-Control": "no-store" },
     });
   }
+  const actor = await resolveSsoActor(cachedDataClient, session.user.id);
   if (
+    !actor ||
+    await hasRevokedSsoSession(cachedDataClient, actor, session.session.id) ||
     !await isActiveBetterAuthOrganizationMember(
       cachedDataClient,
       session.user.id,

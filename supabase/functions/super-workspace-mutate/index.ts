@@ -146,9 +146,9 @@ serve(async (req) => {
     const { data: { user } } = await getExternalAuthUser(userClient, req.headers.get("Authorization") ?? "");
     if (!user) return json(401, { error: "Unauthorized" });
     const { data: profile } = await admin.from("profiles").select(
-      "role,is_active",
+      "role,is_active,deleted_at",
     ).eq("id", user.id).maybeSingle();
-    if (profile?.role !== "super_admin" || profile.is_active === false) {
+    if (profile?.role !== "super_admin" || profile.is_active === false || profile.deleted_at) {
       return json(403, { error: "Access denied" });
     }
     const revoked = await isSuperAdminTokenBlockedBySessionRevocation(admin, {

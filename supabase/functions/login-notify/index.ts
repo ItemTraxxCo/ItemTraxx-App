@@ -278,11 +278,11 @@ serve(async (req) => {
 
     const { data: profile, error: profileError } = await adminClient
       .from("profiles")
-      .select("workspace_id, role, auth_email")
+      .select("workspace_id, role, auth_email, is_active, deleted_at")
       .eq("id", user.id)
       .single();
 
-    if (profileError || !profile?.role) {
+    if (profileError || !profile?.role || profile.is_active === false || profile.deleted_at) {
       return jsonResponse(403, { error: "Access denied" });
     }
 

@@ -714,10 +714,24 @@ function startAnotherConnection() {
 }
 
 const removeProvider = async (id: string) => {
-  if (!confirm(`Remove SSO connection ${id}?`)) return;
-  const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers?providerId=${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include" });
-  if (!response.ok) { error.value = true; message.value = "Unable to remove SSO connection"; return; }
-  await loadProviders();
+  if (saving.value || !confirm(`Remove SSO connection ${id}?`)) return;
+  saving.value = true;
+  message.value = "";
+  error.value = false;
+  try {
+    const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers?providerId=${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include" });
+    if (!response.ok) {
+      error.value = true;
+      message.value = "Unable to remove SSO connection";
+      return;
+    }
+    await loadProviders();
+  } catch (cause) {
+    error.value = true;
+    message.value = cause instanceof Error ? cause.message : "Unable to remove SSO connection";
+  } finally {
+    saving.value = false;
+  }
 };
 
 const setWorkspaceSsoReturnUrl = async (id: string) => {

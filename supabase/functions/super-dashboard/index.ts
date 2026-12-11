@@ -171,14 +171,16 @@ serve((req) => withRequestSpan(req, "GET /functions/super-dashboard", async (spa
       .from("profiles")
       .select("id", { count: "exact", head: true })
       .eq("role", "workspace_admin")
-      .neq("is_active", false);
+      .neq("is_active", false)
+      .is("deleted_at", null);
     if (!activeAdminsResult.error) {
       workspaceAdminsCount = activeAdminsResult.count ?? 0;
     } else if (isMissingColumn(activeAdminsResult.error, "is_active")) {
       const adminsFallbackResult = await adminClient
         .from("profiles")
         .select("id", { count: "exact", head: true })
-        .eq("role", "workspace_admin");
+        .eq("role", "workspace_admin")
+        .is("deleted_at", null);
       if (!adminsFallbackResult.error) {
         workspaceAdminsCount = adminsFallbackResult.count ?? 0;
       }

@@ -201,12 +201,18 @@ const showOfflineQueueToast = computed(() =>
 );
 const shouldTrackAccountSession = computed(() => {
   if (!auth.isAuthenticated) return false;
-  if (auth.role === "workspace_admin") return route.path.startsWith("/admin");
+  if (auth.role === "workspace_admin") {
+    return route.path.startsWith("/admin") || route.path.startsWith("/settings/");
+  }
   if (auth.role === "individual_account") return route.path === "/checkout" || route.path.startsWith("/account");
   if (auth.role === "tenant_account") return isWorkspaceScopedRoute.value;
   return false;
 });
-const showNotificationBell = computed(() => auth.isAuthenticated && auth.role === "workspace_admin" && route.path.startsWith("/admin"));
+const showNotificationBell = computed(() =>
+  auth.isAuthenticated &&
+  auth.role === "workspace_admin" &&
+  (route.path.startsWith("/admin") || route.path.startsWith("/settings/")),
+);
 const isUnavailableBypass = computed(() => isUnavailableBypassHost(window.location.hostname));
 
 const showBroadcast = computed(() => !!activeBroadcast.value && dismissedBroadcastId.value !== activeBroadcast.value.id);

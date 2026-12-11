@@ -262,11 +262,19 @@ export default {
         isSamlIdpFormPost(request, url);
 
       try {
+        const isSsoProvidersRoute =
+          url.pathname === "/api/itemtraxx/sso/providers";
         if (request.method === "OPTIONS") {
           if (!originAllowed) {
             return new Response("Origin not allowed", { status: 403, headers });
           }
-          return new Response("ok", { headers });
+          const preflightHeaders = isSsoProvidersRoute
+            ? {
+              ...headers,
+              "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            }
+            : headers;
+          return new Response("ok", { headers: preflightHeaders });
         }
 
         if (!originAllowed) {
@@ -404,7 +412,7 @@ export default {
           });
         }
 
-        if (url.pathname === "/api/itemtraxx/sso/providers") {
+        if (isSsoProvidersRoute) {
           const managementResponse = await handleSsoManagementRequest(
             tracedRequest,
             env,
@@ -413,6 +421,11 @@ export default {
           Object.entries(headers).forEach(([key, value]) =>
             responseHeaders.set(key, value)
           );
+          responseHeaders.set(
+            "Access-Control-Allow-Methods",
+            "GET, POST, DELETE, OPTIONS",
+          );
+          responseHeaders.set("x-request-id", requestId);
           return new Response(managementResponse.body, {
             status: managementResponse.status,
             headers: responseHeaders,

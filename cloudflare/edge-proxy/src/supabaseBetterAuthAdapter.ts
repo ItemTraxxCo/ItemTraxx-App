@@ -31,18 +31,21 @@ const normalizeFilterValue = (value: CleanWhere["value"]) => {
   return value;
 };
 
+const escapeLikePattern = (value: string) =>
+  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+
 const orExpression = (where: CleanWhere) => {
   const field = `"${where.field.replaceAll('"', '""')}"`;
   const value = where.value;
   switch (where.operator) {
-    case "eq": return value === null ? `${field}.is.null` : `${field}.${where.mode === "insensitive" ? "ilike" : "eq"}.${quoteFilterValue(value)}`;
-    case "ne": return value === null ? `${field}.not.is.null` : `${field}.${where.mode === "insensitive" ? "not.ilike" : "neq"}.${quoteFilterValue(value)}`;
+    case "eq": return value === null ? `${field}.is.null` : `${field}.${where.mode === "insensitive" ? "ilike" : "eq"}.${quoteFilterValue(where.mode === "insensitive" ? escapeLikePattern(String(value)) : value)}`;
+    case "ne": return value === null ? `${field}.not.is.null` : `${field}.${where.mode === "insensitive" ? "not.ilike" : "neq"}.${quoteFilterValue(where.mode === "insensitive" ? escapeLikePattern(String(value)) : value)}`;
     case "lt": case "lte": case "gt": case "gte": return `${field}.${where.operator}.${quoteFilterValue(value)}`;
     case "in": return `${field}.in.(${(value as unknown[]).map(quoteFilterValue).join(",")})`;
     case "not_in": return `${field}.not.in.(${(value as unknown[]).map(quoteFilterValue).join(",")})`;
-    case "contains": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`%${String(value)}%`)}`;
-    case "starts_with": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`${String(value)}%`)}`;
-    case "ends_with": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`%${String(value)}`)}`;
+    case "contains": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`%${escapeLikePattern(String(value))}%`)}`;
+    case "starts_with": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`${escapeLikePattern(String(value))}%`)}`;
+    case "ends_with": return `${field}.${where.mode === "insensitive" ? "ilike" : "like"}.${quoteFilterValue(`%${escapeLikePattern(String(value))}`)}`;
   }
 };
 
@@ -50,14 +53,14 @@ const applyOne = (query: any, where: CleanWhere) => {
   const { field, operator, mode } = where;
   const value = normalizeFilterValue(where.value);
   switch (operator) {
-    case "eq": return value === null ? query.is(field, null) : mode === "insensitive" && typeof value === "string" ? query.ilike(field, value) : query.eq(field, value);
-    case "ne": return value === null ? query.not(field, "is", null) : mode === "insensitive" && typeof value === "string" ? query.not(field, "ilike", value) : query.neq(field, value);
+    case "eq": return value === null ? query.is(field, null) : mode === "insensitive" && typeof value === "string" ? query.ilike(field, escapeLikePattern(value)) : query.eq(field, value);
+    case "ne": return value === null ? query.not(field, "is", null) : mode === "insensitive" && typeof value === "string" ? query.not(field, "ilike", escapeLikePattern(value)) : query.neq(field, value);
     case "lt": case "lte": case "gt": case "gte": return query[operator](field, value);
     case "in": return query.in(field, value as unknown[]);
     case "not_in": return query.not(field, "in", `(${(value as unknown[]).map(quoteFilterValue).join(",")})`);
-    case "contains": return (mode === "insensitive" ? query.ilike(field, `%${String(value)}%`) : query.like(field, `%${String(value)}%`));
-    case "starts_with": return (mode === "insensitive" ? query.ilike(field, `${String(value)}%`) : query.like(field, `${String(value)}%`));
-    case "ends_with": return (mode === "insensitive" ? query.ilike(field, `%${String(value)}`) : query.like(field, `%${String(value)}`));
+    case "contains": return (mode === "insensitive" ? query.ilike(field, `%${escapeLikePattern(String(value))}%`) : query.like(field, `%${escapeLikePattern(String(value))}%`));
+    case "starts_with": return (mode === "insensitive" ? query.ilike(field, `${escapeLikePattern(String(value))}%`) : query.like(field, `${escapeLikePattern(String(value))}%`));
+    case "ends_with": return (mode === "insensitive" ? query.ilike(field, `%${escapeLikePattern(String(value))}`) : query.like(field, `%${escapeLikePattern(String(value))}`));
   }
 };
 
@@ -110,8 +113,12 @@ export const supabaseBetterAuthAdapter = (client: SupabaseClient<any, any, any, 
         let query = client.schema("better_auth").from(model).select("*");
         query = applyWhere(query, where as CleanWhere[] | undefined);
         if (sortBy) query = query.order(sortBy.field, { ascending: sortBy.direction === "asc" });
-        if (offset) query = query.range(offset, offset + limit - 1);
-        else query = query.limit(limit);
+        if (typeof offset === "number" && offset > 0) {
+          const effectiveLimit = typeof limit === "number" && limit > 0 ? limit : 1000;
+          query = query.range(offset, offset + effectiveLimit - 1);
+        } else if (typeof limit === "number") {
+          query = query.limit(limit);
+        }
         const { data, error } = await query;
         fail(`findMany ${model}`, error);
         const rows = data ?? [];

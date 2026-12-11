@@ -105,13 +105,13 @@ serve((req) => withRequestSpan(req, "POST /functions/super-ops", async (span, re
 
     const { data: profile, error: profileError } = await adminClient
       .from("profiles")
-      .select("role, auth_email, is_active")
+      .select("role, auth_email, is_active, deleted_at")
       .eq("id", user.id)
       .single();
 
     if (
       profileError || profile?.role !== "super_admin" ||
-      profile.is_active === false
+      profile.is_active === false || profile.deleted_at
     ) {
       return jsonResponse(403, { error: "Access denied" });
     }

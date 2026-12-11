@@ -773,3 +773,49 @@ Deno.test("dispatcher rejects allowed data paths without a verified Better Auth 
     );
   }
 });
+
+Deno.test("SSO provider management preflight allows DELETE without widening other routes", async () => {
+  const ssoPreflight = await worker.fetch(
+    new Request("https://edge.itemtraxx.com/api/itemtraxx/sso/providers?providerId=okta", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://itemtraxx.com",
+        "access-control-request-method": "DELETE",
+      },
+    }),
+    {} as Env,
+    executionContext,
+  );
+
+  if (
+    ssoPreflight.status !== 200 ||
+    ssoPreflight.headers.get("Access-Control-Allow-Methods") !==
+      "GET, POST, DELETE, OPTIONS"
+  ) {
+    throw new Error(
+      `Expected SSO providers preflight to allow DELETE, got ${ssoPreflight.status} / ${ssoPreflight.headers.get("Access-Control-Allow-Methods")}`,
+    );
+  }
+
+  const otherPreflight = await worker.fetch(
+    new Request("https://edge.itemtraxx.com/functions/admin-ops", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://itemtraxx.com",
+        "access-control-request-method": "POST",
+      },
+    }),
+    {} as Env,
+    executionContext,
+  );
+
+  if (
+    otherPreflight.status !== 200 ||
+    otherPreflight.headers.get("Access-Control-Allow-Methods") !==
+      "GET, POST, OPTIONS"
+  ) {
+    throw new Error(
+      `Expected other routes to keep GET, POST, OPTIONS, got ${otherPreflight.headers.get("Access-Control-Allow-Methods")}`,
+    );
+  }
+});

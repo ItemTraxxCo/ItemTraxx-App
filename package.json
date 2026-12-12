@@ -74,14 +74,14 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "marked": "18.4.0",
-    "posthog-js": "1.456.7",
+    "posthog-js": "1.458.5",
     "qrcode": "^1.5.4",
-    "vue": "^3.5.46",
+    "vue": "^3.5.47",
     "vue-router": "^4.6.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.70.2",
+    "@cloudflare/vite-plugin": "1.72.0",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@playwright/test": "^1.65.2",
     "@posthog/cli": "0.20.2",
@@ -100,7 +100,7 @@
     "vite": "8.4.1",
     "vitest": "5.1.2",
     "vue-tsc": "^3.3.14",
-    "wrangler": "4.170.0"
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "esbuild": "0.28.1",

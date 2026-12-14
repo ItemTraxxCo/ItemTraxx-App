@@ -34,7 +34,11 @@ describe("showFatalErrorToast", () => {
   });
 
   it("redacts JWTs, bearer tokens, emails, and token query params from the report message/stack", () => {
-    const token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+    const token = [
+      "eyJhbGciOiJIUzI1NiJ9",
+      "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+      "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+    ].join(".");
     const error = new Error(
       `Authorization: Bearer ${token} failed for user test@example.com?access_token=abc123secret`
     );

@@ -599,6 +599,72 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  trivy-report:
+    name: Trivy filesystem report (informational pilot; non-blocking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          fetch-depth: 1
+          filter: blob:none
+
+      # Report vulnerabilities and secrets without making either the findings or scanner availability a CI gate during the initial evaluation.
+      - name: Run Trivy filesystem scan
+        id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_INCLUDE_DEV_DEPS: "true"
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          format: table
+          output: trivy-report.txt
+          exit-code: "0"
+          hide-progress: "true"
+
+      - name: Upload Trivy report
+        id: trivy-report-artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trivy-fs-report
+          path: trivy-report.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Summarize Trivy report
+        if: always()
+        env:
+          SCAN_OUTCOME: ${{ steps.trivy.outcome }}
+          ARTIFACT_OUTCOME: ${{ steps.trivy-report-artifact.outcome }}
+        run: |
+          {
+            echo "### Trivy filesystem scan (report only)"
+            echo
+            if [[ "$SCAN_OUTCOME" == "success" ]]; then
+              echo "Scan completed. Findings do not fail CI."
+            else
+              echo "Scan did not complete successfully; this report job is non-blocking. See the Trivy step logs."
+            fi
+            if [[ -s trivy-report.txt && "$ARTIFACT_OUTCOME" == "success" ]]; then
+              echo
+              echo 'Download the `trivy-fs-report` artifact for the full table.'
+            else
+              echo
+              echo "No Trivy report artifact was produced."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Four shards keep measured E2E test execution below 60s at p95. The exact
   # Chrome-for-Testing build and Playwright FFmpeg are cached across runs.
   e2e:

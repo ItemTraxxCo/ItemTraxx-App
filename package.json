@@ -91,6 +91,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
+    "cf": "1.1.0",
     "fake-indexeddb": "^6.2.9",
     "js-yaml": "5.6.0",
     "jsdom": "^31.2.0",

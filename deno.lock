@@ -22,6 +22,7 @@
     "npm:@vue/tsconfig@~0.9.1": "0.9.1_typescript@6.0.3_vue@3.5.47",
     "npm:better-auth@1.7.30": "1.7.30_vitest@5.1.2__@types+node@26.6.12__@vitest+coverage-v8@5.1.2__jsdom@31.2.0__vite@8.4.2__@noble+hashes@2.4.0_vue@3.5.47_@types+node@26.6.12_jsdom@31.2.0_vite@8.4.2",
     "npm:boneyard-js@^1.10.0": "1.10.0_vite@8.4.2_vue@3.5.47_@types+node@26.6.12",
+    "npm:cf@1.1.0": "1.1.0",
     "npm:dompurify@3.5.1": "3.5.1",
     "npm:fake-indexeddb@^6.2.9": "6.2.9",
     "npm:jose@6.1.3": "6.1.3",
@@ -880,7 +881,6 @@
       "dependencies": [
         "detect-libc"
       ],
-      "deprecated": true,
       "scripts": true,
       "bin": true
     },
@@ -1532,6 +1532,16 @@
         "stackblur-canvas",
         "svg-pathdata"
       ]
+    },
+    "cf@1.1.0": {
+      "integrity": "sha512-c271h/ZYq/icFbb2SieCNHlY17VQWrMXHntX8lYyMTvGpL04E6MS29wRGYoq4Jm1VObW/xFMGM18a9Yp+MIgQA==",
+      "dependencies": [
+        "@cloudflare/build-output-utils",
+        "@cloudflare/config",
+        "@cloudflare/runtime-types",
+        "miniflare@5.20261208.1"
+      ],
+      "bin": true
     },
     "chai@6.3.0": {
       "integrity": "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg=="
@@ -2929,6 +2939,7 @@
         "npm:@vue/tsconfig@~0.9.1",
         "npm:better-auth@1.7.30",
         "npm:boneyard-js@^1.10.0",
+        "npm:cf@1.1.0",
         "npm:dompurify@3.5.1",
         "npm:fake-indexeddb@^6.2.9",
         "npm:jose@6.3.1",

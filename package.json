@@ -81,7 +81,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.72.2",
+    "@cloudflare/vite-plugin": "2.0.2",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@playwright/test": "^1.66.0",
     "@posthog/cli": "0.20.2",

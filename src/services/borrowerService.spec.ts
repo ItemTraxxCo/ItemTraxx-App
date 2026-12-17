@@ -58,7 +58,8 @@ describe("fetchBorrowers", () => {
   });
 
   it("requests borrowers scoped to the current workspace, excluding soft-deleted rows", async () => {
-    mockedSelectPage.mockResolvedValue({ rows: [{ id: "b-1" }], hasMore: false } as never);
+    const borrower = { id: "b-1", workspace_id: WORKSPACE_ID, username: "Sample", borrower_id: "B100", access_mode: "all" };
+    mockedSelectPage.mockResolvedValue({ rows: [borrower], hasMore: false } as never);
 
     const result = await fetchBorrowers();
 
@@ -68,7 +69,7 @@ describe("fetchBorrowers", () => {
       deleted_at: "is.null",
       order: "created_at.desc",
     }, { page: 0, pageSize: 500 });
-    expect(result).toEqual([{ id: "b-1" }]);
+    expect(result).toEqual([borrower]);
   });
 
   it("normalizes a null response to an empty array", async () => {

@@ -57,7 +57,9 @@ describe("fetchItem", () => {
   });
 
   it("requests items scoped to the current workspace, excluding soft-deleted rows", async () => {
-    mockedSelectPage.mockResolvedValue({ rows: [{ id: "item-1" }], hasMore: false } as never);
+    const item = { id: "item-1", workspace_id: WORKSPACE_ID, name: "Sample", barcode: "123", serial_number: null,
+      status: "available", notes: null, access_mode: "all" };
+    mockedSelectPage.mockResolvedValue({ rows: [item], hasMore: false } as never);
 
     const result = await fetchItem();
 
@@ -67,7 +69,7 @@ describe("fetchItem", () => {
       deleted_at: "is.null",
       order: "created_at.desc",
     }, { page: 0, pageSize: 500 });
-    expect(result).toEqual([{ id: "item-1" }]);
+    expect(result).toEqual([item]);
   });
 
   it("normalizes a null response to an empty array", async () => {

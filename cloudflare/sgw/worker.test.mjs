@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import worker, { handleRequest } from './worker.mjs';
 import { generateWorkspaceKeys } from './crypto.mjs';
 
@@ -245,6 +246,33 @@ async function signTestJitToken(claims, privateKey) {
   const sigB64 = btoa(String.fromCharCode(...sig)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
   return `${header}.${payload}.${sigB64}`;
 }
+
+test('JIT gateway accepts only ES256 and bounds issuer clock lead', async () => {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const publicJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));
+  const secret = 'c'.repeat(64);
+  const hmac = 'd'.repeat(64);
+  const jitEnv = { ...env, KMS_JIT_SECRET: secret, ITX_JIT_TICKET_PUBLIC_JWK: publicJwk, ITX_JIT_TICKET_SIGNING_SECRET: hmac };
+  store.set(workspace, JSON.stringify(await generateWorkspaceKeys(key, workspace)));
+  const iat = 1_700_000_000;
+  const claims = { iss: 'itemtraxx-jit', aud: 'itemtraxx-sgw', jti: crypto.randomUUID(), tid: crypto.randomUUID(),
+    sub: crypto.randomUUID(), ws: workspace, scope: 'break_glass', rsn: 'SUP-1', iat, exp: iat + 900 };
+  const token = await signTestJitToken(claims, pair.privateKey);
+  const req = (ticket) => new Request('https://example.test/v1/crypto/jit/encrypt', { method: 'POST',
+    headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json', 'x-itx-jit-ticket': ticket },
+    body: JSON.stringify({ workspace_id: workspace, id, payload: { name: 'Synthetic' } }) });
+  let checks = 0;
+  const verify = async (ticket, time) => (await handleRequest(req(ticket), jitEnv, async () => true,
+    async () => { checks++; return true; }, time)).status;
+  for (const secondsBefore of [0, 29, 30]) assert.equal(await verify(token, (iat - secondsBefore) * 1000), 200);
+  assert.equal(await verify(token, (iat - 30) * 1000 - 1), 403);
+  assert.equal(await verify(token, (iat + 900) * 1000), 403);
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = `${encode({ alg: 'HS256', typ: 'itx-jit+jwt' })}.${encode(claims)}`;
+  const hsToken = `${input}.${createHmac('sha256', hmac).update(input).digest('base64url')}`;
+  assert.equal(await verify(hsToken, iat * 1000), 403);
+  assert.equal(checks, 3);
+});
 
 test('JIT gateway routes enforce signed ticket, expiry at T+1s, workspace binding, scope, and DB revocation', async () => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);

@@ -5,9 +5,9 @@ import {
   verifyJitTicketSignature,
 } from "./jitTicket.ts";
 
-const assert = (condition: unknown, message: string) => {
+function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
-};
+}
 
 const generateEs256KeyPair = async () => {
   const pair = await crypto.subtle.generateKey(
@@ -25,6 +25,23 @@ const WORKSPACE_A = "20000000-0000-4000-8000-000000000001";
 const WORKSPACE_B = "20000000-0000-4000-8000-000000000002";
 const TICKET_ID = "30000000-0000-4000-8000-000000000001";
 const TOKEN_JTI = "40000000-0000-4000-8000-000000000001";
+
+Deno.test("JIT verifier enforces the 30 second issuer lead and strict expiry", async () => {
+  const { privateJwk, publicJwk } = await generateEs256KeyPair();
+  const iat = 1_700_000_000;
+  const exp = iat + 900;
+  const token = await signJitTicket({ jti: TOKEN_JTI, tid: TICKET_ID, sub: ADMIN_ID,
+    ws: WORKSPACE_A, scope: "read_only", rsn: "SUP-102", iat, exp }, { privateJwk });
+  for (const secondsBefore of [0, 29, 30]) {
+    assert((await verifyJitTicketSignature(token, { publicJwk }, (iat - secondsBefore) * 1000)).ok,
+      `issuer lead of ${secondsBefore}s should be accepted`);
+  }
+  const future = await verifyJitTicketSignature(token, { publicJwk }, (iat - 30) * 1000 - 1);
+  assert(!future.ok && future.reason === "issued_in_future", "lead above 30s must be rejected");
+  assert((await verifyJitTicketSignature(token, { publicJwk }, exp * 1000 - 1)).ok, "before expiry");
+  const expired = await verifyJitTicketSignature(token, { publicJwk }, exp * 1000);
+  assert(!expired.ok && expired.reason === "expired", "expiry must be strict");
+});
 
 Deno.test("ES256 signed JIT ticket verifies before expiry and rejects at T and T+1s", async () => {
   const { privateJwk, publicJwk } = await generateEs256KeyPair();

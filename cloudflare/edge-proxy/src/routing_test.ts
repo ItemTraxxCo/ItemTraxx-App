@@ -275,12 +275,13 @@ Deno.test("REST allowlist admits only the relations and methods the SPA uses", (
     "admin_audit_logs",
   ];
   for (const table of readable) {
+    const search = table === "items" || table === "borrowers" ? "?select=id" : "";
     assert(
-      isAllowedRestRequest(`/rest/v1/${table}`, "GET"),
+      isAllowedRestRequest(`/rest/v1/${table}`, "GET", search),
       `${table} must stay readable`,
     );
     assert(
-      isAllowedRestRequest(`/rest/v1/${table}`, "HEAD"),
+      isAllowedRestRequest(`/rest/v1/${table}`, "HEAD", search),
       `${table} must stay countable`,
     );
   }
@@ -305,6 +306,22 @@ Deno.test("REST allowlist admits only the relations and methods the SPA uses", (
     !isAllowedRestRequest("/rest/v1/admin_audit_logs", "DELETE"),
     "audit rows must not be deletable from a browser",
   );
+});
+
+Deno.test("Borrower and item REST projections match the directory and checkout fields", () => {
+  for (const [table, projections] of [
+    ["borrowers", ["id,workspace_id,username,borrower_id,access_mode"]],
+    ["items", ["id,workspace_id,name,barcode,serial_number,status,notes,access_mode", "id,name,barcode,status,checked_out_by", "id,name,barcode"]],
+  ] as const) {
+    const path = `/rest/v1/${table}`;
+    for (const select of projections) {
+      assert(isAllowedRestRequest(path, "GET", `?${new URLSearchParams({ select })}`), `${table} caller projection must remain allowed`);
+    }
+    for (const search of ["", "?select=*", "?select=id,*", "?select=id,encrypted_data", "?select=id&select=*", "?select=id,id"]) {
+      assert(!isAllowedRestRequest(path, "GET", search), `${table} must require listed fields`);
+      assert(!isAllowedRestRequest(path, "HEAD", search), `${table} must require listed fields for HEAD`);
+    }
+  }
 });
 
 Deno.test("REST allowlist rejects unlisted, nested, and encoded relation names", () => {

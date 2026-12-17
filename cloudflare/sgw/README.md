@@ -2,6 +2,8 @@
 
 The Worker is deployed, but the borrower encryption rollout is incomplete. Existing production borrower identifiers remain plaintext until each workspace completes verified backfill and cutover. Restore reconciliation remains an operator-controlled procedure under development.
 
+JIT tickets require ES256 with a P-256 public key. The gateway and Edge Function verifier allow an issuer's `iat` to lead the local clock by at most 30 seconds. Expiry is strict: a ticket is rejected at `exp` with no grace period. Ticket lifetime cannot exceed 3600 seconds.
+
 ## Cloudflare Workers Builds
 
 For the `itemtraxx-sgw` Worker, configure **Settings > Build** with:

@@ -47,11 +47,11 @@ describe("authenticatedDataClient", () => {
         makeResponse({ ok: true, status: 200, text: JSON.stringify({ items: [] }) }) as unknown as Response
       );
 
-      const result = await authenticatedSelect<{ items: unknown[] }>("items", { select: "*" });
+      const result = await authenticatedSelect<{ items: unknown[] }>("items", { select: "id" });
 
       expect(result).toEqual({ items: [] });
       const [url, init] = vi.mocked(fetch).mock.calls[0];
-      expect(String(url)).toContain("/rest/v1/items?select=*");
+      expect(String(url)).toContain("/rest/v1/items?select=id");
       expect(init?.credentials).toBe("include");
       expect((init?.headers as Record<string, string>).Accept).toBe("application/json");
       expect((init?.headers as Record<string, string>)["x-itx-data-request"]).toBeUndefined();
@@ -85,6 +85,18 @@ describe("authenticatedDataClient", () => {
   });
 
   describe("authenticatedSelectPage", () => {
+    it.each([
+      ["borrowers", "id,workspace_id,username,borrower_id,access_mode", { id: "b1", workspace_id: "w1", username: "Sample", borrower_id: "B1", access_mode: "all" }],
+      ["items", "id,workspace_id,name,barcode,serial_number,status,notes,access_mode", { id: "i1", workspace_id: "w1", name: "Sample", barcode: "123", serial_number: null, status: "available", notes: null, access_mode: "all" }],
+    ])("preserves the projected %s response shape", async (table, select, row) => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ ok: true, status: 200, text: JSON.stringify([row]) }) as unknown as Response);
+      const result = await authenticatedSelectPage<Record<string, unknown>>(table, { select });
+      const url = new URL(String(vi.mocked(fetch).mock.calls[0]?.[0]), "https://example.test");
+      expect(url.searchParams.get("select")).toBe(select);
+      expect(Object.keys(result.rows[0]!).sort()).toEqual(select.split(",").sort());
+      expect(result.rows).toEqual([row]);
+    });
+
     it("requests a bounded page plus a sentinel row", async () => {
       vi.mocked(fetch).mockResolvedValueOnce(
         makeResponse({ ok: true, status: 200, text: JSON.stringify([{ id: 1 }, { id: 2 }, { id: 3 }]) }) as unknown as Response,

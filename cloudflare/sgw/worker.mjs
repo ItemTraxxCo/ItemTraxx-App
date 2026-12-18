@@ -14,12 +14,8 @@ async function equalSecret(actual, expected) {
   return mismatch === 0;
 }
 
-function equalBytes(left, right) {
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i++) mismatch |= left[i] ^ right[i];
-  return mismatch === 0;
-}
+// Allow at most 30 seconds of issuer clock lead; expiry remains strict.
+const JIT_CLOCK_SKEW_SECONDS = 30;
 
 function fromBase64Url(value) {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('Invalid base64url');
@@ -104,29 +100,16 @@ async function verifyJitTicketToken(token, workspaceId, requiredScope, env, veri
   } catch {
     return false;
   }
-  if (!object(header) || !object(claims) || header.typ !== 'itx-jit+jwt') return false;
+  if (!object(header) || !object(claims) || header.typ !== 'itx-jit+jwt' || header.alg !== 'ES256') return false;
   const signingInput = encoder.encode(`${parts[0]}.${parts[1]}`);
-  if (header.alg === 'ES256') {
-    if (typeof env.ITX_JIT_TICKET_PUBLIC_JWK !== 'string' || !env.ITX_JIT_TICKET_PUBLIC_JWK.trim()) return false;
-    try {
-      const parsed = JSON.parse(env.ITX_JIT_TICKET_PUBLIC_JWK);
-      if (!object(parsed) || parsed.kty !== 'EC' || parsed.crv !== 'P-256') return false;
-      const { d: _privatePart, ...publicOnly } = parsed;
-      const key = await crypto.subtle.importKey('jwk', publicOnly, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-      if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, signingInput)) return false;
-    } catch {
-      return false;
-    }
-  } else if (header.alg === 'HS256') {
-    if (typeof env.ITX_JIT_TICKET_SIGNING_SECRET !== 'string' || env.ITX_JIT_TICKET_SIGNING_SECRET.length < 32) return false;
-    try {
-      const key = await crypto.subtle.importKey('raw', encoder.encode(env.ITX_JIT_TICKET_SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-      const expected = new Uint8Array(await crypto.subtle.sign('HMAC', key, signingInput));
-      if (!equalBytes(signature, expected)) return false;
-    } catch {
-      return false;
-    }
-  } else {
+  if (typeof env.ITX_JIT_TICKET_PUBLIC_JWK !== 'string' || !env.ITX_JIT_TICKET_PUBLIC_JWK.trim()) return false;
+  try {
+    const parsed = JSON.parse(env.ITX_JIT_TICKET_PUBLIC_JWK);
+    if (!object(parsed) || parsed.kty !== 'EC' || parsed.crv !== 'P-256') return false;
+    const { d: _privatePart, ...publicOnly } = parsed;
+    const key = await crypto.subtle.importKey('jwk', publicOnly, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, signingInput)) return false;
+  } catch {
     return false;
   }
 
@@ -146,6 +129,7 @@ async function verifyJitTicketToken(token, workspaceId, requiredScope, env, veri
 
   if (claims.ws.toLowerCase() !== workspaceId) return false;
   if (claims.exp <= claims.iat || claims.exp - claims.iat > 3600) return false;
+  if (claims.iat > nowMs / 1000 + JIT_CLOCK_SKEW_SECONDS) return false;
   if (nowMs >= claims.exp * 1000) return false;
   if (requiredScope === 'break_glass' && claims.scope !== 'break_glass') return false;
 

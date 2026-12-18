@@ -19,13 +19,14 @@ export type JitTicketClaims = {
 
 export type JitSigningConfig = {
   privateJwk?: string | null;
-  hmacSecret?: string | null;
 };
 
 export type JitVerificationConfig = {
   publicJwk?: string | null;
-  hmacSecret?: string | null;
 };
+
+// Permit up to 30 seconds of issuer clock lead. Expiry is always strict.
+export const JIT_CLOCK_SKEW_SECONDS = 30;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,15 +53,6 @@ const fromBase64Url = (value: string): Uint8Array => {
   return out;
 };
 
-const timingSafeEqualBytes = (left: Uint8Array, right: Uint8Array) => {
-  if (left.length !== right.length) return false;
-  let diff = 0;
-  for (let i = 0; i < left.length; i += 1) {
-    diff |= left[i] ^ right[i];
-  }
-  return diff === 0;
-};
-
 const parseJwk = (raw: string): JsonWebKey => {
   const parsed = JSON.parse(raw) as JsonWebKey;
   if (!parsed || typeof parsed !== "object" || parsed.kty !== "EC" || parsed.crv !== "P-256") {
@@ -73,14 +65,12 @@ export const resolveJitSigningConfig = (
   getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): JitSigningConfig => ({
   privateJwk: getEnv("ITX_JIT_TICKET_PRIVATE_JWK")?.trim() || null,
-  hmacSecret: getEnv("ITX_JIT_TICKET_SIGNING_SECRET")?.trim() || null,
 });
 
 export const resolveJitVerificationConfig = (
   getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): JitVerificationConfig => ({
   publicJwk: getEnv("ITX_JIT_TICKET_PUBLIC_JWK")?.trim() || null,
-  hmacSecret: getEnv("ITX_JIT_TICKET_SIGNING_SECRET")?.trim() || null,
 });
 
 export const resolveJitTtlConfig = (
@@ -132,25 +122,6 @@ export const signJitTicket = async (
         key,
         encoder.encode(signingInput),
       ),
-    );
-    return `${signingInput}.${toBase64Url(signature)}`;
-  }
-
-  if (config.hmacSecret && config.hmacSecret.length >= 32) {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(config.hmacSecret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const header = toBase64Url(
-      encoder.encode(JSON.stringify({ alg: "HS256", typ: "itx-jit+jwt" })),
-    );
-    const payload = toBase64Url(encoder.encode(JSON.stringify(claims)));
-    const signingInput = `${header}.${payload}`;
-    const signature = new Uint8Array(
-      await crypto.subtle.sign("HMAC", key, encoder.encode(signingInput)),
     );
     return `${signingInput}.${toBase64Url(signature)}`;
   }
@@ -214,27 +185,6 @@ export const verifyJitTicketSignature = async (
     } catch {
       return { ok: false, reason: "invalid_signature" };
     }
-  } else if (header.alg === "HS256") {
-    if (!config.hmacSecret || config.hmacSecret.length < 32) {
-      return { ok: false, reason: "verifier_unconfigured" };
-    }
-    try {
-      const key = await crypto.subtle.importKey(
-        "raw",
-        encoder.encode(config.hmacSecret),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"],
-      );
-      const expected = new Uint8Array(
-        await crypto.subtle.sign("HMAC", key, signingInput),
-      );
-      if (!timingSafeEqualBytes(signatureBytes, expected)) {
-        return { ok: false, reason: "invalid_signature" };
-      }
-    } catch {
-      return { ok: false, reason: "invalid_signature" };
-    }
   } else {
     return { ok: false, reason: "unsupported_algorithm" };
   }
@@ -252,6 +202,10 @@ export const verifyJitTicketSignature = async (
     typeof payload.exp !== "number" || !Number.isFinite(payload.exp)
   ) {
     return { ok: false, reason: "invalid_claims" };
+  }
+
+  if (payload.iat > nowMs / 1000 + JIT_CLOCK_SKEW_SECONDS) {
+    return { ok: false, reason: "issued_in_future" };
   }
 
   // Strict expiry check with zero grace window: T and T+1s are rejected.

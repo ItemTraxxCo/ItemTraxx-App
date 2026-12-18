@@ -81,7 +81,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.72.2",
+    "@cloudflare/vite-plugin": "2.0.2",
     "@cyclonedx/cyclonedx-npm": "7.0.1",
     "@playwright/test": "^1.66.0",
     "@posthog/cli": "0.20.2",
@@ -91,6 +91,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
+    "cf": "1.1.0",
     "fake-indexeddb": "^6.2.9",
     "js-yaml": "5.6.0",
     "jsdom": "^31.2.0",
@@ -110,6 +111,9 @@
     "ws": "8.23.0",
     "dompurify": "3.5.1",
     "es-module-lexer": "3.0.2",
+    "vitest": {
+      "es-module-lexer": "2.3.2"
+    },
     "fast-uri": "3.1.9",
     "form-data": "4.0.7",
     "glob": "15.0.5",

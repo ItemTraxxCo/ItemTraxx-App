@@ -47,8 +47,17 @@ const READABLE_REST_TABLES = new Set([
 const ALLOWED_REST_EMBEDS = new Map([
   ["item_logs", new Set([
     "action_time,item:item_id(name)",
+    "id,workspace_id,item_id,checked_out_by,action_type,action_time,performed_by,item:item_id(name,barcode)",
     "id,workspace_id,item_id,checked_out_by,action_type,action_time,performed_by,item:item_id(name,barcode),borrower:checked_out_by(username,borrower_id)",
   ])],
+]);
+
+// The browser uses only these scalar fields for its directory and checkout
+// views. Require an explicit projection so PostgREST cannot default to all
+// columns as the underlying tables evolve.
+const REST_SCALAR_FIELDS = new Map([
+  ["borrowers", new Set(["id", "workspace_id", "username", "borrower_id", "access_mode"])],
+  ["items", new Set(["id", "workspace_id", "name", "barcode", "serial_number", "status", "notes", "access_mode", "checked_out_by"])],
 ]);
 
 const hasParenthesesAfterDecoding = (value: string) => {
@@ -91,7 +100,7 @@ const isAllowedRestQuery = (table: string, search: string) => {
     const normalizedKey = key.toLowerCase();
     if (normalizedKey === "select") {
       // Duplicate projections can be interpreted differently by intermediaries.
-      if (select !== undefined) return false;
+      if (key !== "select" || select !== undefined) return false;
       select = value;
       continue;
     }
@@ -104,6 +113,12 @@ const isAllowedRestQuery = (table: string, search: string) => {
     }
   }
 
+  const fields = REST_SCALAR_FIELDS.get(table);
+  if (fields) {
+    if (!select) return false;
+    const requested = select.split(",");
+    return new Set(requested).size === requested.length && requested.every((field) => fields.has(field));
+  }
   if (select === undefined || !hasParenthesesAfterDecoding(select)) return true;
   return ALLOWED_REST_EMBEDS.get(table)?.has(select) === true;
 };

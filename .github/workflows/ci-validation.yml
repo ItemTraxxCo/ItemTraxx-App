@@ -161,6 +161,9 @@ jobs:
       - name: Deno test coverage gate (Supabase functions + Cloudflare edge-proxy)
         run: node scripts/check-deno-coverage.mjs
 
+      - name: Test SGW locally
+        run: node --test cloudflare/sgw/worker.test.mjs
+
   worker-typecheck:
     name: Cloudflare Worker typecheck
     runs-on: ubuntu-24.04
@@ -369,7 +372,10 @@ jobs:
 
       - name: Install app dependencies on cache miss
         if: ${{ steps.app-modules.outputs.cache-hit != 'true' }}
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --include=optional
+
+      - name: Check Rolldown native binding
+        run: node -e "require('@rolldown/binding-linux-x64-gnu')"
 
       - name: Test frontend units (Vitest)
         # Unit tests need configuration to import the Supabase client and to

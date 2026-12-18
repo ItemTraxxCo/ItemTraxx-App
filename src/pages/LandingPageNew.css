@@ -54,15 +54,6 @@ h1{max-width:none;width:100%;margin:13px 0 13px;text-align:center;font-size:clam
 .hero-action.primary:hover{background:#30353d}
 .hero-action.secondary{background:#fff;color:var(--ink)}
 .hero-action.secondary:hover{background:#f5f7f8}
-.what-section{padding:34px 0 88px;background:#fff}
-.what-intro{display:grid;grid-template-columns:.9fr 1.1fr;gap:72px;align-items:end;border-top:1px solid #e4e8ea;padding-top:31px}
-.what-intro h2{max-width:540px;margin:0;font-size:clamp(2.1875rem,4.5vw,3.375rem);line-height:1.02;letter-spacing:-.06em;font-weight:560}
-.what-intro>p{max-width:600px;margin:0 0 3px;color:var(--muted);font-size:1.125rem;line-height:1.6}
-.what-list{margin-top:48px;border-top:1px solid #e4e8ea}
-.what-row{display:grid;grid-template-columns:70px minmax(220px,.8fr) 1.2fr;gap:24px;align-items:baseline;padding:21px 3px;border-bottom:1px solid #e4e8ea}
-.what-row .number{color:var(--teal);font-size:0.75rem;font-weight:750;letter-spacing:.06em}
-.what-row h3{margin:0;font-size:1.125rem;font-weight:620;letter-spacing:-.025em}
-.what-row p{max-width:590px;margin:0;color:var(--muted);font-size:0.9375rem;line-height:1.55}
 .interactive-section{padding:64px 0 88px;border-top:1px solid #eceeef}
 .interactive-switch{width:max-content;max-width:100%;display:flex;gap:4px;margin:0 auto 34px;padding:5px;border-radius:999px;background:#f3f0eb}
 .interactive-switch button{min-height:43px;padding:0 19px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:0.875rem;font-weight:600;cursor:pointer;transition:background .2s,box-shadow .2s}
@@ -156,8 +147,6 @@ h1{max-width:none;width:100%;margin:13px 0 13px;text-align:center;font-size:clam
   .sheet-grid{font-size:10px}
   .sheet-grid th,.sheet-grid td{padding:6px 5px}
   .sheet-grid .row-number{width:25px}
-  .what-intro{gap:38px}
-  .what-row{grid-template-columns:48px minmax(190px,.8fr) 1.2fr;gap:17px}
 }
 @media(max-width:640px){
   .wrap{width:calc(100% - 36px)}
@@ -182,15 +171,6 @@ h1{max-width:none;width:100%;margin:13px 0 13px;text-align:center;font-size:clam
   .hero-copy p{font-size:1rem}
   .hero-actions{gap:10px;margin-top:21px}
   .hero-action{min-height:47px;padding-inline:17px;font-size:0.8125rem}
-  .what-section{padding:25px 0 58px}
-  .what-intro{grid-template-columns:1fr;gap:16px;padding-top:24px}
-  .what-intro h2{font-size:2.25rem}
-  .what-intro>p{font-size:1rem}
-  .what-list{margin-top:30px}
-  .what-row{grid-template-columns:34px 1fr;gap:4px 12px;padding:16px 1px}
-  .what-row .number{grid-row:1 / span 2}
-  .what-row h3{font-size:1rem}
-  .what-row p{grid-column:2;font-size:0.875rem}
 }
 .interactive-visual.solution-view{height:700px;min-height:0;aspect-ratio:auto;overflow:hidden;background:#f7f7f6;border-color:#e4e4e1}
 .solution-view .interactive-art.feature-checkout{position:absolute;inset:0;display:grid;place-items:center;padding:clamp(14px,2.4vw,30px);overflow:hidden}
@@ -503,8 +483,7 @@ h1{font-optical-sizing:auto;font-family:ui-sans-serif,system-ui,-apple-system,"S
 .demo-camera[aria-disabled="true"]{cursor:default;opacity:1}
 /* Keep section headlines on one fluid scale; the hero and demo UI stay independent. */
 .itemtraxx-page{--section-heading-size:clamp(2.125rem,calc(4.2vw + .75rem),3.625rem)}
-.itemtraxx-page .what-intro h2,.itemtraxx-page .interactive-copy h2,.itemtraxx-page .platform-heading h2,.itemtraxx-page #platform-title,.itemtraxx-page .final-cta h2{font-size:var(--section-heading-size)}
-.itemtraxx-page .what-intro h2{font-family:inherit;font-weight:400;line-height:1.04;letter-spacing:-.045em}
+.itemtraxx-page .interactive-copy h2,.itemtraxx-page .platform-heading h2,.itemtraxx-page #platform-title,.itemtraxx-page .final-cta h2{font-size:var(--section-heading-size)}
 /* Keep the fake spreadsheets white except for their red alert cells. */
 .itemtraxx-page .spreadsheet-window,.itemtraxx-page .feature-sheet .live-sheet-bar{background:#fff}
 .itemtraxx-page .sheet-grid thead th,.itemtraxx-page .sheet-grid .row-number,.itemtraxx-page .sheet-grid .head,.itemtraxx-page .sheet-grid .stale,.itemtraxx-page .sheet-grid .blank,.itemtraxx-page .feature-sheet .sheet-grid td.kind-item,.itemtraxx-page .feature-sheet .sheet-grid td.kind-person,.itemtraxx-page .feature-sheet .sheet-grid td.kind-time,.itemtraxx-page .feature-sheet .sheet-grid td.kind-status{background:#fff}
@@ -581,9 +560,8 @@ h1{font-optical-sizing:auto;font-family:ui-sans-serif,system-ui,-apple-system,"S
 .platform-section.is-paused.is-running .platform-progress-fill.is-animating{animation-play-state:paused}
 /* Type scale: tighten display sizes, ease off the heavy tracking. */
 .itemtraxx-page h1{line-height:1.04;letter-spacing:-.035em}
-.itemtraxx-page .what-intro h2,.itemtraxx-page .interactive-copy h2,.itemtraxx-page .platform-heading h2,.itemtraxx-page .final-cta h2{line-height:1.08;letter-spacing:-.03em}
+.itemtraxx-page .interactive-copy h2,.itemtraxx-page .platform-heading h2,.itemtraxx-page .final-cta h2{line-height:1.08;letter-spacing:-.03em}
 .itemtraxx-page .platform-feature h3{letter-spacing:-.025em}
-.itemtraxx-page .what-row h3{letter-spacing:-.015em}
 /* Accessibility preferences. */
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
@@ -599,11 +577,11 @@ h1{font-optical-sizing:auto;font-family:ui-sans-serif,system-ui,-apple-system,"S
 }
 @media(prefers-contrast:more){
   .site-header::before{background:#fff;backdrop-filter:none;border-bottom-color:#000}
-  .main-nav a,.hero-copy p,.what-intro>p,.what-row p,.platform-feature p,.interactive-copy p,.platform-pause{color:#262c32}
+  .main-nav a,.hero-copy p,.platform-feature p,.interactive-copy p,.platform-pause{color:#262c32}
   .main-nav a{font-weight:650}
   .cta,.hero-action,.final-cta-action,.interactive-switch{border:1px solid #000}
   .final-cta-action.secondary,.hero-action.secondary{background:#fff;border-color:#000}
-  .what-row,.what-list,.what-intro,.platform-slide-index,.platform-progress,.platform-rule{border-color:#6b747b}
+  .platform-slide-index,.platform-progress,.platform-rule{border-color:#6b747b}
   .footer-group a,.footer-group h2,.footer-meta{color:#000}
 }
 

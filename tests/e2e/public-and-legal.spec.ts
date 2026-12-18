@@ -42,9 +42,60 @@ test.describe("Public surfaces", () => {
       const hero = page.locator("section#comparison");
       await expect(hero.getByRole("heading", { level: 1, name: "Inventory Tracking Made Simple" })).toBeVisible();
       await expect(hero.getByRole("heading", { level: 2, name: "Just the way it should be." })).toBeVisible();
-      await expect(page.locator("#workflow .what-row")).toHaveCount(3);
+      const lookup = page.getByRole("region", { name: "Keep every item in view." });
+      await expect(lookup.getByRole("searchbox")).toBeVisible();
+      await expect(lookup.getByRole("listitem")).toHaveCount(3);
       await expect(page.locator("#before-after")).toBeVisible();
       await expect(page.locator("#platform")).toBeVisible();
+
+      const useCases = page.getByRole("region", { name: "What do you lend out?" });
+      const history = useCases.getByRole("list", { name: "Sample item history" });
+      await expect(useCases.getByRole("button", { name: "Cameras", pressed: true })).toBeVisible();
+      await expect(history).toContainText("Jordan Lee");
+      await useCases.getByRole("button", { name: "Laptops" }).click();
+      await expect(useCases.getByRole("article")).toContainText("MacBook Pro");
+      await expect(useCases.getByRole("article")).toContainText("MBP-57");
+      await useCases.getByRole("button", { name: "Anything else" }).press("Enter");
+      await expect(history).toHaveCount(0);
+      await expect(useCases.getByRole("article")).toContainText("QR Code");
+      await useCases.getByRole("button", { name: "Backpacks" }).press("Space");
+      await expect(history).toContainText("Casey Lane");
+
+      const workspaces = page.getByRole("region", { name: "Built for every scale." });
+      const diagram = workspaces.getByRole("figure");
+      await expect(workspaces.getByRole("button", { expanded: true })).toHaveText("On your own");
+      await expect(diagram).toContainText("Individual account");
+      await workspaces.getByRole("button", { name: "With a team" }).press("Enter");
+      await expect(workspaces.getByRole("button", { expanded: true })).toHaveText("With a team");
+      await expect(diagram).toContainText("Acme Studios");
+      await workspaces.getByRole("button", { name: "Across locations" }).press("Space");
+      await expect(diagram).toContainText("Summit Supply");
+
+      const security = page.getByRole("region", { name: "Behind every checkout." });
+      const details = security.getByRole("article");
+      await expect(security.getByRole("button", { name: "Data encryption", pressed: true })).toBeVisible();
+      await expect(details).toContainText("AES-256-GCM");
+      await security.getByRole("button", { name: "Connection" }).press("Enter");
+      await expect(details).toContainText("TLS 1.3 where available");
+      await security.getByRole("button", { name: "Authentication" }).press("Space");
+      await expect(details).toContainText("Single sign-on requires a Workspace or Enterprise plan");
+      await security.getByRole("button", { name: "Vendor security" }).click();
+      await expect(details.getByRole("link")).toHaveAttribute("href", "/legal/subprocessors");
+      await expect(security.getByRole("link", { name: "Visit our Trust Center" })).toHaveAttribute("href", "/trust");
+
+      const faq = page.getByRole("region", { name: "Frequently asked questions." });
+      await expect(faq.getByRole("button", { expanded: false })).toHaveCount(7);
+      await expect(faq.getByRole("link")).toHaveCount(2);
+      const imports = faq.getByRole("button", { name: "Can I bring my existing data?" });
+      await imports.press("Enter");
+      await expect(faq.getByRole("link", { name: "Get help importing" })).toHaveAttribute("href", "/contact-support");
+      await faq.getByRole("button", { name: "How much does ItemTraxx cost?" }).press("Space");
+      await expect(faq.getByRole("button", { expanded: true })).toHaveCount(2);
+      await expect(faq.getByRole("link", { name: "Compare plans" })).toHaveAttribute("href", "/pricing");
+      await expect(faq.getByRole("link", { name: "Contact sales" })).toHaveAttribute("href", "/contact-sales");
+      await imports.press("Enter");
+      await expect(faq.getByRole("link", { name: "Get help importing" })).toHaveCount(0);
+      await expect(faq.getByRole("button", { expanded: true })).toHaveText("How much does ItemTraxx cost?");
 
       const primaryNav = page.locator(".main-nav");
       await expect(primaryNav.locator('a[href="/pricing"]')).toHaveAttribute("href", "/pricing");
@@ -75,15 +126,82 @@ test.describe("Public surfaces", () => {
 
       const responsiveContract = await page.evaluate(() => ({
         comparisonColumns: getComputedStyle(document.querySelector(".comparison") as HTMLElement).gridTemplateColumns.split(" ").length,
-        workflowColumns: getComputedStyle(document.querySelector(".what-row") as HTMLElement).gridTemplateColumns.split(" ").length,
+        workflowColumns: getComputedStyle(document.getElementById("workflow")!).gridTemplateColumns.split(" ").length,
         documentWidth: document.documentElement.scrollWidth,
         viewportWidth: document.documentElement.clientWidth,
       }));
       expect(responsiveContract.comparisonColumns).toBe(viewport.label === "desktop" ? 3 : 1);
-      expect(responsiveContract.workflowColumns).toBe(viewport.label === "desktop" ? 3 : 2);
+      expect(responsiveContract.workflowColumns).toBe(viewport.label === "desktop" ? 2 : 1);
       expect(responsiveContract.documentWidth).toBeLessThanOrEqual(responsiveContract.viewportWidth);
     });
   }
+
+  test("landing lookup filters sample inventory and keeps the search when leaving history", async ({ page }) => {
+    await page.goto("/#workflow");
+    const lookup = page.getByRole("region", { name: "Keep every item in view." });
+    const search = lookup.getByRole("searchbox");
+    await expect(search).toBeInViewport();
+    await lookup.getByRole("button", { name: "Maya Chen", exact: true }).click();
+    await expect(lookup.getByRole("listitem")).toHaveCount(2);
+    await search.fill(" mbp-57 ");
+    const laptop = lookup.getByRole("button", { name: /MacBook Pro.*MBP-57/ });
+    await expect(laptop).toBeVisible();
+    await expect(lookup.getByRole("listitem")).toHaveCount(1);
+    await search.press("Enter");
+    await expect(lookup.getByText("Checked out to Maya Chen")).toBeVisible();
+    const back = lookup.getByRole("button", { name: "Back to search results" });
+    await expect(back).toBeFocused();
+    await back.press("Escape");
+    await expect(laptop).toBeFocused();
+    await expect(search).toHaveValue(" mbp-57 ");
+    await search.fill("no matching record");
+    await expect(lookup.getByText("No matching items")).toBeVisible();
+    await lookup.getByRole("button", { name: "Show all items" }).click();
+    await expect(lookup.getByRole("listitem")).toHaveCount(3);
+  });
+
+  test("opening a security link lands on the receipt after the homepage mounts", async ({ page }) => {
+    await page.goto("/#security");
+    await expect(page.getByRole("heading", { name: "Behind every checkout." })).toBeInViewport();
+    await expect(page.getByRole("group", { name: "Security overview" })).toBeInViewport();
+  });
+
+  test("landing FAQ downloads an item import CSV and resets on reload", async ({ page }) => {
+    await page.goto("/#faq");
+    const faq = page.getByRole("region", { name: "Frequently asked questions." });
+    await expect(faq.getByRole("heading", { level: 2 })).toBeInViewport();
+    await faq.getByRole("button", { name: "Can I bring my existing data?" }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      faq.getByRole("link", { name: "Download CSV template" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("item-import-template.csv");
+    const csv = await readFile(await download.path(), "utf8");
+    expect(csv.split(/\r?\n/)[0]).toBe("name,barcode,serial_number,notes");
+
+    await page.reload();
+    await expect(faq.getByRole("button", { expanded: false })).toHaveCount(7);
+  });
+
+  test("full FAQ opens answers independently across categories and hides collapsed links", async ({ page }) => {
+    await page.goto("/faq");
+    const faq = page.getByRole("main");
+    await expect(faq.getByRole("heading", { level: 1 })).toHaveText("Frequently asked questions.");
+    await expect(faq.getByRole("heading", { level: 2 })).toHaveText([
+      "Getting started", "Product use", "Plans and access", "Support and trust",
+    ]);
+    await expect(faq.getByRole("button", { expanded: false })).toHaveCount(18);
+
+    const pricing = faq.getByRole("button", { name: "How does pricing work?" });
+    const status = faq.getByRole("button", { name: "Where can I check whether ItemTraxx is currently up?" });
+    await pricing.press("Enter");
+    await status.press("Space");
+    await expect(faq.getByRole("link", { name: "Compare plans" })).toHaveAttribute("href", "/pricing");
+    await expect(faq.getByRole("link", { name: "View system status" })).toHaveAttribute("href", "https://status.itemtraxx.com/");
+    await pricing.press("Enter");
+    await expect(faq.getByRole("link", { name: "Compare plans" })).toHaveCount(0);
+    await expect(status).toHaveAttribute("aria-expanded", "true");
+  });
 
   test("canonical page keeps status and product analytics behind shared facades", async () => {
     const pageSource = await readFile(

@@ -4,7 +4,7 @@
     "npm:@better-auth/infra@0.4.36": "0.4.36_@better-auth+core@1.7.30__@better-auth+utils@0.5.1__@better-fetch+fetch@1.3.3__better-call@1.4.5__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_better-auth@1.7.30_zod@4.6.7_@types+node@26.6.12_jsdom@31.2.0_kysely@0.29.9_nanostores@1.5.5_vite@8.4.2_vitest@5.1.2__@types+node@26.6.12__@vitest+coverage-v8@5.1.2__jsdom@31.2.0__vite@8.4.2__@noble+hashes@2.4.0_vue@3.5.47",
     "npm:@better-auth/passkey@1.7.30": "1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.3__@better-fetch+fetch@1.3.3__better-call@1.4.9__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.3_@better-fetch+fetch@1.3.3_better-auth@1.7.30_better-call@1.4.9_nanostores@1.5.5_@types+node@26.6.12_jose@6.3.1_jsdom@31.2.0_kysely@0.29.9_vite@8.4.2_vitest@5.1.2__@types+node@26.6.12__@vitest+coverage-v8@5.1.2__jsdom@31.2.0__vite@8.4.2__@noble+hashes@2.4.0_vue@3.5.47",
     "npm:@better-auth/sso@1.7.30": "1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.3__@better-fetch+fetch@1.3.3__better-call@1.4.9__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.3_@better-fetch+fetch@1.3.3_better-auth@1.7.30_better-call@1.4.9_@types+node@26.6.12_jsdom@31.2.0_kysely@0.29.9_nanostores@1.5.5_vite@8.4.2_vitest@5.1.2__@types+node@26.6.12__@vitest+coverage-v8@5.1.2__jsdom@31.2.0__vite@8.4.2__@noble+hashes@2.4.0_vue@3.5.47",
-    "npm:@cloudflare/vite-plugin@2.0.2": "2.0.2_vite@8.4.2",
+    "npm:@cloudflare/vite-plugin@2.0.3": "2.0.3_vite@8.4.2",
     "npm:@cyclonedx/cyclonedx-npm@7.0.1": "7.0.1",
     "npm:@fontsource/inter@5.3.2": "5.3.2",
     "npm:@intercom/messenger-js-sdk@^0.0.20": "0.0.20",
@@ -39,7 +39,7 @@
     "npm:supabase@3.6.0": "3.6.0",
     "npm:typescript@~6.0.3": "6.0.3",
     "npm:vite@8.4.2": "8.4.2_@types+node@26.6.12_esbuild@0.28.1",
-    "npm:vitest@5.1.2": "5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1",
+    "npm:vitest@5.1.2": "5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_@noble+hashes@2.4.0",
     "npm:vue-router@^4.6.5": "4.6.5_vue@3.5.47_typescript@6.0.3",
     "npm:vue-tsc@3.4.1": "3.4.1_typescript@6.0.3",
     "npm:vue@^3.5.47": "3.5.47_typescript@6.0.3",
@@ -227,14 +227,14 @@
     "@chenglou/pretext@0.0.5": {
       "integrity": "sha512-A8GZN10REdFGsyuiUgLV8jjPDDFMg5GmgxGWV0I3igxBOnzj+jgz2VMmVD7g+SFyoctfeqHFxbNatKSzVRWtRg=="
     },
-    "@cloudflare/build-output-utils@1.0.1": {
-      "integrity": "sha512-Xd0rKSw/KelBtRo49/ifucDtDiu7Oty9EwSCzeIKk85G0KjGHscwztplZwWRqB2u7ohZ9F9WonRCKKnH8iv2tg==",
+    "@cloudflare/build-output-utils@1.0.2": {
+      "integrity": "sha512-ieml+wOE2dVu+D5RhVF2cFMnEgR1ic+jZzEfrsYd2kUCJIeQYLJI/n35eLqMtneG+XNzNK2AQm/zvbzvWrOCpQ==",
       "dependencies": [
         "@cloudflare/config"
       ]
     },
-    "@cloudflare/config@1.1.0": {
-      "integrity": "sha512-hcItHRDwhOmVdgiQ1ImzBhTk+SMbuIVECxZijpLmYpysX4j77XkddgO344BHDYbaKmI0dj6ABzUkZW5f28i5Ig==",
+    "@cloudflare/config@1.1.1": {
+      "integrity": "sha512-5PrhlRNmpxgL8G/RYcnCARZrc0nYNaBncC02XaJcx/JZEl2d4NABXRLjbl2oOMs7OlTTNFOv/spD4iMli4jJmA==",
       "dependencies": [
         "zod@4.6.6"
       ]
@@ -242,10 +242,10 @@
     "@cloudflare/kv-asset-handler@0.5.1": {
       "integrity": "sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww=="
     },
-    "@cloudflare/runtime-types@1.0.2": {
-      "integrity": "sha512-HEX/qf9WPK/DJq9/Bz8gz/r6jOMACViiwlKmEqYqLPz0C6KuoTj/cUY2+RJXpVpUYE8AxOPfTbNnLVFrIefvbA==",
+    "@cloudflare/runtime-types@1.0.3": {
+      "integrity": "sha512-8aexgsFJLAol594EYQZl6IUh32+yYLCix5iyg7tK1jIoJjwR9t+RQZHz5zwznonmJhbPW2clpl0AtzMwm7DzHg==",
       "dependencies": [
-        "miniflare@5.20261208.0",
+        "miniflare",
         "workerd"
       ]
     },
@@ -259,14 +259,14 @@
         "workerd"
       ]
     },
-    "@cloudflare/vite-plugin@2.0.2_vite@8.4.2": {
-      "integrity": "sha512-pbYk1uV5qzCGuYeT7+dz6fkdK6TPODhpw/ihsBHpK/tuYSevHMjLV5yA6+e5gIOUzdUixtuXdp/6/DmH8Kkh5A==",
+    "@cloudflare/vite-plugin@2.0.3_vite@8.4.2": {
+      "integrity": "sha512-pHVIppqwp3C1yldPAawlV6k8U3chL7NMFqhRfinksDJQCgNbLSS8rGYThxB4rZzOohe4mykO2RiJYhwNNQSNbg==",
       "dependencies": [
         "@cloudflare/build-output-utils",
         "@cloudflare/config",
         "@cloudflare/runtime-types",
         "@cloudflare/unenv-preset",
-        "miniflare@5.20261208.0",
+        "miniflare",
         "unenv",
         "vite",
         "ws"
@@ -307,10 +307,10 @@
         "chalk",
         "dotenv",
         "undici",
-        "vitest"
+        "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1"
       ],
       "optionalPeers": [
-        "vitest"
+        "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1"
       ]
     },
     "@cspotcode/source-map-support@0.8.1": {
@@ -881,6 +881,7 @@
       "dependencies": [
         "detect-libc"
       ],
+      "deprecated": true,
       "scripts": true,
       "bin": true
     },
@@ -1191,7 +1192,7 @@
         "obug",
         "std-env",
         "tinyrainbow",
-        "vitest"
+        "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_@noble+hashes@2.4.0"
       ]
     },
     "@vitest/istanbul-lib-coverage@2.1.1": {
@@ -1456,12 +1457,12 @@
         "jose@6.3.1",
         "kysely",
         "nanostores",
-        "vitest",
+        "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1",
         "vue",
         "zod@4.6.7"
       ],
       "optionalPeers": [
-        "vitest",
+        "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1",
         "vue"
       ]
     },
@@ -1539,7 +1540,7 @@
         "@cloudflare/build-output-utils",
         "@cloudflare/config",
         "@cloudflare/runtime-types",
-        "miniflare@5.20261208.1"
+        "miniflare"
       ],
       "bin": true
     },
@@ -2129,20 +2130,6 @@
         "mime-db"
       ]
     },
-    "miniflare@5.20261208.0": {
-      "integrity": "sha512-SLGtClwWmqFP4i5wDVr1XLEgdlueux3NyWqTuibS5YBo77m1N4uRvF/HrDAxQV/g8kpJ/H1hLIMDhhhei8AhOA==",
-      "dependencies": [
-        "@cloudflare/workers-types",
-        "@cspotcode/source-map-support",
-        "@types/ws",
-        "sharp",
-        "undici",
-        "workerd",
-        "ws",
-        "youch",
-        "zod@4.6.6"
-      ]
-    },
     "miniflare@5.20261208.1": {
       "integrity": "sha512-sw2IubEPKq5wjnFbSUUsb3kFv2VBaAKf52rzM9FZbAR1Le0euWVSAIfb1BIcpsE42kShKYl6zmsrpI5uDkELOQ==",
       "dependencies": [
@@ -2614,6 +2601,34 @@
       ],
       "bin": true
     },
+    "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_@noble+hashes@2.4.0": {
+      "integrity": "sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==",
+      "dependencies": [
+        "@types/chai",
+        "@types/node@26.6.12",
+        "@vitest/coverage-v8",
+        "@vitest/mocker",
+        "chai",
+        "es-module-lexer",
+        "expect-type",
+        "jsdom",
+        "magic-string@1.4.5",
+        "obug",
+        "picomatch",
+        "std-env",
+        "tinybench",
+        "tinyexec",
+        "tinyglobby",
+        "vite",
+        "why-is-node-running"
+      ],
+      "optionalPeers": [
+        "@types/node@26.6.12",
+        "@vitest/coverage-v8",
+        "jsdom"
+      ],
+      "bin": true
+    },
     "vitest@5.1.2_@types+node@26.6.12_@vitest+coverage-v8@5.1.2_jsdom@31.2.0_vite@8.4.2_esbuild@0.28.1": {
       "integrity": "sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==",
       "dependencies": [
@@ -2758,7 +2773,7 @@
         "cloudflare",
         "devtools-protocol",
         "esbuild",
-        "miniflare@5.20261208.1",
+        "miniflare",
         "path-to-regexp",
         "undici",
         "unenv",
@@ -2922,7 +2937,7 @@
         "npm:@better-auth/infra@0.4.36",
         "npm:@better-auth/passkey@1.7.30",
         "npm:@better-auth/sso@1.7.30",
-        "npm:@cloudflare/vite-plugin@2.0.2",
+        "npm:@cloudflare/vite-plugin@2.0.3",
         "npm:@cyclonedx/cyclonedx-npm@7.0.1",
         "npm:@fontsource/inter@5.3.2",
         "npm:@intercom/messenger-js-sdk@^0.0.20",

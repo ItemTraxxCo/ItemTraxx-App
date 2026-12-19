@@ -16,9 +16,13 @@ test.describe("Mobile viewport coverage", () => {
     await expect(heroActions.getByRole("link", { name: "Try demo", exact: true })).toBeVisible();
   });
 
-  test("current landing workflow summaries stay visible without horizontal overflow", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("#workflow .what-row")).toHaveCount(3);
+  test("landing lookup opens item history without horizontal overflow", async ({ page }) => {
+    await page.goto("/#workflow");
+    const lookup = page.getByRole("region", { name: "Keep every item in view." });
+    await lookup.getByRole("searchbox").fill("macbook");
+    await lookup.getByRole("button", { name: /MacBook Pro/ }).click();
+    await expect(lookup.getByText("MBP-57")).toBeVisible();
+    await expect(lookup.getByText("Returned by Robin Diaz")).toBeVisible();
     const dimensions = await page.evaluate(() => ({
       documentWidth: document.documentElement.scrollWidth,
       viewportWidth: document.documentElement.clientWidth,

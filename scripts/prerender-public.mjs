@@ -381,7 +381,7 @@ export const PUBLIC_PRERENDER_PAGES = [
     twitterTitle: "FAQ | ItemTraxx",
     twitterDescription: "Common ItemTraxx questions about setup, inventory workflows, support, plans, and operational use.",
     eyebrow: "ItemTraxx FAQ",
-    heading: "Common questions about ItemTraxx, setup, support, and operations.",
+    heading: "Frequently asked questions.",
     paragraphs: [
       "ItemTraxx is built for schools, districts, organizations, teams, and individual operators that need cleaner checkout, return, inventory, and oversight workflows. This summary covers the common questions a new reviewer or user may have.",
       "Core setup is currently support-led. After an account is provisioned, users sign in through the appropriate page, load a borrower, scan or enter an item, and review the result. Administrators can manage borrowers, inventory, logs, and workspace settings according to their role.",

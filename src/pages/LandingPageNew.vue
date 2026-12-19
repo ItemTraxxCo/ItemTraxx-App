@@ -4,6 +4,11 @@ import { RouterLink } from "vue-router";
 import checkoutReturnUiImage800 from "../assets/landing/checkout_return_ui-800.webp";
 import checkoutReturnUiImage1200 from "../assets/landing/checkout_return_ui-1200.webp";
 import checkoutReturnUiImage1600 from "../assets/landing/checkout_return_ui-1600.webp";
+import LandingLookup from "../components/LandingLookup.vue";
+import LandingUseCases from "../components/LandingUseCases.vue";
+import LandingWorkspaces from "../components/LandingWorkspaces.vue";
+import LandingSecurity from "../components/LandingSecurity.vue";
+import LandingFaq from "../components/LandingFaq.vue";
 import { useSystemStatus } from "../composables/useSystemStatus";
 import { trackProductEvent } from "../services/productEvents";
 import { getReleaseMetadata } from "../utils/releaseMetadata";
@@ -73,6 +78,12 @@ const trackCta = (cta, location) => {
 onMounted(() => {
     const root = document.querySelector(".itemtraxx-page");
     if (!root) return;
+
+    // On a fresh load the router resolves the hash before the landing sections mount.
+    if (window.location.hash && window.scrollY === 0) {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (target && root.contains(target)) target.scrollIntoView({ behavior: "instant" });
+    }
 
     (() => {
       const section = root.querySelector(".platform-section");
@@ -524,19 +535,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-    <section class="what-section" id="workflow" aria-labelledby="what-title">
-      <div class="wrap">
-        <div class="what-intro">
-          <div><h2 id="what-title">Keep every item in view.</h2></div>
-          <p>ItemTraxx brings inventory, borrowers, checkouts and returns together, so teams can quickly see what is available and who has each item.</p>
-        </div>
-        <div class="what-list" aria-label="ItemTraxx workflows">
-          <article class="what-row"><span class="number">01</span><h3>Organize inventory</h3><p>Keep shared items and their details in one clear, searchable place.</p></article>
-          <article class="what-row"><span class="number">02</span><h3>Track checkouts and returns</h3><p>Record who has an item, when it leaves, and when it comes back.</p></article>
-          <article class="what-row"><span class="number">03</span><h3>Review activity</h3><p>Follow item history and maintain a clear record of all transactions.</p></article>
-        </div>
-      </div>
-    </section>
+    <LandingLookup id="workflow" />
     <section class="interactive-section" id="before-after" data-state="problem" aria-labelledby="compare-title">
       <div class="wrap">
         <div class="interactive-switch" role="group" aria-label="Choose an inventory view">
@@ -653,6 +652,10 @@ onBeforeUnmount(() => {
         <button class="platform-pause" type="button" aria-pressed="false">Pause slideshow</button>
       </div>
     </section>
+    <LandingUseCases />
+    <LandingWorkspaces />
+    <LandingSecurity :logo="itemtraxxLogo" />
+    <LandingFaq />
     <div class="closing-area">
     <section class="final-cta" aria-labelledby="final-cta-title">
       <div class="final-cta-inner">

@@ -1,0 +1,91 @@
+export const sampleLaptop = { item: "MacBook Pro", code: "MBP-57" } as const;
+
+// Code 128 bar/space widths precomputed with JsBarcode, padded to 112 units.
+// The public page doesn't need to load the barcode generator.
+export const landingUseCases = [
+  {
+    label: "Cameras",
+    audience: "Media & production",
+    heading: "Who has the camera for tonight's shoot?",
+    description: "Two crews share one camera. When the morning shoot wraps, the next crew can see exactly who picked it up.",
+    item: "Cinema camera",
+    code: "CAM-024",
+    bars: "2 1 1 2 1 4 1 3 1 3 2 1 1 1 1 3 2 3 1 1 3 1 2 3 1 2 2 1 3 2 1 2 3 1 2 2 2 2 3 2 1 1 2 2 1 2 3 1 4 1 1 1 3 1 2 3 3 1 1 1 2",
+    previous: "Sam Rivera",
+    holder: "Jordan Lee",
+    times: ["7:12 AM", "1:40 PM", "4:15 PM"],
+  },
+  {
+    label: "Laptops",
+    audience: "IT & business",
+    heading: "Which laptop went to the new hire?",
+    description: "Identical laptops change hands all the time. Search by barcode or serial number to see who took this one home.",
+    ...sampleLaptop,
+    bars: "2 1 1 2 1 4 1 1 3 1 2 3 1 3 1 1 2 3 3 1 3 1 2 1 1 2 2 1 3 2 2 1 3 2 1 2 3 1 2 1 3 1 1 3 2 3 1 1 2 3 3 1 1 1 2 11",
+    previous: "Robin Diaz",
+    holder: "Maya Chen",
+    times: ["Mon 9:10 AM", "Thu 5:02 PM", "Fri 9:15 AM"],
+  },
+  {
+    label: "Power tools",
+    audience: "Construction & trades",
+    heading: "Did the grinder make it back to the shop?",
+    description: "The shelf is empty, but the grinder isn't missing. The morning crew returned it and the next shift took it out.",
+    item: "Angle grinder",
+    code: "TLS-052",
+    bars: "2 1 1 2 1 4 2 1 3 3 1 1 1 3 2 1 3 1 2 1 3 1 1 3 1 2 2 1 3 2 1 2 3 1 2 2 2 1 3 2 1 2 2 2 3 2 1 1 3 1 4 1 1 1 2 3 3 1 1 1 2",
+    previous: "Taylor James",
+    holder: "Chris Patel",
+    times: ["6:45 AM", "2:03 PM", "2:21 PM"],
+  },
+  {
+    label: "Tablets",
+    audience: "Schools & universities",
+    heading: "Which student borrowed this tablet?",
+    description: "A library tablet passes between classes. Staff can check its history without searching through paper sign-out sheets.",
+    item: "Library tablet",
+    code: "TAB-036",
+    bars: "2 1 1 2 1 4 2 1 3 3 1 1 1 1 1 3 2 3 1 3 1 1 2 3 1 2 2 1 3 2 1 2 3 1 2 2 2 2 1 1 3 2 2 2 3 1 1 2 1 2 1 2 2 3 2 3 3 1 1 1 2",
+    previous: "Jamie Brooks",
+    holder: "Alex Kim",
+    times: ["8:25 AM", "10:03 AM", "10:15 AM"],
+  },
+  {
+    label: "Radios",
+    audience: "Events & nonprofits",
+    heading: "Who took radio 18 after the shift change?",
+    description: "Volunteers switch posts throughout the event. A quick scan at handoff gives the coordinator a name to follow up with.",
+    item: "Two-way radio",
+    code: "RAD-018",
+    bars: "2 1 1 2 1 4 2 3 1 1 3 1 1 1 1 3 2 3 1 1 2 3 1 3 1 2 2 1 3 2 1 2 3 1 2 2 1 2 3 2 2 1 3 1 1 2 2 2 2 2 1 2 1 3 2 3 3 1 1 1 2",
+    previous: "Morgan Reed",
+    holder: "Riley Park",
+    times: ["7:30 AM", "11:56 AM", "12:02 PM"],
+  },
+  {
+    label: "Backpacks",
+    audience: "Personal collections",
+    heading: "Who borrowed my hiking pack?",
+    description: "Your friends share camping gear. Before the next trip, check who has the pack instead of digging through the group chat.",
+    item: "Hiking pack",
+    code: "OUT-009",
+    bars: "2 1 1 2 1 4 1 3 3 1 2 1 2 1 3 1 3 1 2 1 3 3 1 1 1 2 2 1 3 2 1 2 3 1 2 2 1 2 3 1 2 2 3 2 1 1 2 2 1 1 4 1 1 3 2 3 3 1 1 1 2",
+    previous: "Drew Allen",
+    holder: "Casey Lane",
+    times: ["Jun 6", "Jun 9", "Jun 14"],
+  },
+  {
+    label: "Anything else",
+    audience: "Your inventory",
+    heading: "If you can label it, you can track it.",
+    description: "From everyday supplies to specialized equipment, ItemTraxx works with any item you can uniquely identify. Use existing barcodes or QR codes, or generate and print your own barcode labels. Questions?",
+    link: { label: "Contact us", to: "/contact-support" },
+  },
+] as const;
+
+// Display names for the camera formats in useCameraBarcodeScanner.
+export const scanFormatGroups = [
+  { type: "Standard barcodes", codes: ["Code 128", "Code 39", "Code 93", "Codabar", "ITF"] },
+  { type: "Retail barcodes", codes: ["EAN-13", "EAN-8", "UPC-A", "UPC-E"] },
+  { type: "2D codes", codes: ["QR Code", "Data Matrix", "PDF417", "Aztec"] },
+] as const;

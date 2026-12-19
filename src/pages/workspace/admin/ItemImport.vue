@@ -124,6 +124,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
+import itemImportTemplate from "../../../assets/item-import-template.csv?raw";
 import { bulkImportItem, fetchWorkspaceSettings } from "../../../services/adminOpsService";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import { capturePostHogEvent } from "../../../services/posthogService";
@@ -174,12 +175,7 @@ const downloadTextFile = (filename: string, content: string, contentType: string
 };
 
 const downloadTemplate = () => {
-  const csv = [
-    "name,barcode,serial_number,notes",
-    "Camera A,ITX-001,SN1001,Main checkout camera",
-    "Tripod B,ITX-002,SN1002,Studio item",
-  ].join("\n");
-  downloadTextFile("item-import-template.csv", csv, "text/csv;charset=utf-8");
+  downloadTextFile("item-import-template.csv", itemImportTemplate, "text/csv;charset=utf-8");
 };
 
 const downloadValidationReport = (source: "parse" | "import") => {

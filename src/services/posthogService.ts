@@ -697,13 +697,9 @@ const initializePostHog = async () => {
           return safeName === request.name ? request : { ...request, name: safeName };
         },
       },
-      disable_surveys: true,
-      disable_surveys_automatic_display: true,
       disable_product_tours: true,
       disable_conversations: true,
       disable_web_experiments: true,
-      advanced_disable_feature_flags: true,
-      advanced_disable_feature_flags_on_first_load: true,
     };
 
     let resolvePostHogReady: (() => void) | null = null;

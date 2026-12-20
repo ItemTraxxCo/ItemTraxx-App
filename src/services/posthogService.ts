@@ -29,6 +29,14 @@ let posthogIdentitySafe = false;
 let initialPageviewCaptured = false;
 let latestIdentityAction: PostHogIdentityAction = { type: "reset" };
 let lastAppliedIdentityAction: PostHogIdentityAction = { type: "reset" };
+// False until the stored identity has been checked against a resolved auth
+// state for this page load. A "pending" action defers that check.
+let identityReconciled = false;
+type ResolvedIdentityAction = Exclude<PostHogIdentityAction, { type: "pending" }>;
+// Telemetry needs a safe identity and a resolved auth state; while auth is
+// pending, events would be attributed to an identity that may be about to change.
+const telemetryIdentityReady = () =>
+  posthogIdentitySafe && latestIdentityAction.type !== "pending";
 const SERVICE_NAME = "itemtraxx-web";
 const APP_ENVIRONMENT = import.meta.env.VITE_POSTHOG_ENVIRONMENT?.trim() || import.meta.env.MODE || "production";
 const APP_VERSION = import.meta.env.VITE_GIT_COMMIT?.trim() || "n/a";
@@ -355,7 +363,7 @@ export const capturePostHogLog = (input: PostHogLogInput) => {
     isLocalhostRuntime() ||
     !initialized ||
     !posthogReady ||
-    !posthogIdentitySafe ||
+    !telemetryIdentityReady() ||
     !posthog ||
     !allowsDiagnostics(readCookieConsent())
   ) return;
@@ -612,8 +620,8 @@ const initializePostHog = async () => {
       cookieWinsOnConflict: true,
       autocapture: false,
       rageclick: false,
-      // Defer all pageviews until the persisted identity has been reset and
-      // the current authenticated user, if any, has been applied.
+      // Defer all pageviews until the persisted identity has been checked
+      // against the current authenticated user, if any, and applied.
       capture_pageview: false,
       capture_pageleave: false,
       capture_dead_clicks: false,
@@ -697,13 +705,9 @@ const initializePostHog = async () => {
           return safeName === request.name ? request : { ...request, name: safeName };
         },
       },
-      disable_surveys: true,
-      disable_surveys_automatic_display: true,
       disable_product_tours: true,
       disable_conversations: true,
       disable_web_experiments: true,
-      advanced_disable_feature_flags: true,
-      advanced_disable_feature_flags_on_first_load: true,
     };
 
     let resolvePostHogReady: (() => void) | null = null;
@@ -718,15 +722,13 @@ const initializePostHog = async () => {
         // before the SDK's first pageview is captured.
         posthog?.unregister("$initial_person_info");
         initialized = true;
-        resetPostHog();
         posthogReady = true;
-        lastAppliedIdentityAction = { type: "reset" };
-        if (posthogIdentitySafe && latestIdentityAction.type === "identify") {
-          identifyPostHogUser(
-            latestIdentityAction.distinctId,
-            latestIdentityAction.role ? { role: latestIdentityAction.role } : undefined,
-          );
-          lastAppliedIdentityAction = latestIdentityAction;
+        // Keep the stored identity across reloads. Reset only when it belongs
+        // to a different signed-in user, or to a user who is now signed out,
+        // so a shared device never attributes events to the previous person.
+        // While auth is pending, applyPostHogIdentityAction does this later.
+        if (latestIdentityAction.type !== "pending") {
+          reconcileAndApplyIdentity(latestIdentityAction);
         }
         resolvePostHogReady?.();
         resolvePostHogReady = null;
@@ -755,16 +757,16 @@ export const initPostHog = async () => {
 };
 
 const waitForPostHogReady = async () => {
-  if (posthogReady) return posthogIdentitySafe;
+  if (posthogReady) return telemetryIdentityReady();
   if (initializationPromise) await initializationPromise;
-  if (posthogReady) return posthogIdentitySafe;
+  if (posthogReady) return telemetryIdentityReady();
   if (posthogReadyPromise) await posthogReadyPromise;
-  return posthogReady && posthogIdentitySafe;
+  return posthogReady && telemetryIdentityReady();
 };
 
 export const syncPostHogConsent = () => {
   if (!initialized || !posthog) return;
-  if (!posthogReady || !posthogIdentitySafe) {
+  if (!posthogReady || !telemetryIdentityReady()) {
     pendingConsentSync = true;
     return;
   }
@@ -816,7 +818,7 @@ export const capturePostHogEvent = (
   event: string,
   properties?: Record<string, string | number | boolean | null | undefined>
 ) => {
-  if (!initialized || !posthogReady || !posthogIdentitySafe || !posthog || !allowsAnalytics(readCookieConsent())) return;
+  if (!initialized || !posthogReady || !telemetryIdentityReady() || !posthog || !allowsAnalytics(readCookieConsent())) return;
   try {
     posthog.capture(event, scrubProperties(properties));
   } catch (error) {
@@ -828,7 +830,7 @@ export const identifyPostHogUser = (
   distinctId: string,
   properties?: Record<string, string | number | boolean | null | undefined>
 ) => {
-  if (!initialized || !posthogReady || !posthogIdentitySafe || !posthog || !allowsAnalytics(readCookieConsent())) return;
+  if (!initialized || !posthogReady || !telemetryIdentityReady() || !posthog || !allowsAnalytics(readCookieConsent())) return;
   try {
     const safeProperties = scrubProperties(properties);
     if (EMAIL_PATTERN.test(distinctId)) {
@@ -840,6 +842,55 @@ export const identifyPostHogUser = (
   }
 };
 
+// posthog.reset() also clears the SDK's survey "seen" records from
+// localStorage, which makes show-once surveys reappear after every reset
+// (including the reset that runs on each page load). Snapshot those keys
+// before resetting and write them back afterwards. Every reset path (the
+// init `loaded` callback and applyPostHogIdentityAction) goes through
+// resetPostHog, so this is the single place that calls posthog.reset().
+const SURVEY_STATE_KEY_PREFIXES = ["seenSurvey_", "inProgressSurvey_"];
+const SURVEY_STATE_EXACT_KEYS = ["lastSeenSurveyDate"];
+
+const snapshotSurveyState = (): Array<[string, string]> => {
+  const saved: Array<[string, string]> = [];
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return saved;
+    const storage = window.localStorage;
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key) continue;
+      if (
+        SURVEY_STATE_EXACT_KEYS.includes(key) ||
+        SURVEY_STATE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
+      ) {
+        const value = storage.getItem(key);
+        if (value !== null) saved.push([key, value]);
+      }
+    }
+  } catch {
+    // Storage access is best-effort.
+  }
+  return saved;
+};
+
+const restoreSurveyState = (saved: Array<[string, string]>) => {
+  if (saved.length === 0) return;
+  try {
+    for (const [key, value] of saved) window.localStorage.setItem(key, value);
+  } catch {
+    // Storage access is best-effort.
+  }
+};
+
+const resetPostHogPreservingSurveyState = (client: NonNullable<typeof posthog>) => {
+  const savedSurveyState = snapshotSurveyState();
+  try {
+    client.reset();
+  } finally {
+    restoreSurveyState(savedSurveyState);
+  }
+};
+
 export const resetPostHog = () => {
   clearReplaySessionHandoff();
   if (!initialized || !posthog) {
@@ -847,7 +898,7 @@ export const resetPostHog = () => {
     return false;
   }
   try {
-    posthog.reset();
+    resetPostHogPreservingSurveyState(posthog);
     posthogIdentitySafe = true;
     return true;
   } catch (error) {
@@ -857,8 +908,45 @@ export const resetPostHog = () => {
   }
 };
 
+// The distinct id PostHog has stored for a signed-in user, or null when the
+// stored identity is anonymous (or nothing is persisted).
+const persistedIdentifiedDistinctId = (): string | null => {
+  if (!posthog) return null;
+  try {
+    if (posthog.get_property("$user_state") !== "identified") return null;
+    return posthog.get_distinct_id() || null;
+  } catch {
+    return null;
+  }
+};
+
+// Runs once the SDK has loaded. An anonymous stored identity, or one that
+// already belongs to the incoming user, is kept so reloads do not mint a new
+// distinct id and session.
+const reconcilePersistedIdentity = (action: ResolvedIdentityAction) => {
+  const persistedDistinctId = persistedIdentifiedDistinctId();
+  const belongsToSomeoneElse =
+    persistedDistinctId !== null &&
+    (action.type === "reset" || persistedDistinctId !== action.distinctId);
+  if (belongsToSomeoneElse) return resetPostHog();
+  posthogIdentitySafe = true;
+  return true;
+};
+
+// First resolved identity for this page load: check the stored identity once,
+// then identify the signed-in user, if any.
+const reconcileAndApplyIdentity = (action: ResolvedIdentityAction) => {
+  identityReconciled = true;
+  reconcilePersistedIdentity(action);
+  lastAppliedIdentityAction = { type: "reset" };
+  if (posthogIdentitySafe && action.type === "identify") {
+    identifyPostHogUser(action.distinctId, action.role ? { role: action.role } : undefined);
+    lastAppliedIdentityAction = action;
+  }
+};
+
 const flushPendingPostHogConsent = () => {
-  if (!pendingConsentSync || !posthogReady || !posthogIdentitySafe) return;
+  if (!pendingConsentSync || !posthogReady || !telemetryIdentityReady()) return;
   pendingConsentSync = false;
   syncPostHogConsent();
 };
@@ -866,20 +954,34 @@ const flushPendingPostHogConsent = () => {
 const applyPostHogIdentityAction = (action: PostHogIdentityAction) => {
   latestIdentityAction = action;
   if (!initialized || !posthogReady || !posthog) return;
+  if (action.type === "pending") return;
+  if (!identityReconciled) {
+    reconcileAndApplyIdentity(action);
+    flushPendingPostHogConsent();
+    return;
+  }
 
   if (action.type === "reset") {
-    resetPostHog();
+    // Only sign-out (or losing a signed-in session) needs a fresh identity.
+    // A signed-out visitor staying signed out keeps their anonymous id.
+    if (
+      lastAppliedIdentityAction.type === "identify" ||
+      persistedIdentifiedDistinctId() !== null ||
+      !posthogIdentitySafe
+    ) {
+      resetPostHog();
+    }
     lastAppliedIdentityAction = action;
     flushPendingPostHogConsent();
     return;
   }
 
-  if (
-    lastAppliedIdentityAction.type === "identify" &&
-    lastAppliedIdentityAction.distinctId !== action.distinctId
-  ) {
-    if (!resetPostHog()) return;
-  } else if (!posthogIdentitySafe && !resetPostHog()) {
+  const persistedDistinctId = persistedIdentifiedDistinctId();
+  const switchingUser =
+    (lastAppliedIdentityAction.type === "identify" &&
+      lastAppliedIdentityAction.distinctId !== action.distinctId) ||
+    (persistedDistinctId !== null && persistedDistinctId !== action.distinctId);
+  if ((switchingUser || !posthogIdentitySafe) && !resetPostHog()) {
     return;
   }
   if (
@@ -908,7 +1010,7 @@ export const capturePostHogException = (
     isLocalhostRuntime() ||
     !initialized ||
     !posthogReady ||
-    !posthogIdentitySafe ||
+    !telemetryIdentityReady() ||
     !posthog ||
     !allowsDiagnostics(readCookieConsent()) ||
     isCspUnsafeEvalError(error) ||

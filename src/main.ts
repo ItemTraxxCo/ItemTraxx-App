@@ -13,6 +13,10 @@ import "./bones/registry";
 import App from "./App.vue";
 import router from "./router";
 import { clearAuthState } from "./store/authState";
+import {
+  holdPostHogIdentity,
+  releasePostHogIdentityHold,
+} from "./services/posthogIdentityLifecycle";
 import { getWorkspaceState } from "./store/workspaceState";
 import {
   refreshPublicAuthFromSession,
@@ -110,6 +114,9 @@ const initializePublicAuth = async () => {
     });
   } finally {
     publicAuthController.abort();
+    // Settle PostHog's identity whatever the probe outcome (signed in, signed
+    // out, timeout): an un-identified hold resolves to signed out.
+    releasePostHogIdentityHold();
     document.documentElement.dataset.itemtraxxPublicAuth = "settled";
   }
 };
@@ -259,6 +266,12 @@ const bootstrap = async () => {
     (isE2ETestMode || canMountPublicBootstrap);
   if (canMountFirst) {
     // Avoid flashing the temporary logout screen during normal public-route bootstrap.
+    if (canMountPublicBootstrap) {
+      // The signed-out state below is a placeholder until the session probe
+      // answers. Hold PostHog's identity so a signed-in user's stored identity
+      // is not reset (and their session split) on a public-page reload.
+      holdPostHogIdentity();
+    }
     if (isE2ETestMode || canMountPublicBootstrap) {
       clearAuthState(true);
     }

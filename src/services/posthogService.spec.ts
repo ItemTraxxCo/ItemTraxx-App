@@ -14,7 +14,16 @@ vi.mock("./sessionReplayHandoff", () => ({
   clearReplaySessionHandoff: vi.fn(),
 }));
 
+// Simulated identity persisted by the SDK from a previous page load.
+const storedIdentity: { distinctId: string; identified: boolean } = {
+  distinctId: "anon-device",
+  identified: false,
+};
+
 const posthogMock = {
+  get_property: vi.fn((prop: string) =>
+    prop === "$user_state" ? (storedIdentity.identified ? "identified" : "anonymous") : undefined),
+  get_distinct_id: vi.fn(() => storedIdentity.distinctId),
   init: vi.fn((_token: string, options: { loaded?: () => void }) => {
     options.loaded?.();
   }),
@@ -76,7 +85,11 @@ const initializedModule = async () => {
   return mod;
 };
 
-beforeEach(() => setHostname("app.itemtraxx.com"));
+beforeEach(() => {
+  setHostname("app.itemtraxx.com");
+  storedIdentity.distinctId = "anon-device";
+  storedIdentity.identified = false;
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -433,7 +446,7 @@ describe("identifyPostHogUser", () => {
 });
 
 describe("PostHog auth identity lifecycle", () => {
-  it("resets persisted identity before applying the queued authenticated user", async () => {
+  it("keeps an anonymous stored identity on load and identifies the queued user", async () => {
     vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
     mockedAllows.mockReturnValue(true);
     mockedDiagnostics.mockReturnValue(true);
@@ -444,9 +457,122 @@ describe("PostHog auth identity lifecycle", () => {
     await mod.initPostHog();
     mod.syncPostHogConsent();
 
-    expect(posthogMock.reset).toHaveBeenCalledOnce();
+    expect(posthogMock.reset).not.toHaveBeenCalled();
     expect(posthogMock.identify).toHaveBeenCalledWith("current-user", { role: "tenant_account" });
     expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
+  });
+
+  it("keeps the stored identity on reload when it already belongs to the signed-in user", async () => {
+    storedIdentity.distinctId = "current-user";
+    storedIdentity.identified = true;
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+    const { setPostHogIdentity } = await import("./posthogIdentityLifecycle");
+    setPostHogIdentity("current-user", "tenant_account");
+
+    await mod.initPostHog();
+    mod.syncPostHogConsent();
+
+    expect(posthogMock.reset).not.toHaveBeenCalled();
+    expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
+  });
+
+  it("keeps an anonymous visitor's identity on reload", async () => {
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+    const { resetPostHogIdentity } = await import("./posthogIdentityLifecycle");
+
+    await mod.initPostHog();
+    mod.syncPostHogConsent();
+    // Signed-out bootstrap publishes a reset; it must not mint a new identity.
+    resetPostHogIdentity();
+
+    expect(posthogMock.reset).not.toHaveBeenCalled();
+    expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
+  });
+
+  it("resets a stored identity that belongs to a different user before identifying", async () => {
+    storedIdentity.distinctId = "previous-user";
+    storedIdentity.identified = true;
+    posthogMock.reset.mockImplementation(() => {
+      storedIdentity.distinctId = "fresh-anon";
+      storedIdentity.identified = false;
+    });
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+    const { setPostHogIdentity } = await import("./posthogIdentityLifecycle");
+    setPostHogIdentity("current-user", "tenant_account");
+
+    await mod.initPostHog();
+
+    expect(posthogMock.reset).toHaveBeenCalledOnce();
+    expect(posthogMock.reset.mock.invocationCallOrder[0]).toBeLessThan(posthogMock.identify.mock.invocationCallOrder[0]!);
+    posthogMock.reset.mockImplementation(() => undefined);
+  });
+
+  it("keeps a signed-in user's stored identity through the public-route pending state", async () => {
+    storedIdentity.distinctId = "current-user";
+    storedIdentity.identified = true;
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+    const lifecycle = await import("./posthogIdentityLifecycle");
+    lifecycle.holdPostHogIdentity();
+    // Public bootstrap's placeholder signed-out state.
+    lifecycle.resetPostHogIdentity();
+
+    await mod.initPostHog();
+    mod.syncPostHogConsent();
+    mod.capturePostHogEvent("held_event");
+    expect(posthogMock.reset).not.toHaveBeenCalled();
+    expect(posthogMock.capture).not.toHaveBeenCalled();
+
+    // Session probe answers: still signed in as the same user.
+    lifecycle.setPostHogIdentity("current-user", "tenant_account");
+    lifecycle.releasePostHogIdentityHold();
+
+    expect(posthogMock.reset).not.toHaveBeenCalled();
+    expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
+  });
+
+  it("resets a stale signed-in identity when the pending public probe resolves signed out", async () => {
+    storedIdentity.distinctId = "previous-user";
+    storedIdentity.identified = true;
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+    const lifecycle = await import("./posthogIdentityLifecycle");
+    lifecycle.holdPostHogIdentity();
+
+    await mod.initPostHog();
+    mod.syncPostHogConsent();
+    expect(posthogMock.reset).not.toHaveBeenCalled();
+
+    lifecycle.releasePostHogIdentityHold();
+
+    expect(posthogMock.reset).toHaveBeenCalledOnce();
+    expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
+  });
+
+  it("resets a stored signed-in identity when the visitor is now signed out", async () => {
+    storedIdentity.distinctId = "previous-user";
+    storedIdentity.identified = true;
+    vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
+    mockedAllows.mockReturnValue(true);
+    mockedDiagnostics.mockReturnValue(true);
+    const mod = await loadFreshModule();
+
+    await mod.initPostHog();
+
+    expect(posthogMock.reset).toHaveBeenCalledOnce();
   });
 
   it("holds telemetry until the asynchronously loaded SDK has the current identity", async () => {
@@ -467,14 +593,15 @@ describe("PostHog auth identity lifecycle", () => {
 
     loaded?.();
 
-    expect(posthogMock.reset).toHaveBeenCalledOnce();
+    expect(posthogMock.reset).not.toHaveBeenCalled();
     expect(posthogMock.identify).toHaveBeenCalledWith("current-user", { role: "tenant_account" });
     expect(posthogMock.capture).toHaveBeenCalledWith("$pageview", expect.any(Object));
-    expect(posthogMock.reset.mock.invocationCallOrder[0]).toBeLessThan(posthogMock.identify.mock.invocationCallOrder[0]!);
     expect(posthogMock.identify.mock.invocationCallOrder[0]).toBeLessThan(posthogMock.capture.mock.invocationCallOrder[0]!);
   });
 
   it("stops telemetry if the persisted identity reset fails", async () => {
+    storedIdentity.distinctId = "previous-user";
+    storedIdentity.identified = true;
     vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "tok_123");
     mockedAllows.mockReturnValue(true);
     mockedDiagnostics.mockReturnValue(true);
@@ -528,6 +655,76 @@ describe("resetPostHog", () => {
     });
 
     expect(() => mod.resetPostHog()).not.toThrow();
+  });
+
+  describe("survey state", () => {
+    // Mirrors posthog-js surveys.reset(), which deletes these keys.
+    const clearSurveyKeys = () => {
+      for (const key of Object.keys(window.localStorage)) {
+        if (
+          key === "lastSeenSurveyDate" ||
+          key.startsWith("seenSurvey_") ||
+          key.startsWith("inProgressSurvey_")
+        ) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    };
+
+    beforeEach(() => window.localStorage.clear());
+    afterEach(() => {
+      window.localStorage.clear();
+      posthogMock.reset.mockImplementation(() => undefined);
+    });
+
+    it("restores survey seen/in-progress keys that posthog.reset() clears", async () => {
+      const mod = await initializedModule();
+      window.localStorage.setItem("seenSurvey_abc", "true");
+      window.localStorage.setItem("seenSurvey_def_2", "true");
+      window.localStorage.setItem("inProgressSurvey_abc", "{\"step\":1}");
+      window.localStorage.setItem("lastSeenSurveyDate", "2026-12-19T00:00:00.000Z");
+      window.localStorage.setItem("ph_other", "cleared");
+      posthogMock.reset.mockImplementationOnce(() => {
+        clearSurveyKeys();
+        window.localStorage.removeItem("ph_other");
+      });
+
+      expect(mod.resetPostHog()).toBe(true);
+
+      expect(window.localStorage.getItem("seenSurvey_abc")).toBe("true");
+      expect(window.localStorage.getItem("seenSurvey_def_2")).toBe("true");
+      expect(window.localStorage.getItem("inProgressSurvey_abc")).toBe("{\"step\":1}");
+      expect(window.localStorage.getItem("lastSeenSurveyDate")).toBe("2026-12-19T00:00:00.000Z");
+      // Non-survey PostHog state is still cleared by the reset.
+      expect(window.localStorage.getItem("ph_other")).toBeNull();
+    });
+
+    it("preserves survey keys across the identity-change reset path", async () => {
+      await initializedModule();
+      const { setPostHogIdentity, resetPostHogIdentity } = await import("./posthogIdentityLifecycle");
+      window.localStorage.setItem("seenSurvey_abc", "true");
+      posthogMock.reset.mockClear();
+      posthogMock.reset.mockImplementation(clearSurveyKeys);
+
+      setPostHogIdentity("user-1");
+      setPostHogIdentity("user-2");
+      resetPostHogIdentity();
+
+      expect(posthogMock.reset).toHaveBeenCalled();
+      expect(window.localStorage.getItem("seenSurvey_abc")).toBe("true");
+    });
+
+    it("still restores survey keys when posthog.reset() throws", async () => {
+      const mod = await initializedModule();
+      window.localStorage.setItem("seenSurvey_abc", "true");
+      posthogMock.reset.mockImplementationOnce(() => {
+        clearSurveyKeys();
+        throw new Error("reset failed");
+      });
+
+      expect(mod.resetPostHog()).toBe(false);
+      expect(window.localStorage.getItem("seenSurvey_abc")).toBe("true");
+    });
   });
 });
 

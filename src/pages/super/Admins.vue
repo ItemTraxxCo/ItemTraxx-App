@@ -4,7 +4,7 @@
       <div>
         <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
         <h1 class="sa-toolbar-title">Workspace Admins</h1>
-        <p class="sa-toolbar-sub">Manage admin roles, reset credentials, and assign primary admin status across workspaces.</p>
+        <p class="sa-toolbar-sub">Manage admin roles, reset credentials, and assign primary admins (workspaces).</p>
       </div>
     </div>
 

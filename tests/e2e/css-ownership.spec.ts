@@ -38,7 +38,7 @@ test.describe("global CSS ownership contracts", () => {
 
     await setWorkspaceAdminSession(page);
     await navigateApp(page, "/admin");
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
     await expect.poll(() => authenticatedCssRequests.length).toBe(1);
     expect(
       await page.locator(".tiles").evaluate((element) => getComputedStyle(element).display),
@@ -198,7 +198,7 @@ test.describe("global CSS ownership contracts", () => {
         const style = getComputedStyle(element);
         return { display: style.display, borderRadius: style.borderRadius };
       }),
-    ).toEqual({ display: "flex", borderRadius: "10px" });
+    ).toEqual({ display: "flex", borderRadius: "9px" });
     expect(await hasScopedRule("tiles")).toBe(true);
 
     await navigateApp(page, "/admin/items");

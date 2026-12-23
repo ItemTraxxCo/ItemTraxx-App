@@ -1,12 +1,14 @@
 <template>
   <ConfirmAction ref="confirmation" />
   <main class="page admin-shell">
-    <RouterLink to="/settings/organization">Workspace settings</RouterLink>
-    <h1>Workspace Accounts</h1>
-    <p class="page-intro">View workspace members and manage their tenant or admin role.</p>
-
-    <section class="card">
-      <h2>Invite User</h2>
+    <header>
+      <div class="spread">
+        <h1>Workspace settings</h1>
+        <button class="button-primary" @click="inviting=true">+ Invite user</button>
+      </div>
+      <WorkspaceTabs />
+    </header>
+    <Dialog v-if="inviting" title="Invite user" @close="cancelInvite">
       <p class="muted">New invitations stay pending and do not appear in Accounts until the recipient accepts. Accounts provisioned through workspace SSO appear after the user signs in.</p>
       <form novalidate class="add-account-form" :class="{attempted}" @submit.prevent="create">
         <label>Name <TextField data-session-replay-mask v-model="inviteName" label="Name" placeholder="Optional invitation greeting" :maxlength="100" /></label>
@@ -19,11 +21,15 @@
           <div class="name-mode-track"><label><input type="radio" v-model="inviteAdmin" :value="false"/> Tenant account</label>
           <label><input type="radio" v-model="inviteAdmin" :value="true"/> Workspace admin</label></div>
         </fieldset>
-        <button type="submit" :disabled="isCreating">
+        <p v-if="error && attempted" class="error" role="alert">{{ error }}</p>
+        <div class="mgr-actions">
+          <button type="button" :disabled="isCreating" @click="cancelInvite">Cancel</button>
+          <button class="button-primary" type="submit" :disabled="isCreating">
           {{ isCreating ? "Sending invitation…" : "Send invitation" }}
-        </button>
+          </button>
+        </div>
       </form>
-    </section>
+    </Dialog>
 
     <section class="card">
       <div class="section-heading">
@@ -36,7 +42,7 @@
         </button>
       </div>
 
-      <p v-if="error" class="error" role="alert" v-app-toast-error>{{ error }}</p>
+      <p v-if="error && !inviting" class="error" role="alert" v-app-toast-error>{{ error }}</p>
       <p v-if="message" class="success" role="status" v-app-toast-message>{{ message }}</p>
 
       <div class="table-wrap">
@@ -132,11 +138,12 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceTabs from "../../../components/manager/WorkspaceTabs.vue";
 import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
 const confirmation = ref<InstanceType<typeof ConfirmAction>>();
 import TextField from "../../../components/manager/TextField.vue";
 import { onMounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+import Dialog from "../../../components/manager/Dialog.vue";
 import { getAuthState } from "../../../store/authState";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import {
@@ -156,6 +163,12 @@ import {
 const accounts = ref<WorkspaceAccount[]>([]);
 const pendingRoles = ref<Record<string, WorkspaceAccountRole>>({});
 const email = ref("");
+const inviting = ref(false);
+function cancelInvite() {
+  if (isCreating.value) return;
+  inviting.value = attempted.value = inviteAdmin.value = false;
+  email.value = inviteName.value = error.value = "";
+}
 const inviteName=ref("")
 const inviteAdmin=ref(false),attempted=ref(false)
 const message = ref("");
@@ -218,6 +231,7 @@ const create = async () => {
     const result = canManageAdminDetails.value&&inviteAdmin.value
       ? await createTenantManagedAdmin({auth_email:email.value,name:inviteName.value})
       : await createTenantAccount(email.value,inviteName.value);
+    inviting.value=false;
     inviteName.value="";
     attempted.value=inviteAdmin.value=false;
     email.value = "";
@@ -364,6 +378,14 @@ onMounted(() => void load());
   color: var(--muted);
 }
 
+.add-account-form .name-mode-picker {
+  padding: 0;
+  width: 100%;
+  margin: 0;
+  border: none;
+}
+.add-account-form legend { margin-bottom: 6px; }
+.add-account-form .mgr-actions { align-self: flex-end; }
 .add-account-form {
   display: flex;
   flex-direction: column;
@@ -371,7 +393,7 @@ onMounted(() => void load());
   align-items: flex-start;
 }
 
-.add-account-form label {
+.add-account-form > label {
   display: grid;
   gap: 0.4rem;
   width: min(100%, 28rem);

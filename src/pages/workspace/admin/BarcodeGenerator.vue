@@ -5,59 +5,51 @@
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
 
-      <h1>Bulk Barcode Generator</h1>
+      <h1>Barcode generator</h1>
       <p v-if="!featureEnabled" class="error">Barcode generator is disabled for this tenant.</p>
       <p v-else class="admin-hero-copy">Enter one barcode per line, add a message, then generate and download.</p>
     </div>
 
-    <div v-if="featureEnabled" class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Generate Labels</h2>
-          <p class="admin-section-copy">Create printable barcodes with a consistent note below each label.</p>
-        </div>
-      </div>
-      <form class="form" @submit.prevent="generateBarcodes">
+    <div v-if="featureEnabled" class="tool-split">
+      <form class="form" novalidate @submit.prevent="generateBarcodes">
         <label>
-          Barcodes (one per line)
-          <textarea
-            v-model="barcodeInput"
-            rows="10"
+          Barcodes · one per line
+          <textarea v-model="barcodeInput" data-session-replay-mask rows="7"
             placeholder="EXAMPLE-001&#10;EXAMPLE-002&#10;EXAMPLE-003"
-            @input="invalidateGeneratedBarcodes"
-          />
+            @input="invalidateGeneratedBarcodes" />
         </label>
-
         <label>
-          Message shown below each barcode
-          <input
-            v-model="messageInput"
-            type="text"
-            maxlength="120"
-            placeholder="Property of ItemTraxx. Return to equipment room."
-          />
+          Label message
+          <TextField v-model="messageInput" label="Label message" :maxlength="120" placeholder="Optional message"/>
         </label>
-
         <div class="form-actions">
-          <button type="submit" class="button-primary">Generate</button>
-          <button type="button" :disabled="!generatedBarcodes.length" @click="downloadPdf">
-            Download PDF
-          </button>
+          <button class="button-primary" :disabled="generating">{{ generating ? "Generating…" : "Generate labels" }}</button>
         </div>
+        <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
       </form>
-
-      <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
-      <p v-else-if="generatedBarcodes.length" class="muted">
-        Ready to download: {{ generatedBarcodes.length }} barcode(s).
-      </p>
+      <section class="label-preview" data-session-replay-mask>
+        <div class="spread">
+          <h2>Labels<span v-if="labels.length"> · {{ labels.length }}</span></h2>
+          <button v-if="labels.length" @click="printLabels">Print</button>
+          <button class="button-primary" :disabled="!labels.length" @click="downloadPdf">Download PDF</button>
+        </div>
+        <p v-if="!labels.length" class="muted">Generate labels to preview and download them.</p>
+        <figure v-for="{ code, pattern } in labels" :key="code">
+          <svg :viewBox="'-10 0 ' + (pattern.modules + 20) + ' 52'" preserveAspectRatio="none" aria-hidden="true">
+            <rect v-for="bar in pattern.bars" :key="bar.start" :x="bar.start" :width="bar.width" height="52"/>
+          </svg>
+          <figcaption>{{ code }}<div>{{ messageInput }}</div></figcaption>
+        </figure>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, ref, shallowRef } from "vue";
 import { RouterLink } from "vue-router";
-import { downloadBarcodePdf } from "../../../services/barcodePdfService";
+import TextField from "../../../components/manager/TextField.vue";
+import { createBarcodePattern, downloadBarcodePdf, type BarcodePattern } from "../../../services/barcodePdfService";
 import { fetchWorkspaceSettings } from "../../../services/adminOpsService";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import { useManagerContext } from "../../../composables/useManagerContext";
@@ -66,7 +58,9 @@ const { managerRoot } = useManagerContext();
 
 const barcodeInput = ref("");
 const messageInput = ref("");
-const generatedBarcodes = ref<string[]>([]);
+const labels = shallowRef<{code: string; pattern: BarcodePattern}[]>([]);
+const generating = ref(false);
+const printLabels = () => window.print();
 const error = ref("");
 const featureEnabled = ref(true);
 
@@ -79,24 +73,35 @@ const normalizeBarcodes = (raw: string) => {
 };
 
 const invalidateGeneratedBarcodes = () => {
-  generatedBarcodes.value = [];
+  labels.value = [];
   error.value = "";
 };
 
-const generateBarcodes = () => {
+const generateBarcodes = async () => {
   const parsed = normalizeBarcodes(barcodeInput.value);
   if (!parsed.length) {
     error.value = "Enter at least one barcode.";
-    generatedBarcodes.value = [];
+    labels.value = [];
     return;
   }
   error.value = "";
-  generatedBarcodes.value = parsed;
+  generating.value = true;
+  const source = barcodeInput.value;
+  try {
+    const { default: encode } = await import("jsbarcode");
+    if (source !== barcodeInput.value) return;
+    labels.value = parsed.map(code => ({ code, pattern: createBarcodePattern(code, encode) }));
+  } catch {
+    labels.value = [];
+    error.value = "Couldn’t generate labels. Check that each barcode is valid for CODE128.";
+  } finally {
+    generating.value = false;
+  }
 };
 
 const downloadPdf = async () => {
   try {
-    await downloadBarcodePdf(generatedBarcodes.value, messageInput.value);
+    await downloadBarcodePdf(labels.value.map(label => label.code), messageInput.value);
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to generate PDF.");
   }
@@ -111,3 +116,25 @@ onMounted(async () => {
   }
 });
 </script>
+
+<style scoped>
+figure {
+  background: white;
+  color: black;
+  border-radius: 8px;
+  margin: 14px 0;
+  padding: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+svg { width: 100%; max-width: 300px; height: 52px; }
+@media print {
+  :global(body:has(.label-preview) .mgr-side),
+  :global(body:has(.label-preview) .mgr-header),
+  .admin-hero, form, .spread { display: none; }
+  :global(body:has(.label-preview) .mgr-main) { margin: 0; }
+  .tool-split { display: block; }
+  .tool-split .label-preview { border: 0; padding: 0; }
+}
+</style>

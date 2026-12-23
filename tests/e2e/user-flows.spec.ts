@@ -142,7 +142,7 @@ test.describe("core user flows", () => {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
   });
 
   test("workspace admin can add an item and see it in the inventory list", async ({ page }) => {
@@ -201,7 +201,7 @@ test.describe("core user flows", () => {
     });
 
     await navigateApp(page, "/admin/items");
-    await expect(page.getByRole("heading", { name: "Item Management", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Items", exact: true })).toBeVisible();
     await page.getByRole("button", {name:"+ Add item",exact:true}).click();
     await page.getByPlaceholder("Item name").fill("Camera A");
     await page.getByPlaceholder("Barcode", { exact: true }).fill("CAM-001");
@@ -254,7 +254,7 @@ test.describe("core user flows", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { id: `borrower-${createRequests.length}`, workspace_id: "tenant-e2e", username: [body.payload.first_name, body.payload.last_name].filter(Boolean).join(" "), ...body.payload } }) });
     });
     await navigateApp(page, "/admin/borrowers");
-    await expect(page.getByRole("heading", { name: "Borrower Management", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Borrowers", exact: true })).toBeVisible();
     await page.getByRole("button", {name:"+ Add borrower",exact:true}).click();
     await page.getByLabel("First Name", { exact: true }).fill(" Ada ");
     await page.getByLabel("Last Name", { exact: true }).fill(" Lovelace ");
@@ -268,8 +268,10 @@ test.describe("core user flows", () => {
     await expect(page.getByLabel("First Name", { exact: true })).toHaveValue("");
     await page.getByText("Single name", { exact: true }).click();
     await expect(page.getByLabel("Name / Identifier")).toBeVisible();
-    await expect(page.getByLabel("Last Name", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Last Name", { exact: true })).toBeHidden();
     await page.getByLabel("Name / Identifier").fill("  Team cart  ");
+    await page.getByLabel("Name / Identifier").press("Tab");
+    await expect(page.getByLabel("Borrower ID", { exact: true })).toBeFocused();
     await page.getByLabel("Borrower ID", { exact: true }).fill("CART1");
     await page.getByRole("button", { name: "All Tenant Accounts", exact: true }).click();
     await page.getByRole("button", { name: "Add borrower", exact: true }).click();

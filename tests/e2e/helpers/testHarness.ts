@@ -48,6 +48,13 @@ export const mockSystemStatus = async (page: Page) => {
   });
 };
 
+export const mockManagerLayout = async (page: Page) => {
+  await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async (route) => {
+    if (route.request().postDataJSON()?.action !== "layout_get") return route.fallback();
+    await route.fulfill({ json: { data: {} } });
+  });
+};
+
 export const mockBorrowerEncryptionMode = async (page: Page, encrypted = false) => {
   await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async (route) => {
     const body = route.request().postDataJSON() as { action?: string };

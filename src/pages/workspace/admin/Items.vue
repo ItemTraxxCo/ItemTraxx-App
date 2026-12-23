@@ -3,29 +3,19 @@
   <ExportDialog label="items" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
-      <div class="page-nav-left">
-        <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
-        <RouterLink class="button-link" :to="managerPath('/item-import')">Bulk item import</RouterLink>
-      </div>
-      <h1>Item Management</h1>
-      <p class="admin-hero-copy">Add inventory, update item status, and review archived items without jumping between views.</p>
-      <div class="admin-summary-grid">
-        <div class="admin-summary-card">
-          <strong>{{ items.length }}</strong>
-          <span>Active items</span>
-        </div>
-        <div class="admin-summary-card">
-          <strong>{{ archivedItem.length }}</strong>
-          <span>Archived items</span>
+      <div class="spread">
+        <h1>Items</h1>
+        <div class="admin-toolbar-actions">
+          <RouterLink v-if="layoutConfig?.flags.value?.enable_bulk_item_import !== false" class="button-link" :to="managerPath('/item-import')">Bulk import</RouterLink>
+          <button v-if="!archives" @click="router.replace({query:{...route.query,export:'1'}})">Export</button>
+          <button class="button-primary" @click="creating=true">+ Add item</button>
         </div>
       </div>
+      <p class="directory-count">{{ isLoading ? "…" : items.length }} active · {{ isLoadingArchived ? "…" : archivedItem.length }} archived</p>
     </div>
 
-    <div class="mgr-actions">
-      <button class="button-primary" @click="creating=true">+ Add item</button>
-    </div>
     <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
-     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+     <div class="modal creation" role="dialog" aria-modal="true" aria-labelledby="create-title">
       <div class="spread"><h2 id="create-title">Add item</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
       <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <label>
@@ -67,7 +57,10 @@
           v-model:selected-ids="selectedProfileIds"
           :accounts="tenantAccounts"
         />
-        <button type="submit" class="button-primary" :disabled="isSaving">Add item</button>
+        <div class="form-actions">
+          <button type="button" :disabled="isSaving" @click="cancelCreate">Cancel</button>
+          <button type="submit" class="button-primary" :disabled="isSaving">Add item</button>
+        </div>
       </form>
      </div>
     </div>
@@ -85,32 +78,7 @@
       </div>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Item List</h2>
-          <p class="admin-section-copy">Search and filter items, then export or open item details.</p>
-        </div>
-        <div class="admin-toolbar-actions">
-          <button type="button" @click="exportCsv">Export CSV</button>
-          <button type="button" @click="exportPdf">Export PDF</button>
-          <button type="button" @click="toggleBulkMode">
-            {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
-          </button>
-        </div>
-      </div>
-
-      <div v-if="bulkMode && selectedItemIds.size > 0" class="bulk-action-bar">
-        <span>{{ selectedItemIds.size }} selected</span>
-        <button v-if="!isIndividualAccount" type="button" @click="openBulkAccessModal">Change tenant account access</button>
-        <select v-model="bulkStatusValue">
-          <option value="">Change status…</option>
-          <option v-for="option in editableStatusOptions" :key="option" :value="option">{{ formatItemStatus(option) }}</option>
-        </select>
-        <button type="button" :disabled="!bulkStatusValue || isSaving" @click="applyBulkStatus">Apply status</button>
-        <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
-      </div>
-      <div class="form-grid-2">
+      <div class="form-grid-2 directory-filters">
         <label>
           Search items
           <TextField v-model="searchQuery" label="Search items" placeholder="Search by name, barcode, serial, status, or notes" />
@@ -124,7 +92,25 @@
             </option>
           </select>
         </label>
+        <button v-if="!archives" type="button" @click="toggleBulkMode">
+          {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
+        </button>
+        <RouterLink class="button-link" :to="archives ? route.path : {path:route.path,query:{archives:'1'}}">
+          {{ archives ? "Show active" : "Show archived" }}
+        </RouterLink>
       </div>
+    <div v-if="!archives" class="card admin-section-card directory-list">
+      <div v-if="bulkMode && selectedItemIds.size > 0" class="bulk-action-bar">
+        <span>{{ selectedItemIds.size }} selected</span>
+        <button v-if="!isIndividualAccount" type="button" @click="openBulkAccessModal">Change tenant account access</button>
+        <select v-model="bulkStatusValue">
+          <option value="">Change status…</option>
+          <option v-for="option in editableStatusOptions" :key="option" :value="option">{{ formatItemStatus(option) }}</option>
+        </select>
+        <button type="button" :disabled="!bulkStatusValue || isSaving" @click="applyBulkStatus">Apply status</button>
+        <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
+      </div>
+
       <p class="muted">Showing {{ filteredItem.length }} of {{ items.length }} items.</p>
       <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="7" label="Loading items" />
       <div v-else class="table-wrap">
@@ -167,7 +153,7 @@
                 {{ item.serial_number || "-" }}
               </span>
             </td>
-            <td>{{ formatItemStatus(item.status) }}</td>
+            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
             <td class="item-notes-cell" data-session-replay-mask>{{ item.notes || "-" }}</td>
             <td v-if="!isIndividualAccount">
               <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(item)">
@@ -196,7 +182,7 @@
         <template v-if="!isModalEditing">
           <h3>{{selectedItem.name}}</h3>
           <dl class="facts">
-            <dt>Status</dt><dd>{{formatItemStatus(selectedItem.status)}}</dd>
+            <dt>Status</dt><dd><span class="status-label" :class="selectedItem.status">{{formatItemStatus(selectedItem.status)}}</span></dd>
             <dt>Barcode</dt><dd>{{selectedItem.barcode}}</dd>
             <dt>Serial number</dt><dd>{{selectedItem.serial_number||'—'}}</dd>
             <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{scopedAccountsTitle(selectedItem)}}</dd></template>
@@ -321,7 +307,7 @@
       </div>
     </div>
 
-    <div class="card admin-section-card">
+    <div v-if="archives" class="card admin-section-card directory-list">
       <div class="admin-section-header">
         <div>
           <h2 id="archives" tabindex="-1">Archived Items</h2>
@@ -340,18 +326,18 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in archivedItem" :key="item.id" :data-record="item.id" tabindex="-1">
+          <tr v-for="item in filteredArchives" :key="item.id" :data-record="item.id" tabindex="-1">
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
-            <td>{{ formatItemStatus(item.status) }}</td>
+            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
             <td>
               <button type="button" class="link" :disabled="isSaving" @click="handleRestore(item)">
                 Restore
               </button>
             </td>
           </tr>
-          <tr v-if="archivedItem.length === 0">
-            <td colspan="4" class="muted">No archived items.</td>
+          <tr v-if="filteredArchives.length === 0">
+            <td colspan="4" class="muted">No matching archived items.</td>
           </tr>
         </tbody>
       </table>
@@ -373,11 +359,12 @@ import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
 const confirmation = ref<InstanceType<typeof ConfirmAction>>();
 import TextField from "../../../components/manager/TextField.vue";
 import ExportDialog from "../../../components/manager/ExportDialog.vue";
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
 import { useRecordJump, useListTools } from "../../../components/manager/navigation";
 const route = useRoute();
+const archives = computed(() => route?.query?.archives === "1");
 const router = useRouter();
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
 import SkeletonLoader from "../../../components/SkeletonLoader.vue";
@@ -452,10 +439,10 @@ const scannerTitle = computed(() =>
   scannerMode.value === "admin_item_edit" ? "Scan item barcode for edit" : "Scan item barcode"
 );
 
-const filteredItem = computed(() => {
+const filterItems = (rows: ItemRecord[]) => {
   const query = searchQuery.value.trim().toLowerCase();
   const status = statusFilter.value;
-  return items.value.filter((item) => {
+  return rows.filter((item) => {
     if (status !== "all" && item.status !== status) {
       return false;
     }
@@ -474,7 +461,9 @@ const filteredItem = computed(() => {
       .toLowerCase();
     return haystack.includes(query);
   });
-});
+};
+const filteredItem = computed(() => filterItems(items.value));
+const filteredArchives = computed(() => filterItems(archivedItem.value));
 
 const allFilteredSelected = computed(
   () => filteredItem.value.length > 0 && filteredItem.value.every((item) => selectedItemIds.value.has(item.id))
@@ -672,6 +661,9 @@ import Dialog from "../../../components/manager/Dialog.vue"
 import {useLayout} from "../../../components/manager/layout"
 import {fetchItemByBarcode,submitCheckoutReturn} from "../../../services/checkoutService"
 const layoutConfig=useLayout()
+watch(items, rows => {
+  if (layoutConfig) layoutConfig.counts.box = rows.length;
+});
 function rememberItem(row: ItemRecord) {
   layoutConfig.itemReturn.value = {
     id: row.id, search: searchQuery.value, status: statusFilter.value, scroll: window.scrollY,
@@ -796,7 +788,7 @@ const attempted=ref(false)
 function cancelCreate(){
  if(isSaving.value)return
  creating.value=false;attempted.value=false
- if(route?.query?.add)void router.replace({path:route.path})
+ if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
 }
 const handleCreate = async () => {
   error.value = "";
@@ -856,7 +848,7 @@ const handleCreate = async () => {
     });
     capturePostHogEvent("item_item_created");
     creating.value=false;attempted.value=false;
-    if(route?.query?.add)void router.replace({path:route.path})
+    if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
     items.value = [created, ...items.value];
     name.value = "";
     barcode.value = "";

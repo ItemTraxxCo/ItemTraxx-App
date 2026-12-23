@@ -77,7 +77,7 @@
           >
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
-            <td>{{ formatItemStatus(item.status) }}</td>
+            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
             <td :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
               {{ formatDate(statusTimestampFor(item)) }}
             </td>
@@ -127,7 +127,7 @@
           >
             <td>{{ formatDate(event.changed_at) }}</td>
             <td>{{ event.item?.name || "-" }} ({{ event.item?.barcode || "-" }})</td>
-            <td>{{ formatItemStatus(event.status) }}</td>
+            <td><span class="status-label" :class="event.status">{{ formatItemStatus(event.status) }}</span></td>
             <td data-session-replay-mask>{{ event.note || "-" }}</td>
           </tr>
           <tr v-if="!isLoading && !loadError && filteredHistory.length === 0">

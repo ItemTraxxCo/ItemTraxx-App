@@ -3,44 +3,36 @@
   <ExportDialog label="borrowers" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
-      <div class="page-nav-left">
-        <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
-      </div>
-      <h1>Borrower Management</h1>
-      <p class="admin-hero-copy">Add borrowers, review details, and manage archived records.</p>
-      <div class="admin-summary-grid">
-        <div class="admin-summary-card">
-          <strong>{{ isLoading ? "…" : borrowers.length }}</strong>
-          <span>Active borrowers</span>
-        </div>
-        <div class="admin-summary-card">
-          <strong>{{ isLoadingArchived ? "…" : archivedBorrowers.length }}</strong>
-          <span>Archived borrowers</span>
+      <div class="spread">
+        <h1>Borrowers</h1>
+        <div class="admin-toolbar-actions">
+          <button v-if="!archives" @click="router.replace({query:{...route.query,export:'1'}})">Export</button>
+          <button class="button-primary" @click="creating=true">+ Add borrower</button>
         </div>
       </div>
+      <p class="directory-count">{{ isLoading ? "…" : borrowers.length }} active · {{ isLoadingArchived ? "…" : archivedBorrowers.length }} archived</p>
     </div>
 
-    <div class="mgr-actions">
-      <button class="button-primary" @click="creating=true">+ Add borrower</button>
-    </div>
     <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
-     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+     <div class="modal creation" role="dialog" aria-modal="true" aria-labelledby="create-title">
       <div class="spread"><h2 id="create-title">Add borrower</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
       <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <fieldset class="name-mode-picker">
           <legend>Name format</legend>
           <div class="name-mode-track">
-            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="split" /> First &amp; Last Name</label>
+            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="split" /> First &amp; last name</label>
             <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="free" /> Single name</label>
           </div>
         </fieldset>
-        <template v-if="nameMode === 'split'">
-          <label>First Name <TextField v-model="firstName" label="First Name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
-          <label>Last Name <TextField v-model="lastName" label="Last Name" :maxlength="100" /></label>
-        </template>
-        <label v-else>Name / Identifier <TextField v-model="freeName" label="Name / Identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
-        <label>Borrower ID <TextField v-model="borrowerId" label="Borrower ID" :maxlength="32" :invalid="attempted && !/^[a-z0-9]+$/i.test(borrowerId.trim())" /></label>
-        <label>Email <TextField v-model="email" label="Email" :maxlength="254" :invalid="attempted && !!email && !/^[^@\s]+@[^@\s]+$/.test(email)" /></label>
+        <div class="name-stack">
+          <div class="name-pair" :inert="nameMode !== 'split'">
+            <label>First name <TextField v-model="firstName" label="First Name" placeholder="First name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
+            <label>Last name <TextField v-model="lastName" label="Last Name" placeholder="Last name" :maxlength="100" /></label>
+          </div>
+          <label :inert="nameMode === 'split'">Name / Identifier <TextField v-model="freeName" label="Name / Identifier" placeholder="Name or identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
+        </div>
+        <label>Borrower ID <TextField v-model="borrowerId" label="Borrower ID" placeholder="Letters and numbers" :maxlength="32" :invalid="attempted && !/^[a-z0-9]+$/i.test(borrowerId.trim())" /></label>
+        <label>Email <TextField v-model="email" label="Email" placeholder="Optional email address" :maxlength="254" :invalid="attempted && !!email && !/^[^@\s]+@[^@\s]+$/.test(email)" /></label>
         <TenantAccessPicker :class="{missing: attempted && (!accessMode || (accessMode==='restricted'&&!selectedProfileIds.length))}"
           v-if="!isIndividualAccount"
           v-model:access-mode="accessMode"
@@ -48,6 +40,7 @@
           :accounts="tenantAccounts"
         />
         <div class="form-actions">
+          <button type="button" :disabled="isSaving" @click="cancelCreate">Cancel</button>
           <button type="submit" class="button-primary" :disabled="isSaving">Add borrower</button>
         </div>
       </form>
@@ -68,32 +61,25 @@
       </div>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Borrowers</h2>
-          <p class="admin-section-copy">Search, export, and inspect borrower records from one table.</p>
-        </div>
-        <div class="admin-toolbar-actions">
-          <button type="button" @click="exportCsv">Export CSV</button>
-          <button type="button" @click="exportPdf">Export PDF</button>
-          <button type="button" @click="toggleBulkMode">
-            {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
-          </button>
-        </div>
+      <div class="form-grid-2 directory-filters">
+        <label>
+          Search borrowers
+          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search by name, borrower ID, or email" />
+        </label>
+        <button v-if="!archives" type="button" @click="toggleBulkMode">
+          {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
+        </button>
+        <RouterLink class="button-link" :to="archives ? route.path : {path:route.path,query:{archives:'1'}}">
+          {{ archives ? "Show active" : "Show archived" }}
+        </RouterLink>
       </div>
-
+    <div v-if="!archives" class="card admin-section-card directory-list">
       <div v-if="bulkMode && selectedBorrowerIds.size > 0" class="bulk-action-bar">
         <span>{{ selectedBorrowerIds.size }} selected</span>
         <button v-if="!isIndividualAccount" type="button" @click="openBulkAccessModal">Change tenant account access</button>
         <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
       </div>
-      <div class="form-grid-2">
-        <label>
-          Search borrowers
-          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search by name, borrower ID, or email" />
-        </label>
-      </div>
+
       <p v-if="isLoading" class="muted">Loading borrowers…</p>
       <p v-else class="muted">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
@@ -169,7 +155,7 @@
       </BoneyardSkeleton>
     </div>
 
-    <div class="card admin-section-card">
+    <div v-else-if="archives" class="card admin-section-card directory-list">
       <div class="admin-section-header">
         <div>
           <h2 id="archives" tabindex="-1">Archived Borrowers</h2>
@@ -302,6 +288,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
 import { useRecordJump, useListTools } from "../../../components/manager/navigation";
 const route = useRoute();
+const archives = computed(() => route?.query?.archives === "1");
 const router = useRouter();
 import BoneyardSkeleton from "../../../components/BoneyardSkeleton.vue";
 import BoneyardTableFixture from "../../../components/BoneyardTableFixture.vue";
@@ -329,7 +316,12 @@ const { isIndividualAccount, managerRoot, managerPath } = useManagerContext();
 const authState = getAuthState();
 let sessionVersion = 0;
 
+import { useLayout } from "../../../components/manager/layout";
+const layoutConfig = useLayout();
 const borrowers = ref<BorrowerItem[]>([]);
+watch(borrowers, rows => {
+  if (layoutConfig && !isLoading.value) layoutConfig.counts.people = rows.length;
+}, { flush: "post" });
 const archivedBorrowers = ref<BorrowerItem[]>([]);
 const isLoading = ref(true);
 const isLoadingArchived = ref(true);
@@ -624,7 +616,7 @@ const attempted=ref(false)
 function cancelCreate(){
  if(isSaving.value)return
  creating.value=false;attempted.value=false
- if(route?.query?.add)void router.replace({path:route.path})
+ if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
 }
 const handleCreate = async () => {
   const version = sessionVersion;
@@ -654,7 +646,7 @@ const handleCreate = async () => {
     });
     if (version !== sessionVersion) return;
     creating.value=false;attempted.value=false;
-    if(route?.query?.add)void router.replace({path:route.path})
+    if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
     borrowers.value = [created, ...borrowers.value];
     firstName.value = "";
     lastName.value = "";

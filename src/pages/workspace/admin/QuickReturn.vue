@@ -4,38 +4,32 @@
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
-      <h1>Quick Return</h1>
+      <h1>Quick return</h1>
       <p class="admin-hero-copy">Return items by barcode without needing a borrower ID.</p>
     </div>
 
     <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Return Queue</h2>
-          <p class="admin-section-copy">Scan or enter barcodes, review the queue, then complete the return.</p>
-        </div>
-      </div>
       <div class="barcode-control">
         <span>Item barcode</span>
         <div class="input-row">
           <CheckoutScanField ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
             :invalid="false" :disabled="isBarcodeLoading||isSubmitting" @scan="addBarcode"/>
-          <button type="button" class="link" :disabled="isBarcodeLoading" @click="addBarcode">
-            Add item
+          <button type="button" class="button-primary" :disabled="isBarcodeLoading || isSubmitting" @click="addBarcode">
+            Add barcode <span aria-hidden="true">↵</span>
           </button>
         </div>
         <button
           type="button"
-          class="button-secondary quick-return-camera-button"
+          class="quiet quick-return-camera-button"
           :disabled="isBarcodeLoading"
           @click="scannerOpen = true"
         >
-          Use device camera to scan barcode
+          <Glyph name="camera" /> Use device camera
         </button>
       </div>
-      <p class="muted">Press Enter or click “Add item” to add.</p>
+      <h2>Return queue</h2>
+      <p v-if="!barcodes.length" class="muted">No items added yet.</p>
       <div v-if="barcodes.length" class="list">
-        <p class="checkout-subheading">Items</p>
         <ul>
           <li v-for="item in barcodes" :key="item.barcode">
             {{ item.name }}
@@ -53,7 +47,7 @@
           :disabled="isSubmitting || isBarcodeLoading || (!barcodes.length && !barcodeInput.trim())"
           @click="submitReturn"
         >
-          Complete Quick Return
+          Complete quick return
         </button>
       </div>
 
@@ -78,6 +72,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import Glyph from "../../../components/manager/Glyph.vue";
 import { RouterLink } from "vue-router";
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
 import {
@@ -220,7 +215,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.quick-return-camera-button {
-  margin-top: 0.7rem;
-}
+.admin-section-card { max-width: 740px; }
+.barcode-control { font-size: 12px; font-weight: 500; }
+.input-row { margin-top: 6px; }
+.input-row .scan-field { flex: 1; min-width: 0; }
+.input-row button { white-space: nowrap; min-height: 36px; }
+.quick-return-camera-button { margin-top: 6px; padding: 0; color: var(--muted); }
+h2 { border-top: 1px solid var(--border); padding-top: 24px; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
+li button { margin-left: auto; }
+.muted { margin: 0; color: var(--muted); }
+.actions { display: flex; justify-content: flex-end; margin-top: 18px; }
 </style>

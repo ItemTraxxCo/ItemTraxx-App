@@ -104,7 +104,7 @@ const openAdminWithBell = async (page: Page) => {
   });
   await setWorkspaceAdminSession(page);
   await navigateApp(page, "/admin");
-  await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
 };
 
 test.describe("Workspace admin notification bell", () => {

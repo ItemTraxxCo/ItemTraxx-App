@@ -1367,9 +1367,9 @@ test.describe("prepared offline checkout workflow contract", () => {
     await offlinePrompt.getByRole("button", { name: "Not now" }).click();
     await context.setOffline(true);
     await page.getByPlaceholder("Scan or enter barcode").fill("ITEM-1");
-    await page.getByRole("button", { name: "Add item" }).click();
+    await page.getByRole("button", { name: "Add barcode" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "ITEM-1" })).toBeVisible();
-    await page.getByRole("button", { name: "Complete Quick Return" }).click();
+    await page.getByRole("button", { name: "Complete quick return" }).click();
     await expect(page.locator(".admin-section-card p.success")).toContainText(/1 item\(s\) are saved and will sync when you reconnect/);
     await expect.poll(async () => page.evaluate(async () => {
       const workflow = (window.__itemtraxxTest as typeof window.__itemtraxxTest & {

@@ -54,7 +54,7 @@ export function createLayout() {
     [
       { id: "item", label: "Add item", icon: "plus", to: managerPath("/items?add=1") },
       { id: "borrower", label: "Add borrower", icon: "people", to: managerPath("/borrowers?add=1") },
-      { id: "export", label: "Export", icon: "upload", to: "" },
+      { id: "export", label: "Export", icon: "export", to: "" },
       { id: "barcodes", label: "Print barcodes", icon: "code", to: managerPath("/barcodes") },
       { id: "checkout", label: "Checkout & return", icon: "scan", to: "/checkout" },
       { id: "accounts", label: "Accounts", icon: "team", to: "/admin/accounts" },
@@ -79,7 +79,12 @@ export function createLayout() {
   try {
     apply(JSON.parse(localStorage.getItem(key) || "{}"));
   } catch { /* Ignore invalid cached settings. */ }
-  void fetchWorkspaceSettings().then((s) => flags.value = s.feature_flags).catch(() => {});
+  const counts = reactive<{ box?: number; people?: number }>({});
+  void fetchWorkspaceSettings().then((s) => {
+    flags.value = s.feature_flags;
+    counts.box ??= s.active_items;
+    counts.people ??= s.active_borrowers;
+  }).catch(() => {});
   let pending = managerRequest<Partial<Layout>>("layout_get").then((data) => {
     apply(data);
     cache();
@@ -95,5 +100,5 @@ export function createLayout() {
   }
   // Short-lived navigation state stays in this account's mounted shell.
   const itemReturn = ref<{ id: string; search: string; status: string; scroll: number }>();
-  return { links, layout, shortcuts, save, flags, itemReturn };
+  return { links, layout, shortcuts, save, flags, itemReturn, counts };
 }

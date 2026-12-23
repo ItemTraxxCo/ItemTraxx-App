@@ -1,18 +1,21 @@
 <template>
   <main class="page overview">
     <div class="spread">
-      <h1>{{ isIndividualAccount ? "My Inventory" : "Workspace Overview" }}</h1>
+      <h1>{{ isIndividualAccount ? "My inventory" : "Workspace overview" }}</h1>
       <RouterLink v-if="isIndividualAccount" class="button-link" to="/checkout">Back to checkout</RouterLink>
     </div>
     <div class="counts">
       <RouterLink v-for="s in stats" :key="s.label" :to="managerPath(s.path)">
-   <strong>{{ loading ? "…" : itemsFailed && s.path.startsWith("/items") ? "—" : s.count ?? "—" }}</strong>{{ s.label }}</RouterLink>
+        {{ s.label }}
+        <strong v-if="loading" class="count-loader" aria-label="Loading"></strong>
+        <strong v-else>{{ itemsFailed && s.path.startsWith("/items") ? "—" : s.count ?? "—" }}</strong>
+      </RouterLink>
     </div>
     <div
       class="spread"><h2>Quick access</h2><button class="quiet" @click="editing=true"><Glyph name="settings"/> Edit</button></div>
     <div class="tiles">
       <button v-for="s in selected" :key="s.id"
-        @click="s.to?router.push(s.to):exporting=true"><Glyph :name="s.icon"/>{{ s.label }}<Glyph name="right"/></button>
+        @click="s.to ? router.push(s.to + (s.to.endsWith('?add=1') ? '&origin=home' : '')) : exporting=true"><Glyph :name="s.icon"/>{{ s.label }}<Glyph name="right"/></button>
     </div>
     <div v-if="failed"
       role="alert">Some inventory data couldn’t load. <button @click="load">Retry</button></div>
@@ -20,12 +23,12 @@
       <section>
         <div class="spread">
           <h2>Recent activity</h2>
-          <RouterLink :to="managerPath('/logs')">View log ↗</RouterLink>
+          <RouterLink :to="managerPath('/logs')">View log <Glyph name="right"/></RouterLink>
         </div>
         <SkeletonLoader v-if="loading" variant="table" :rows="6" :columns="2" />
-        <button v-for="log in logs" :key="log.id" class="record" @click="active=log">
-          <Glyph :name="log.action_type==='checkout'?'out':'in'" />
-          <span>{{ log.item?.name || "Archived item" }}<small>{{ formatActionLabel(log.action_type) }} · {{ log.borrower?.username || "—" }}</small></span>
+        <button v-for="log in (loading ? [] : logs)" :key="log.id" class="record" @click="active=log">
+          <Glyph :class="{returned:log.action_type?.endsWith('return')}" :name="log.action_type==='checkout'?'out':'in'" />
+          <span>{{ log.item?.name || "Archived item" }}<small>{{ activityLabel(log.action_type) }} {{ log.borrower?.username || "—" }}</small></span>
           <time>{{ when(log.action_time) }}</time>
         </button>
         <p v-if="!loading&&!logs.length&&!failed">No transactions yet.</p>
@@ -33,11 +36,11 @@
       <section v-if="flags?.enable_status_tracking!==false">
         <div class="spread">
           <h2>Needs attention</h2>
-          <RouterLink aria-label="Item status" :to="managerPath('/item-status')">↗</RouterLink>
+          <RouterLink aria-label="Item status" :to="managerPath('/item-status')"><Glyph name="out"/></RouterLink>
         </div>
         <SkeletonLoader v-if="loading" variant="table" :rows="4" :columns="2" />
-        <button v-for="x in flagged.slice(0,6)" :key="x.id" class="record" @click="attention=x">
-     <span>{{ x.name }}</span><small :class="x.status">{{ formatItemStatus(x.status) }}</small>
+        <button v-for="x in (loading ? [] : flagged)" :key="x.id" class="record" @click="attention=x">
+     <span>{{ x.name }}</span><small class="status-label" :class="x.status">{{ formatItemStatus(x.status) }}</small>
     </button>
         <p v-if="!loading&&!flagged.length&&!failed">No flagged items.</p>
       </section>
@@ -107,6 +110,11 @@ function toggle(id: string) {
   const ids = selected.value.map((s) => s.id);
   save({ shortcuts: ids.includes(id) ? ids.filter((k) => k !== id) : [...ids, id] });
 }
+function activityLabel(action: string) {
+  if (action === "checkout") return "Checked out to";
+  if (action === "return") return "Returned by";
+  return formatActionLabel(action) + " ·";
+}
 function when(value: string) {
   const d = new Date(value);
   return d.toDateString() === new Date().toDateString()
@@ -129,101 +137,106 @@ async function load() {
 onMounted(load);
 </script>
 <style scoped>
-.counts,
-.tiles,
-.columns {
+.counts, .tiles, .columns {
   display: grid;
-  grid-template-columns: repeat(4,1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4,minmax(0,1fr));
 }
 .counts {
-  margin: 32px 0 22px;
+  margin: 30px 0 20px;
   padding-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
 .counts a {
+  padding: 4px 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
 }
 .counts strong {
   display: block;
+  margin-top: 4px;
   color: var(--text);
-  font-size: 28px;
-  letter-spacing: -.04em;
+  font-size: 29px;
+  font-weight: 500;
+  letter-spacing: -.05em;
+}
+.count-loader {
+  width: 2ch;
+  height: 1.45em;
+  border-radius: 6px;
+  background: var(--soft);
 }
 .tiles {
-  margin: 12px 0 34px;
+  gap: 10px;
+  margin-top: 10px;
 }
-.tiles button {
+.overview .tiles button {
   display: flex;
   gap: 9px;
   align-items: center;
   min-height: 50px;
+  padding: 8px 13px;
+  font-weight: 500;
   color: var(--text);
-  background: var(--surface);
+  background: transparent;
   border: 1px solid var(--border);
   box-shadow: none;
+  --button-radius: 9px;
 }
-.tiles button:hover {
-  background: var(--soft);
-}
-.tiles svg:last-child {
-  margin-left: auto;
-  color: var(--muted);
-}
+.overview .tiles button:hover { background: var(--soft); }
+.tiles svg:last-child { margin-left: auto; color: var(--muted); width: 14px; }
 .columns {
-  grid-template-columns: 1.45fr 1fr;
-  gap: 32px;
+  grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
 }
-.columns .spread {
-  margin-bottom: 12px;
-}
-.columns section + section {
-  border-left: 1px solid var(--border);
-  padding-left: 30px;
-}
-.columns a {
-  font-size: 13px;
+.columns .spread { margin-bottom: 12px; min-height: 33px; }
+.columns section:first-child { padding-right: 36px; }
+.columns section + section { border-left: 1px solid var(--border); padding-left: 36px; }
+.columns section:only-child { grid-column: 1/-1; padding: 0; }
+.overview .quiet, .columns a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 12px;
   color: var(--muted);
+  text-decoration: none;
+}
+.overview .quiet svg, .columns a svg { width: 14px; }
+.overview .record {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 9px 8px;
 }
 .record > svg {
-  width: 30px;
-  height: 30px;
-  padding: 7px;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
   background: var(--soft);
+  color: var(--muted);
   border-radius: 50%;
 }
-.record small:before {
-  content: "";
-  display: inline-block;
-  background: #b98c52;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  margin-right: 6px;
+.record > svg.returned {
+  background: color-mix(in srgb,var(--return-color) 10%, transparent);
+  color: var(--return-color);
 }
-.record span small:before {
-  display: none;
-}
-.record small.lost:before {
-  background: #bf5c57;
+@media (max-width:1150px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .overview .tiles button { min-height: 40px; }
 }
 @media (max-width:1050px) {
-  .tiles {
-    grid-template-columns: 1fr 1fr;
-  }
+  .columns { grid-template-columns: minmax(0,1fr); }
+  .columns section:first-child { padding: 0; }
+  .columns section + section { padding: 25px 0; border: 0; }
 }
-@media (max-width:750px) {
-  .counts {
-    grid-template-columns: 1fr 1fr;
-  }
-  .columns {
-    grid-template-columns: 1fr;
-  }
-  .columns section + section {
-    padding: 0;
-    border: 0;
-  }
+@media (max-width:620px) {
+  .overview .tiles button { font-size: 12px; padding: 8px; gap: 6px; }
+  .tiles svg:last-child { display: none; }
+  .counts { grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; padding-bottom: 10px; }
+  .counts strong { font-size: 24px; }
 }
 </style>

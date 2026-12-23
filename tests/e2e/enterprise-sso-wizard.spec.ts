@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  mockManagerLayout,
   mockAdminOps,
   mockSuperDashboard,
   mockSystemStatus,
@@ -37,6 +38,7 @@ const openSsoSetup = async (page: Page) => {
   await mockSystemStatus(page);
   await mockUnauthenticatedSession(page);
   await mockAdminOps(page);
+  await mockManagerLayout(page);
   await mockSuperDashboard(page);
   await page.route(/\/functions(?:\/v1)?\/consent-record(?:\?.*)?$/, (route) => route.fulfill({
     status: 200,

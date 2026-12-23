@@ -1,9 +1,13 @@
 <template>
   <main class="page sso-settings">
-    <RouterLink class="back-link" :to="backTarget">{{ backLabel }}</RouterLink>
+    <template v-if="!isSuperAdminSettings">
+      <h1>Workspace settings</h1>
+      <WorkspaceTabs />
+    </template>
+    <RouterLink v-else class="back-link" :to="backTarget">{{ backLabel }}</RouterLink>
     <header class="page-heading">
       <p class="eyebrow">WORKSPACE ACCESS</p>
-      <h1>Enterprise SSO</h1>
+      <component :is="isSuperAdminSettings ? 'h1' : 'h2'">Enterprise SSO</component>
       <p class="muted">Connect your identity provider to sign users in to this ItemTraxx workspace.</p>
     </header>
 
@@ -226,6 +230,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceTabs from "../components/manager/WorkspaceTabs.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { authClient } from "../auth/client";

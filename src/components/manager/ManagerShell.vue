@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 
 import { useRoute, useRouter } from "vue-router";
 import NotificationBell from "../NotificationBell.vue";
 import CheckoutScanField from "../checkout/CheckoutScanField.vue";
+import Dialog from "./Dialog.vue";
 import Glyph from "./Glyph.vue";
 import { createLayout, managerKey } from "./layout";
 import { getAuthState } from "../../store/authState";
@@ -14,18 +15,19 @@ defineProps<{ logo: string; notifications: boolean; themeLabel: string }>();
 defineEmits(["logout", "theme"]);
 const config = createLayout();
 provide(managerKey, config);
-const { links, layout, save, flags } = config;
+const { links, layout, save, flags, counts } = config;
 const route = useRoute(), router = useRouter(), auth = getAuthState();
 const { managerPath, managerRoot, isIndividualAccount } = useManagerContext();
 const searching = ref(false),
   mobile = ref(false),
   hover = ref(false),
-  account = ref(false),
-  more = ref(false);
+  panel = ref<"Account" | "Export" | "Archives" | "More tools">();
 const query = ref(""), cursor = ref(0), loading = ref(false), failed = ref(false);
 const field = ref<InstanceType<typeof CheckoutScanField>>();
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const compact = computed(() => layout.collapsed && !hover.value && !searching.value && !mobile.value);
+const panels = ["Export", "Archives", "More tools"] as const;
+const panelIcons = ["export", "archives", "tools"];
 const tools = computed(() => [
   { label: "Archived items", to: managerPath("/items?archives=1") },
   { label: "Archived borrowers", to: managerPath("/borrowers?archives=1") },
@@ -36,7 +38,13 @@ const tools = computed(() => [
     : [{ label: "Status history", to: managerPath("/item-status#history") }]),
   { label: "Offline downloads", to: links.value.find((l) => l.icon === "user")!.to + "#offline" },
 ]);
-type Result = { label: string; to: string; hint: string };
+const destinations = computed(() => {
+  if (panel.value === "Export") return links.value
+    .filter(l => ["box", "people", "log", "status"].includes(l.icon))
+    .map(l => ({ label: l.icon === "status" ? "Status history" : l.label, to: l.to + "?export=1" }));
+  return panel.value === "Archives" ? tools.value.slice(0, 2) : tools.value.slice(2);
+});
+type Result = { label: string; to: string; hint: string; icon: string };
 const records = ref<Result[]>([]);
 const results = computed(() =>
   [
@@ -44,7 +52,7 @@ const results = computed(() =>
     ...tools.value,
     ...config.shortcuts.value.filter((s) => ["item", "borrower"].includes(s.id)),
   ]
-    .map((l) => ({ label: l.label, to: l.to, hint: "" })).concat(records.value)
+    .map((l) => ({ label: l.label, to: l.to, hint: "", icon: "icon" in l ? String(l.icon) : "tools" })).concat(records.value)
     .filter((r) => (r.label + " " + r.hint).toLowerCase().includes(query.value.toLowerCase().trim())).slice(
       0,
       60,
@@ -55,7 +63,7 @@ async function search() {
   const version = ++generation;
   mobile.value = innerWidth <= 800;
   searching.value = true;
-  account.value = false;
+  panel.value = undefined;
   query.value = "";
   failed.value = false;
   loading.value = true;
@@ -67,11 +75,11 @@ async function search() {
   failed.value = items.status === "rejected" || people.status === "rejected";
   records.value = [
     ...(items.status === "fulfilled"
-      ? items.value.map((x) => ({ label: x.name, hint: x.barcode, to: managerPath("/items?detail=" + x.id) }))
+      ? items.value.map((x) => ({ icon: "box", label: x.name, hint: x.barcode, to: managerPath("/items?detail=" + x.id) }))
       : []),
     ...(people.status === "fulfilled"
       ? people.value.map((x) => ({
-        label: x.username,
+        icon: "people", label: x.username,
         hint: x.borrower_id,
         to: managerPath("/borrowers?detail=" + x.id),
       }))
@@ -82,13 +90,18 @@ async function search() {
 function dismiss() {
   generation++;
   query.value = "";
-  searching.value =
-    mobile.value =
-    account.value =
-    hover.value =
-      false;
+  searching.value = false;
+  mobile.value = false;
+  panel.value = undefined;
   records.value = [];
   cursor.value = 0;
+}
+function focusSidebar(e: FocusEvent) {
+  if ((e.target as HTMLElement).matches(":focus-visible") && !searching.value) hover.value = true;
+}
+function blurSidebar(e: FocusEvent) {
+  const side = e.currentTarget as HTMLElement;
+  if (!side.contains(e.relatedTarget as Node | null) && !side.matches(":hover")) hover.value = false;
 }
 function move(direction: number) {
   const count = results.value.length;
@@ -102,7 +115,7 @@ function key(e: KeyboardEvent) {
     e.preventDefault();
     void search();
   }
-  if (e.key === "Escape" && (mobile.value || searching.value || account.value)) dismiss();
+  if (e.key === "Escape" && (mobile.value || searching.value)) dismiss();
 }
 watch(query, () => cursor.value = 0);
 watch(() => route.fullPath, () => {
@@ -120,7 +133,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
 <template>
   <div class="manager" :class="{rail:layout.collapsed,compact,mobile}">
     <button v-if="mobile" class="mgr-shade" aria-label="Close navigation" @click="dismiss" />
-    <aside class="mgr-side" @mouseenter="hover=true" @mouseleave="hover=false" @focusin="hover=true">
+    <aside class="mgr-side" @mouseenter="hover=true" @mouseleave="hover=false" @focusin="focusSidebar" @focusout="blurSidebar">
       <template v-if="searching">
         <button class="mgr-row" @click="dismiss"><Glyph name="back"/>Cancel <kbd>Esc</kbd></button>
         <div @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
@@ -128,15 +141,16 @@ onUnmounted(() => window.removeEventListener("keydown", key));
             :disabled="false" @scan="results[cursor] && router.push(results[cursor]!.to)" />
         </div>
         <div class="mgr-scroll" data-session-replay-mask>
+          <small class="mgr-category">{{ query.trim() ? "Results" : "Pages and actions" }}</small>
     <RouterLink v-for="(result,n) in results" :id="'manager-result-'+n" :key="result.to" class="mgr-row" :class="{chosen:cursor===n}" :to="result.to" @click="dismiss">
-     <span>{{ result.label }}<small>{{ result.hint }}</small></span>
+     <Glyph :name="result.icon"/><span>{{ result.label }}<small>{{ result.hint }}</small></span>
     </RouterLink>
     <p v-if="loading">Searching…</p><button v-else-if="failed" @click="search">Retry search</button><p v-else-if="!results.length">No results</p>
    </div>
       </template>
       <template v-else>
         <div
-          class="mgr-brand"><img :src="logo" alt="ItemTraxx"/><button aria-label="Toggle sidebar" @click="mobile?dismiss():(hover=false,save({collapsed:!layout.collapsed}))"><Glyph name="side"/></button></div>
+          class="mgr-brand"><img src="/brand/logo-mark-96.png" width="23" height="23" alt=""/><span>ItemTraxx</span><button aria-label="Toggle sidebar" @click="mobile?dismiss():(hover=false,save({collapsed:!layout.collapsed}))"><Glyph name="side"/></button></div>
         <button class="mgr-row mgr-search" aria-label="Search"
           @click="search"><Glyph name="search"/><span>Search</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd></button>
         <nav class="mgr-scroll">
@@ -145,28 +159,35 @@ onUnmounted(() => window.removeEventListener("keydown", key));
               class="mgr-category">{{ l.icon === "back" ? "Tools" : isIndividualAccount ? "Inventory" : "Workspace" }}</small>
             <RouterLink v-if="!['team','user'].includes(l.icon)" :aria-label="l.label" :title="l.label"
               class="mgr-row" :to="l.to"
-              @click="dismiss"><Glyph :name="l.icon"/><span>{{ l.label }}</span></RouterLink>
+              @click="dismiss"><Glyph :name="l.icon"/><span>{{ l.label }}</span>
+              <small v-if="l.icon==='box'||l.icon==='people'">{{ counts[l.icon] }}</small>
+            </RouterLink>
           </template>
-          <button class="mgr-row" aria-label="More tools" :aria-expanded="more"
-            @click="more=!more"><Glyph name="tools"/><span>More tools</span><Glyph name="down"/></button>
-          <template v-if="more&&!compact">
-            <RouterLink v-for="t in tools" :key="t.to" class="mgr-row mgr-sub"
-              :to="t.to">{{ t.label }}</RouterLink>
-          </template>
+          <button v-for="(name,i) in panels" :key="name" class="mgr-row" :aria-label="name" :title="name"
+            @click="panel=name"><Glyph :name="panelIcons[i]!"/><span>{{ name }}</span></button>
         </nav>
         <RouterLink v-if="!isIndividualAccount" class="mgr-row" aria-label="Workspace settings"
+          :class="{ chosen: ['/admin/accounts', '/admin/settings/sso'].includes(route.path) }"
           to="/settings/organization"><Glyph name="team"/><span>Workspace settings</span></RouterLink>
-        <template
-          v-if="account&&!compact"><RouterLink class="mgr-row" :to="isIndividualAccount?'/account/settings':'/settings/account'">Account settings</RouterLink><button class="mgr-row" @click="$emit('logout')">Sign out</button></template>
-        <button class="mgr-row mgr-profile" aria-label="Account menu" :aria-expanded="account"
-          @click="account=!account"><Glyph name="user"/><span data-session-replay-mask>{{ auth.email }}<small>{{ isIndividualAccount ? "Individual" : "Workspace admin" }}</small></span><Glyph name="settings"/></button>
+        <button class="mgr-row mgr-profile" aria-label="Account menu" aria-haspopup="dialog"
+          @click="panel='Account'"><Glyph name="user"/><span data-session-replay-mask>{{ auth.email }}<small>{{ isIndividualAccount ? "Individual" : "Workspace admin" }}</small></span><Glyph name="settings"/></button>
       </template>
     </aside>
+    <Dialog v-if="panel" :title="panel==='Account' ? auth.email || 'Account' : panel" @close="panel=undefined">
+      <template v-if="panel==='Account'">
+        <RouterLink class="record" :to="isIndividualAccount?'/account/settings':'/settings/account'" @click="dismiss"><Glyph name="user"/>Account settings</RouterLink>
+        <button class="record" @click="dismiss(); $emit('logout')">Sign out</button>
+      </template>
+      <RouterLink v-for="t in panel==='Account'?[]:destinations" :key="t.to" class="record" :to="t.to" @click="dismiss">
+        <span>{{ t.label }}</span><Glyph name="right"/>
+      </RouterLink>
+    </Dialog>
     <div class="mgr-main" :inert="mobile">
       <header
         class="mgr-header"><button aria-label="Open navigation" @click="mobile=true"><Glyph name="side"/></button>
-   <RouterLink :to="managerRoot">Overview</RouterLink><span v-if="route.path!==managerRoot"> / {{ links.find((l) => l.to === route.path)?.label || String(route.meta.title).split("|")[0] }}</span>
-   <div style="flex:1"/><NotificationBell v-if="notifications&&flags?.enable_notifications!==false"/><button :aria-label="themeLabel" @click="$emit('theme')"><Glyph name="moon"/></button>
+   <RouterLink :to="managerRoot"><Glyph name="team"/>{{ isIndividualAccount ? "My inventory" : "Workspace" }}</RouterLink>
+   <span>/</span><strong>{{ links.find(l => l.to === route.path)?.label || String(route.meta.title).split("|")[0] }}</strong>
+   <div style="flex:1"/><NotificationBell v-if="notifications&&flags?.enable_notifications!==false"/><button :aria-label="themeLabel" @click="$emit('theme')"><Glyph :name="themeLabel==='Light Mode'?'sun':'moon'"/></button>
   </header>
       <slot />
     </div>

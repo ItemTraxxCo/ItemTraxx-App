@@ -686,8 +686,9 @@ html:has(.manager) { zoom: 100%; }
   opacity: 0;
   width: 1px;
 }
-.manager .name-mode-track label:focus-within {
-  outline: 1px solid var(--focus-ring);
+.manager .name-mode-track label:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 @media (max-width:750px) {
   .discussion-columns {
@@ -737,7 +738,7 @@ html:has(.manager) { zoom: 100%; }
 }
 .manager .directory-filters label:first-child { flex: 1 1 220px; max-width: 360px; }
 .manager .directory-filters > :is(button,a) { min-height: 33px; }
-.manager .directory-list { --list-gap: 10px; gap: var(--list-gap); }
+.manager .directory-list { margin-top: 14px; --list-gap: 10px; gap: var(--list-gap); }
 .manager .directory-list > .muted { margin: 0; font-size: 12px; color: var(--muted); }
 .manager .directory-list .table { margin-top: 0; }
 .manager .directory-list .table-wrap { overflow-x: auto; }
@@ -817,7 +818,7 @@ html:has(.manager) { zoom: 100%; }
 .manager .admin-shell .directory-filters label { margin: 0; }
 .manager .directory-filters label > :is(.scan-field,select) { margin-top: 0; }
 .manager .directory-filters label > input[type=date] { width: 136px; padding-inline: 6px; }
-.manager .activity-list { --list-gap: 24px; margin-top: 8px; gap: var(--list-gap); }
+.manager .activity-list { --list-gap: 24px; margin-top: 11px; gap: var(--list-gap); }
 @media (min-width: 801px) {
   .manager .directory-filters select { width: 114px; }
   .manager .directory-filters select[aria-label=Action] { width: 148px; }
@@ -973,6 +974,7 @@ html:has(.manager) { zoom: 100%; }
 .manager .creation .form-help-row { color: var(--muted); font-size: 11px; font-weight: 400; }
 .manager .modal.creation textarea { width: 100%; min-height: 74px; display: block; }
 .manager .creation form.form .form-actions { padding-top: 14px; }
+.manager .creation form.form:has(.form-help-row) .form-actions { padding-top: 13px; }
 .manager .modal-backdrop .item-detail { width: min(460px,100%); padding: 24px 28px; }
 .manager .modal-backdrop .item-detail.creation { padding: 22px 24px; }
 .manager .item-detail .item-name, .manager .status-discussion h2 { font-size: 21px; letter-spacing: -.04em; margin: 10px 0 24px; }

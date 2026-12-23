@@ -1075,7 +1075,7 @@ if(route){
 .form-help-row {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.35rem;
+  margin-top: 2px;
   font-size: 0.75rem;
 }
 

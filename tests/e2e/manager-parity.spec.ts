@@ -175,6 +175,7 @@ test("individual directories show loans and the admin pages fit a phone", async 
       const creation = page.getByRole("dialog", {name:"Add item"});
       await expect(creation.getByRole("button", {name:"Close"}).locator("svg")).toBeVisible();
       await expect(creation.locator("textarea")).toHaveCSS("border-radius", "7px");
+      await expect(creation.locator(".form-help-row")).toHaveCSS("margin-top", "2px");
       await creation.getByRole("button", {name:"Close"}).click();
       const row = page.getByRole("row").filter({hasText:"Sony"});
       await expect(row.locator("td").first()).toHaveCSS("font-weight", "500");
@@ -195,6 +196,10 @@ test("individual directories show loans and the admin pages fit a phone", async 
     }
     if (path === "/borrowers") {
       await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
+      await page.getByRole("button", {name:"+ Add borrower"}).click();
+      const creation = page.getByRole("dialog", {name:"Add borrower"});
+      await expect(creation.locator(".name-mode-track")).toHaveCSS("background-color", "rgba(27, 27, 37, 0.07)");
+      await creation.getByRole("button", {name:"Close"}).click();
       expect((await page.locator(".manager").boundingBox())!.height).toBeGreaterThanOrEqual(899);
       expect((await page.locator(".mgr-side").boundingBox())!.width).toBeCloseTo(242, 1);
       await expectSize(page.getByRole("button", {name:"Toggle sidebar"}), "height", 32);

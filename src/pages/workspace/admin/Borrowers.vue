@@ -806,16 +806,6 @@ if(route){
   font-weight: 600;
 }
 
-.name-mode-track {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
-}
-
 .name-mode-picker .name-mode-option {
   position: relative;
   display: inline-flex;

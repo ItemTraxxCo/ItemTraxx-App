@@ -153,14 +153,11 @@
        <ItemUpdates :key="selected.id" :id="selected.id" :history="history.filter(h=>h.item_id===selected?.id)"/>
       </div>
     </Dialog>
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { showAppToast } from "../../../store/appToast";
 function showHistory() {
   const heading = document.getElementById("history");
   heading?.focus({ preventScroll: true });
@@ -212,15 +209,12 @@ const flaggedItems = ref<StatusTrackedItem[]>([]);
 const history = ref<StatusHistoryItem[]>([]);
 const isLoading = ref(true);
 const loadError = ref("");
-const toastTitle = ref("");
-const toastMessage = ref("");
 const searchQuery = ref("");
 const statusFilter = ref("all");
 const statusOptions = ITEM_STATUS_OPTIONS.filter((status) => status !== "available" && status !== "checked_out");
 const dateFrom = ref("");
 const dateTo = ref("");
 const featureEnabled = ref(true);
-let toastTimer: number | null = null;
 
 // Notification links deep-link here with ?item=<id>; that item's rows are
 // highlighted and scrolled into view.
@@ -344,19 +338,6 @@ const filteredHistory = computed(() => {
   });
 });
 
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
-
 const formatDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -375,7 +356,7 @@ const loadStatusTracking = async () => {
     void scrollToFocusedRow();
   } catch (err) {
     loadError.value = toUserFacingErrorMessage(err, "Unable to load status tracking.");
-    showToast("Load failed", loadError.value);
+    showAppToast("Load failed", loadError.value);
   } finally {
     isLoading.value = false;
   }
@@ -471,10 +452,6 @@ watch(focusedItemId, (itemId) => {
 
 onUnmounted(() => {
   clearHighlightTimers();
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
 });
 </script>
 

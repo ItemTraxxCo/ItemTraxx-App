@@ -62,17 +62,8 @@
      </div>
     </div>
     <div>
-      <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+      <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
-    </div>
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-      <div v-if="toastActionLabel" class="toast-actions">
-        <button type="button" class="toast-action-button" @click="runToastAction">
-          {{ toastActionLabel }}
-        </button>
-      </div>
     </div>
 
       <div class="form-grid-2 directory-filters">
@@ -248,7 +239,6 @@
             </div>
           </label>
 
-
           <TenantAccessPicker
             v-if="!isIndividualAccount"
             v-model:access-mode="editAccessMode"
@@ -343,6 +333,9 @@
 </template>
 
 <script setup lang="ts">
+import { useUndoToast } from "../../../composables/useUndoToast";
+import { showAppToast } from "../../../store/appToast";
+const { offerUndo, clearUndo, runBatch } = useUndoToast();
 import Glyph from "../../../components/manager/Glyph.vue";
 import { fetchBorrowers } from "../../../services/borrowerService";
 import { borrowerDisplayName } from "../../../utils/borrowerName";
@@ -390,10 +383,6 @@ const isLoadingArchived = ref(true);
 const isSaving = ref(false);
 const error = ref("");
 const success = ref("");
-const toastTitle = ref("");
-const toastMessage = ref("");
-const toastActionLabel = ref("");
-const toastAction = ref<(() => Promise<void>) | null>(null);
 const showDetailsModal = ref(false);
 const selectedItem = ref<ItemRecord | null>(null);
 const isModalEditing = ref(false);
@@ -424,7 +413,6 @@ const bulkAccessMode = ref<"" | "all" | "restricted">("");
 const bulkAccessProfileIds = ref<string[]>([]);
 const scannerOpen = ref(false);
 const scannerMode = ref<ScannerMode>("admin_item_create");
-let toastTimer: number | null = null;
 
 const scannerTitle = computed(() =>
   scannerMode.value === "admin_item_edit" ? "Scan item barcode for edit" : "Scan item barcode"
@@ -501,6 +489,7 @@ const openBulkAccessModal = () => {
 const applyBulkAccess = async () => {
   const accessMode = bulkAccessMode.value;
   if (accessMode !== "all" && accessMode !== "restricted") return;
+  clearUndo();
   isSaving.value = true;
   try {
     for (const item of items.value.filter((row) => selectedItemIds.value.has(row.id))) {
@@ -515,44 +504,48 @@ const applyBulkAccess = async () => {
       });
       items.value = items.value.map((row) => (row.id === updated.id ? updated : row));
     }
-    success.value = "Tenant account access updated.";
-    showToast("Access updated", "Tenant account access updated for the selected items.");
+    showAppToast("Access updated", "Tenant account access updated.", "success");
     showBulkAccessModal.value = false;
     selectedItemIds.value = new Set();
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to update tenant account access.");
-    showToast("Update failed", error.value);
   } finally {
     isSaving.value = false;
   }
 };
 
+const setStatus = async (item: ItemRecord, status: string) => {
+  const version = sessionVersion;
+  const accessMode = item.access_mode ?? "all";
+  const profiles = accessMode === "restricted" ? await fetchItemAccessGrantProfiles(item.id) : [];
+  if (version !== sessionVersion) return;
+  const updated = await updateItem({
+    id: item.id,
+    name: item.name,
+    barcode: item.barcode,
+    status,
+    notes: item.notes ?? "",
+    access_mode: accessMode,
+    profile_ids: profiles.map(grant => grant.profile_id),
+  });
+  if (version !== sessionVersion) return;
+  items.value = items.value.map(row => row.id === updated.id ? updated : row);
+  if (selectedItem.value?.id === updated.id) selectedItem.value = updated;
+};
+
 const applyBulkStatus = async () => {
-  if (!bulkStatusValue.value) return;
-  isSaving.value = true;
-  try {
-    for (const item of items.value.filter((row) => selectedItemIds.value.has(row.id))) {
-      const updated = await updateItem({
-        id: item.id,
-        name: item.name,
-        barcode: item.barcode,
-        status: bulkStatusValue.value,
-        notes: item.notes ?? "",
-        access_mode: item.access_mode ?? "all",
-        profile_ids: [],
-      });
-      items.value = items.value.map((row) => (row.id === updated.id ? updated : row));
-    }
-    success.value = "Status updated.";
-    showToast("Status updated", "Status updated for the selected items.");
-    bulkStatusValue.value = "";
-    selectedItemIds.value = new Set();
-  } catch (err) {
-    error.value = toUserFacingErrorMessage(err, "Unable to update status.");
-    showToast("Update failed", error.value);
-  } finally {
-    isSaving.value = false;
+  const status = bulkStatusValue.value;
+  if (!status) return;
+  const targets = items.value.filter(row => selectedItemIds.value.has(row.id) && row.status !== status);
+  if (!targets.length) {
+    showAppToast("No changes", "The selected items already have this status.", "info");
+    return;
   }
+  await runBatch(targets, isSaving, "item", `changed to ${formatItemStatus(status)}`, async item => {
+    await setStatus(item, status);
+    selectedItemIds.value.delete(item.id);
+  }, item => setStatus(item, item.status));
+  if (!selectedItemIds.value.size) bulkStatusValue.value = "";
 };
 
 const applyBulkArchive = async () => {
@@ -560,74 +553,18 @@ const applyBulkArchive = async () => {
   if (targets.length === 0) return;
   const confirmed = await confirmation.value?.ask("Archive", `Archive ${targets.length} selected item(s)? You can restore them later.`);
   if (!confirmed) return;
-  isSaving.value = true;
-  try {
-    for (const item of targets) {
-      await deleteItem(item.id);
-      items.value = items.value.filter((row) => row.id !== item.id);
-      archivedItem.value = [item, ...archivedItem.value];
-    }
-    success.value = "Selected items archived.";
-    showToast("Items archived", `${targets.length} item(s) archived.`);
-    selectedItemIds.value = new Set();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "Unable to archive selected items.";
-    showToast("Archive failed", error.value);
-  } finally {
-    isSaving.value = false;
-  }
-};
-
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = "";
-  toastAction.value = null;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
-
-const showToastWithAction = (
-  title: string,
-  message: string,
-  actionLabel: string,
-  action: () => Promise<void>
-) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = actionLabel;
-  toastAction.value = action;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastActionLabel.value = "";
-    toastAction.value = null;
-    toastTimer = null;
-  }, 7000);
-};
-
-const runToastAction = async () => {
-  if (!toastAction.value) return;
-  const callback = toastAction.value;
-  toastAction.value = null;
-  toastActionLabel.value = "";
-  await callback();
+  await runBatch(targets, isSaving, "item", "archived", async item => {
+    const version = sessionVersion;
+    await deleteItem(item.id);
+    if (version !== sessionVersion) return;
+    items.value = items.value.filter(row => row.id !== item.id);
+    archivedItem.value = [item, ...archivedItem.value];
+    selectedItemIds.value.delete(item.id);
+  }, restoreRecord);
 };
 
 const showDuplicateBarcodeToast = () => {
-  showToast(
-    "Unable to add item.",
-    "Check barcode and make sure it does not match another item's barcode. If you believe this is an error, please contact support."
-  );
+  error.value = "Check barcode and make sure it does not match another item's barcode. If you believe this is an error, please contact support.";
 };
 
 const openScanner = (mode: ScannerMode) => {
@@ -636,10 +573,7 @@ const openScanner = (mode: ScannerMode) => {
 };
 
 const showInputLimitToast = () => {
-  showToast(
-    "Input limit reached.",
-    "One or more fields are too long. Shorten the field that is too long and try again."
-  );
+  error.value = "One or more fields are too long. Shorten the field that is too long and try again.";
 };
 
 const openDetails = (item: ItemRecord) => {
@@ -654,6 +588,10 @@ import {fetchItemByBarcode,submitCheckoutReturn} from "../../../services/checkou
 const layoutConfig=useLayout()
 const borrowerNames = ref(new Map<string, string>());
 const directoryAuth = getAuthState();
+let sessionVersion = 0;
+watch(() => [directoryAuth.userId, directoryAuth.workspaceContextId, directoryAuth.isAuthenticated],
+  () => { sessionVersion++; }, { flush: "sync" });
+onUnmounted(() => { sessionVersion++; });
 watch([items, () => directoryAuth.userId, () => directoryAuth.workspaceContextId, () => directoryAuth.isAuthenticated],
   async ([rows, user, workspace, signedIn], previous, cleanup) => {
     borrowerNames.value = new Map();
@@ -677,6 +615,7 @@ function rememberItem(row: ItemRecord) {
 }
 const confirmReturn=ref(false)
 async function returnItem(item:ItemRecord){
+ clearUndo()
  isSaving.value=true
  try{
   const current=await fetchItemByBarcode(item.barcode)
@@ -684,10 +623,10 @@ async function returnItem(item:ItemRecord){
   const result=await submitCheckoutReturn({borrower_id:"",item_barcodes:[item.barcode],action_type:"admin_return"},
    {borrower:null,items:[{item:{...current,checked_out_by:current.checked_out_by??null},intent:"quick_return"}]})
   if(result.buffered&&result.skippedBarcodes.length)throw new Error()
-  showToast("Return",result.buffered?"Return queued for sync.":"Item returned.")
+  showAppToast("Return",result.buffered?"Return queued for sync.":"Item returned.", "success")
   closeDetails()
   if(!result.buffered)await loadItem()
- }catch{showToast("Return unavailable","Refresh the item and try again.")}
+ }catch{showAppToast("Return unavailable","Refresh the item and try again.")}
  finally{isSaving.value=false;confirmReturn.value=false}
 }
 const closeDetails = () => {
@@ -840,6 +779,7 @@ const handleCreate = async () => {
     return;
   }
 
+  clearUndo();
   isSaving.value = true;
   try {
     const created = await createItem({
@@ -926,8 +866,10 @@ const saveEdit = async (id: string) => {
     error.value = "Choose All Tenant Accounts or select at least one specific account.";
     return;
   }
+  clearUndo();
   isSaving.value = true;
   try {
+    const version = sessionVersion;
     const previousStatus = selectedItem.value?.status ?? "";
     const updated = await updateItem({
       id,
@@ -938,34 +880,23 @@ const saveEdit = async (id: string) => {
       access_mode: accessMode,
       profile_ids: isIndividualAccount.value ? [] : editSelectedProfileIds.value,
     });
+    if (version !== sessionVersion) return;
     items.value = items.value.map((item) => (item.id === id ? updated : item));
     selectedItem.value = updated;
-    success.value = "Item updated.";
     isModalEditing.value = false;
     if (previousStatus && previousStatus !== updated.status) {
-      showToastWithAction(
-        "Item updated",
-        `Status changed to ${updated.status}.`,
-        "Undo status",
-        async () => {
-          const reverted = await updateItem({
-            id: updated.id,
-            name: updated.name,
-            barcode: updated.barcode,
-            status: previousStatus,
-            notes: updated.notes ?? "",
-            access_mode: editAccessMode.value || "all",
-            profile_ids: editSelectedProfileIds.value,
-          });
-          items.value = items.value.map((item) =>
-            item.id === reverted.id ? reverted : item
-          );
-          if (selectedItem.value?.id === reverted.id) {
-            selectedItem.value = reverted;
-          }
-          success.value = "Status reverted.";
+      offerUndo("Item updated", `Status changed to ${formatItemStatus(updated.status)}.`, async () => {
+        isSaving.value = true;
+        try {
+          await setStatus({ ...updated, access_mode: accessMode }, previousStatus);
+          if (version !== sessionVersion) return;
+          showAppToast("Item updated", "Status reverted.", "success");
+        } finally {
+          isSaving.value = false;
         }
-      );
+      }, "Undo status");
+    } else {
+      success.value = "Item updated.";
     }
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to update item.");
@@ -983,15 +914,19 @@ const removeItem = async (item: ItemRecord) => {
   if (!confirmed) return;
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
+    const version = sessionVersion;
     await deleteItem(item.id);
+    if (version !== sessionVersion) return;
     items.value = items.value.filter((row) => row.id !== item.id);
     archivedItem.value = [item, ...archivedItem.value];
-    success.value = "Item archived.";
-    showToastWithAction("Item archived", `${item.name} was archived.`, "Undo", async () => {
-      await handleRestore(item);
-    });
+    if (route?.query.origin === "home" && layoutConfig) {
+      layoutConfig.archivedFromOverview.value = { id: item.id, name: item.name };
+    } else {
+      offerUndo("Item archived", `${item.name} was archived.`, () => handleRestore(item));
+    }
     if (selectedItem.value?.id === item.id) {
       closeDetails();
     }
@@ -1007,14 +942,21 @@ const saveModalEdit = async () => {
   await saveEdit(selectedItem.value.id);
 };
 
+const restoreRecord = async (item: ItemRecord) => {
+  const version = sessionVersion;
+  const restored = await restoreItem(item.id);
+  if (version !== sessionVersion) return;
+  archivedItem.value = archivedItem.value.filter(row => row.id !== item.id);
+  items.value = [restored, ...items.value.filter(row => row.id !== item.id)];
+};
+
 const handleRestore = async (item: ItemRecord) => {
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
-    const restored = await restoreItem(item.id);
-    archivedItem.value = archivedItem.value.filter((row) => row.id !== item.id);
-    items.value = [restored, ...items.value];
+    await restoreRecord(item);
     success.value = "Item restored.";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to restore item.";
@@ -1056,12 +998,6 @@ onMounted(() => {
   });
 });
 
-onUnmounted(() => {
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
-});
 if(route){
  useListTools(isLoadingArchived, bulkMode, creating)
  useRecordJump(isLoading,(id,_edit)=>{
@@ -1139,7 +1075,6 @@ if(route){
   padding: 1.25rem;
 }
 
-
 .modal label {
   display: block;
   margin-bottom: 0.7rem;
@@ -1158,7 +1093,6 @@ if(route){
   gap: 0.55rem;
   flex-wrap: wrap;
 }
-
 
 .field-plain {
   border-color: transparent;

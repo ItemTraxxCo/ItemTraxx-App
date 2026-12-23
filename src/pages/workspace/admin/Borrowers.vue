@@ -48,18 +48,8 @@
      </div>
     </div>
     <div>
-      <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+      <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
-    </div>
-
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body" data-session-replay-mask>{{ toastMessage }}</div>
-      <div v-if="toastActionLabel" class="toast-actions">
-        <button type="button" class="toast-action-button" @click="runToastAction">
-          {{ toastActionLabel }}
-        </button>
-      </div>
     </div>
 
       <div class="form-grid-2 directory-filters">
@@ -250,6 +240,9 @@
 </template>
 
 <script setup lang="ts">
+import { useUndoToast } from "../../../composables/useUndoToast";
+import { showAppToast } from "../../../store/appToast";
+const { offerUndo, clearUndo, runBatch } = useUndoToast();
 const individualWidths = [31.5, 23, 45.5];
 import { activityTime as formatTime } from "../../../components/manager/activityTime";
 import Glyph from "../../../components/manager/Glyph.vue";
@@ -307,10 +300,6 @@ const showDetails = ref(false);
 const detailsLoading = ref(false);
 const details = ref<BorrowerDetails | null>(null);
 const selected = ref<BorrowerItem | null>(null);
-const toastTitle = ref("");
-const toastMessage = ref("");
-const toastActionLabel = ref("");
-const toastAction = ref<(() => Promise<void>) | null>(null);
 
 const nameMode = ref<"split" | "free">("split");
 const firstName = ref("");
@@ -354,7 +343,6 @@ const archivedBorrowerFixtureHeaders = ["Name", "Borrower ID", ""];
 const isBoneyardCapture =
   import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
   new URLSearchParams(window.location.search).has("boneyard");
-let toastTimer: number | null = null;
 
 const matchesSearch = (item: BorrowerItem, query: string) => {
   if (!query) return true;
@@ -419,91 +407,35 @@ const openBulkAccessModal = () => {
 const applyBulkAccess = async () => {
   const accessMode = bulkAccessMode.value;
   if (accessMode !== "all" && accessMode !== "restricted") return;
+  clearUndo();
   isSaving.value = true;
   try {
     for (const id of selectedBorrowerIds.value) {
       await updateBorrowerAccess({ id, access_mode: accessMode, profile_ids: bulkAccessProfileIds.value });
     }
-    success.value = "Tenant account access updated.";
-    showToast("Access updated", "Tenant account access updated for the selected borrowers.");
+    showAppToast("Access updated", "Tenant account access updated.", "success");
     showBulkAccessModal.value = false;
     selectedBorrowerIds.value = new Set();
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to update tenant account access.";
-    showToast("Update failed", error.value);
   } finally {
     isSaving.value = false;
   }
 };
 
 const applyBulkArchive = async () => {
-  const version = sessionVersion;
   const targets = borrowers.value.filter((row) => selectedBorrowerIds.value.has(row.id));
   if (targets.length === 0) return;
   const confirmed = await confirmation.value?.ask("Archive", `Archive ${targets.length} selected borrower(s)? You can restore them later.`);
   if (!confirmed) return;
-  isSaving.value = true;
-  try {
-    for (const item of targets) {
-      await deleteBorrower(item.id);
-      if (version !== sessionVersion) return;
-      borrowers.value = borrowers.value.filter((row) => row.id !== item.id);
-      archivedBorrowers.value = [item, ...archivedBorrowers.value];
-    }
-    success.value = "Selected borrowers archived.";
-    showToast("Borrowers archived", `${targets.length} borrower(s) archived.`);
-    selectedBorrowerIds.value = new Set();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "Unable to archive selected borrowers.";
-    showToast("Archive failed", error.value);
-  } finally {
-    isSaving.value = false;
-  }
-};
-
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = "";
-  toastAction.value = null;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
-
-const showToastWithAction = (
-  title: string,
-  message: string,
-  actionLabel: string,
-  action: () => Promise<void>
-) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = actionLabel;
-  toastAction.value = action;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastActionLabel.value = "";
-    toastAction.value = null;
-    toastTimer = null;
-  }, 7000);
-};
-
-const runToastAction = async () => {
-  if (!toastAction.value) return;
-  const action = toastAction.value;
-  toastAction.value = null;
-  toastActionLabel.value = "";
-  await action();
+  await runBatch(targets, isSaving, "borrower", "archived", async item => {
+    const version = sessionVersion;
+    await deleteBorrower(item.id);
+    if (version !== sessionVersion) return;
+    borrowers.value = borrowers.value.filter(row => row.id !== item.id);
+    archivedBorrowers.value = [item, ...archivedBorrowers.value];
+    selectedBorrowerIds.value.delete(item.id);
+  }, restoreRecord);
 };
 
 const loadArchivedBorrowers = async () => {
@@ -622,6 +554,7 @@ const handleCreate = async () => {
   }
   if (!accessMode.value || (accessMode.value === "restricted" && selectedProfileIds.value.length === 0)) { error.value = "Choose All Tenant Accounts or select at least one specific account."; return; }
 
+  clearUndo();
   isSaving.value = true;
   try {
     const names = normalizeBorrowerName(nameMode.value === "split" ? firstName.value : freeName.value, nameMode.value === "split" ? lastName.value : "");
@@ -649,7 +582,6 @@ const handleCreate = async () => {
     success.value = "Borrower added.";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to create borrower. Please try again. If the issue persists, contact support.";
-    showToast("Unable to add borrower.", error.value);
   } finally {
     isSaving.value = false;
   }
@@ -711,21 +643,14 @@ const removeBorrower = async (item: BorrowerItem) => {
   if (!confirmed) return;
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
     await deleteBorrower(item.id);
     if (version !== sessionVersion) return;
     borrowers.value = borrowers.value.filter((row) => row.id !== item.id);
     archivedBorrowers.value = [item, ...archivedBorrowers.value];
-    success.value = "Borrower archived.";
-    showToastWithAction(
-      "Borrower archived",
-      `${borrowerDisplayName(item)} was archived.`,
-      "Undo",
-      async () => {
-        await handleRestore(item);
-      }
-    );
+    offerUndo("Borrower archived", `${borrowerDisplayName(item)} was archived.`, () => handleRestore(item));
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to archive borrower. Please sign out completeley and sign back in. If issue persists, contact support.";
   } finally {
@@ -741,16 +666,21 @@ const removeSelected = async () => {
   }
 };
 
-const handleRestore = async (item: BorrowerItem) => {
+const restoreRecord = async (item: BorrowerItem) => {
   const version = sessionVersion;
+  const restored = await restoreBorrower(item.id);
+  if (version !== sessionVersion) return;
+  archivedBorrowers.value = archivedBorrowers.value.filter(row => row.id !== item.id);
+  borrowers.value = [restored, ...borrowers.value.filter(row => row.id !== item.id)];
+};
+
+const handleRestore = async (item: BorrowerItem) => {
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
-    const restored = await restoreBorrower(item.id);
-    if (version !== sessionVersion) return;
-    archivedBorrowers.value = archivedBorrowers.value.filter((row) => row.id !== item.id);
-    borrowers.value = [restored, ...borrowers.value];
+    await restoreRecord(item);
     success.value = "Borrower restored.";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to restore borrower. If you believe this is an error, contact support.";
@@ -770,7 +700,6 @@ watch(() => [authState.userId, authState.workspaceContextId, authState.isAuthent
   showDetails.value = false;
   searchQuery.value = "";
   firstName.value = ""; lastName.value = ""; freeName.value = ""; borrowerId.value = ""; email.value = "";
-  toastTitle.value = ""; toastMessage.value = ""; toastAction.value = null; toastActionLabel.value = "";
   if (authState.isAuthenticated && authState.workspaceContextId) void loadBorrowers();
   else { isLoading.value = false; isLoadingArchived.value = false; }
 });
@@ -778,10 +707,6 @@ watch(() => [authState.userId, authState.workspaceContextId, authState.isAuthent
 onUnmounted(() => {
   sessionVersion++;
   borrowers.value = []; archivedBorrowers.value = []; selected.value = null; details.value = null;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
 });
 if(route){
  useListTools(isLoadingArchived, bulkMode, creating)
@@ -888,6 +813,5 @@ if(route){
   border-radius: 10px;
   background: var(--surface-2);
 }
-
 
 </style>

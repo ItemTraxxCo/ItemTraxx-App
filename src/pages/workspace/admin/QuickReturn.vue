@@ -14,14 +14,14 @@
         <div class="input-row">
           <CheckoutScanField ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
             :invalid="false" :disabled="isBarcodeLoading||isSubmitting" @scan="addBarcode"/>
-          <button type="button" class="button-primary" :disabled="isBarcodeLoading || isSubmitting" @click="addBarcode">
+          <button type="button" class="button-primary" :disabled="isBarcodeLoading || isSubmitting" aria-keyshortcuts="Enter" @click="addBarcode">
             Add barcode <span aria-hidden="true">↵</span>
           </button>
         </div>
         <button
           type="button"
           class="quiet quick-return-camera-button"
-          :disabled="isBarcodeLoading"
+          :disabled="isBarcodeLoading || isSubmitting"
           @click="scannerOpen = true"
         >
           <Glyph name="camera" /> Use device camera
@@ -34,7 +34,7 @@
           <li v-for="item in barcodes" :key="item.barcode">
             {{ item.name }}
             <span class="muted">({{ item.barcode }})</span>
-            <button type="button" class="link" @click="removeBarcode(item.barcode)">
+            <button type="button" class="link" :disabled="isSubmitting || isBarcodeLoading" @click="removeBarcode(item.barcode)">
               Remove
             </button>
           </li>
@@ -46,9 +46,11 @@
           type="button"
           class="button-primary"
           :disabled="isSubmitting || isBarcodeLoading || (!barcodes.length && !barcodeInput.trim())"
+          aria-label="Complete quick return"
+          :aria-keyshortcuts="mac ? 'Meta+Enter' : 'Control+Enter'"
           @click="submitReturn"
         >
-          Complete quick return
+          Complete quick return <kbd aria-hidden="true">{{ mac ? "⌘ ↵" : "Ctrl ↵" }}</kbd>
         </button>
       </div>
 
@@ -72,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import Glyph from "../../../components/manager/Glyph.vue";
 import { RouterLink } from "vue-router";
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
@@ -91,6 +93,9 @@ import { useManagerContext } from "../../../composables/useManagerContext";
 const { managerRoot } = useManagerContext();
 import { capturePostHogEvent } from "../../../services/posthogService";
 
+import { useUndoToast } from "../../../composables/useUndoToast";
+const { offerUndo, clearUndo } = useUndoToast();
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const barcodeInput = ref("");
 const barcodes = ref<ItemSummary[]>([]);
 import CheckoutScanField from "../../../components/checkout/CheckoutScanField.vue"
@@ -102,6 +107,7 @@ const error = ref("");
 const success = ref("");
 const lastSummary = ref("");
 const scannerOpen = ref(false);
+let removedCode = "";
 
 const scannerHistory = computed<ScannerHistoryItem[]>(() =>
   barcodes.value.map((item) => ({
@@ -128,6 +134,7 @@ const addBarcode = async () => {
   isBarcodeLoading.value = true;
   try {
     const item = await fetchItemByBarcode(value);
+    if (item.barcode === removedCode) clearUndo();
     barcodes.value = [...barcodes.value, item];
     barcodeInput.value = "";
   } catch (err) {
@@ -138,7 +145,15 @@ const addBarcode = async () => {
 };
 
 const removeBarcode = (code: string) => {
-  barcodes.value = barcodes.value.filter((item) => item.barcode !== code);
+  const index = barcodes.value.findIndex(item => item.barcode === code);
+  if (index < 0 || isSubmitting.value) return;
+  const [item] = barcodes.value.splice(index, 1);
+  removedCode = code;
+  offerUndo("Item removed", item.name, () => {
+    if (!isSubmitting.value && !barcodes.value.some(row => row.barcode === code)) {
+      barcodes.value.splice(index, 0, item);
+    }
+  });
 };
 
 const handleScannerScan = async (event: ScannerScanEvent) => {
@@ -147,16 +162,19 @@ const handleScannerScan = async (event: ScannerScanEvent) => {
 };
 
 const submitReturn = async () => {
+  if (isSubmitting.value || isBarcodeLoading.value) return;
   error.value = "";
   success.value = "";
   if (barcodeInput.value.trim()) {
     await addBarcode();
+    if (error.value) return;
   }
   if (barcodes.value.length === 0) {
     error.value = "Enter at least one barcode.";
     return;
   }
 
+  clearUndo();
   isSubmitting.value = true;
   try {
     const submitResult = await submitCheckoutReturn(
@@ -210,7 +228,21 @@ const submitReturn = async () => {
   }
 };
 
+function completeShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey ||
+      event.key !== "Enter" || event.metaKey !== mac || event.ctrlKey === mac ||
+      scannerOpen.value || isSubmitting.value || isBarcodeLoading.value ||
+      (!barcodes.value.length && !barcodeInput.value.trim()) ||
+      document.querySelector('dialog[open], [aria-modal="true"]')) return;
+  if (event.target instanceof Element && event.target !== document.body &&
+      !event.target.closest(".barcode-control, .admin-section-card")) return;
+  event.preventDefault();
+  void submitReturn();
+}
+
+onUnmounted(() => window.removeEventListener("keydown", completeShortcut));
 onMounted(() => {
+  window.addEventListener("keydown", completeShortcut);
   barcodeField.value?.focus();
 });
 </script>
@@ -228,5 +260,6 @@ li { display: flex; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap
 li button { margin-left: auto; }
 .muted { margin: 0; color: var(--muted); }
 .pending-item { width: 16ch; margin-block: 6px; }
+.actions kbd { margin-left: 5px; padding: 2px 4px; border: 1px solid currentColor; border-radius: 4px; font: 500 11px/1.2 Inter, sans-serif; }
 .actions { display: flex; justify-content: flex-end; margin-top: 72px; }
 </style>

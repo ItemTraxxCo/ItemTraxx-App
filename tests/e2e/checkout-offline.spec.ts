@@ -1369,7 +1369,12 @@ test.describe("prepared offline checkout workflow contract", () => {
     await page.getByPlaceholder("Scan or enter barcode").fill("ITEM-1");
     await page.getByRole("button", { name: "Add barcode" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "ITEM-1" })).toBeVisible();
-    await page.getByRole("button", { name: "Complete quick return" }).click();
+    await page.getByRole("listitem").filter({ hasText: "ITEM-1" }).getByRole("button", { name: "Remove" }).click();
+    const undo = page.locator(".app-toast-outlet").getByRole("button", { name: "Undo" });
+    await undo.click();
+    await expect(page.getByRole("listitem").filter({ hasText: "ITEM-1" })).toBeVisible();
+    const complete = page.getByRole("button", { name: "Complete quick return" });
+    await complete.press((await complete.getAttribute("aria-keyshortcuts"))!);
     await expect(page.locator(".admin-section-card p.success")).toContainText(/1 item\(s\) are saved and will sync when you reconnect/);
     await expect.poll(async () => page.evaluate(async () => {
       const workflow = (window.__itemtraxxTest as typeof window.__itemtraxxTest & {

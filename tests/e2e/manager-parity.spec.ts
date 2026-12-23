@@ -249,3 +249,96 @@ test("directory loaders use text-sized bones without a shimmer", async ({page}) 
   }
   await expect(page.locator(".directory-list [data-boneyard-overlay]")).toHaveCount(0);
 });
+
+for (const directory of ["borrowers", "items"] as const) {
+  test(`${directory} show one archive toast with a working, single-use undo`, async ({page}) => {
+    const person = directory === "borrowers";
+    const name = person ? "Maya Ellis" : "Sony camera";
+    const row = person ? { id: "b1", username: name, borrower_id: "1001" }
+      : { id: "c1", name, barcode: "CAM1", status: "available" };
+    await page.route(`**/rest/v1/${directory}?**`, route => route.fulfill({json: [row]}));
+    const actions: string[] = [];
+    await page.route(/\/functions(?:\/v1)?\/admin-(?:item|borrower)-mutate/, route => {
+      const { action } = route.request().postDataJSON();
+      if (action === "delete" || action === "restore") actions.push(action);
+      return route.fulfill({json:{data: action === "restore" ? row : []}});
+    });
+    await navigateApp(page, "/admin/" + directory);
+    const record = page.getByRole("row").filter({hasText: name});
+    await record.click();
+    await page.getByRole("button", { name: person ? "Archive borrower" : "Archive item" }).click();
+    await page.getByRole("button", {name:"Archive", exact:true}).click();
+    const toast = page.locator(".toast");
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText(name);
+    const undo = toast.getByRole("button", {name:"Undo"});
+    await expect(undo).toBeVisible();
+    await expect(toast).toHaveCSS("animation-delay", "0s, 8s");
+    await expect(record).toHaveCount(0);
+    if (person) {
+      const shortcut = await undo.getAttribute("aria-keyshortcuts");
+      expect(shortcut).toMatch(/^(Control|Meta)\+Z$/);
+      await page.keyboard.press(shortcut!);
+      await page.keyboard.press(shortcut!);
+    } else {
+      await undo.click();
+    }
+    await expect(record).toBeVisible();
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText("restored");
+    await expect(undo).toHaveCount(0);
+    expect(actions).toEqual(["delete", "restore"]);
+  });
+}
+
+test("bulk archive undo only restores successful borrowers and leaves text undo alone", async ({page}) => {
+  const rows = ["Maya", "Kai"].map((username,i) => ({id:"b"+i, borrower_id:String(i+1), username}));
+  const restored: string[] = [];
+  await page.route("**/rest/v1/borrowers?**", route => route.fulfill({json:rows}));
+  await page.route(/\/functions(?:\/v1)?\/admin-borrower-mutate/, route => {
+    const {action,payload} = route.request().postDataJSON();
+    if (action === "delete" && payload.id === "b1") return route.fulfill({status:400,json:{error:"Failed"}});
+    if (action === "restore") restored.push(payload.id);
+    return route.fulfill({json:{data:action === "restore" ? rows[0] : []}});
+  });
+  await navigateApp(page,"/admin/borrowers");
+  await expect(page.getByRole("row").filter({hasText:"Maya"})).toBeVisible();
+  await page.getByRole("button",{name:"Select",exact:true}).click();
+  await page.getByLabel("Select all borrowers").check();
+  await page.getByRole("button",{name:"Archive selected"}).click();
+  await page.getByRole("button",{name:"Archive",exact:true}).click();
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Update incomplete");
+  const undo = toast.getByRole("button",{name:"Undo"});
+  const search = page.getByPlaceholder("Search borrowers");
+  await search.pressSequentially("K");
+  await search.press((await undo.getAttribute("aria-keyshortcuts"))!);
+  await expect(search).toHaveValue("");
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(page.getByRole("row").filter({hasText:"Maya"})).toBeVisible();
+  expect(restored).toEqual(["b0"]);
+});
+
+test("bulk status undo preserves restricted access and each item's original status", async ({page}) => {
+  const rows = ["available","lost"].map((status,i) => ({
+    id:"c"+i, barcode:"CAM"+i, name:"Camera "+i, status, access_mode:"restricted",
+  }));
+  const writes: string[] = [];
+  await page.route("**/rest/v1/items?**", route => route.fulfill({json:rows}));
+  await page.route("**/rest/v1/item_access_grants?**", route => route.fulfill({json:[{profile_id:"p1",item_id:"c0"}]}));
+  await page.route(/\/functions(?:\/v1)?\/admin-item-mutate/, route => {
+    const {action,payload} = route.request().postDataJSON();
+    if (action === "update") writes.push([payload.id,payload.status,...payload.profile_ids].join(":"));
+    return route.fulfill({json:{data:action === "update" ? payload : []}});
+  });
+  await navigateApp(page,"/admin/items");
+  await expect(page.getByRole("row").filter({hasText:"Camera 0"})).toBeVisible();
+  await page.getByRole("button",{name:"Select",exact:true}).click();
+  await page.getByLabel("Select all items").check();
+  await page.locator(".bulk-action-bar select").selectOption("damaged");
+  await page.getByRole("button",{name:"Apply status"}).click();
+  await page.locator(".toast").getByRole("button",{name:"Undo"}).click();
+  await expect(page.locator(".toast")).toContainText("Changes undone");
+  expect(writes).toEqual(["c0:damaged:p1","c1:damaged:p1","c0:available:p1","c1:lost:p1"]);
+});

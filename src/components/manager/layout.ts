@@ -100,5 +100,6 @@ export function createLayout() {
   }
   // Short-lived navigation state stays in this account's mounted shell.
   const itemReturn = ref<{ id: string; search: string; status: string; scroll: number }>();
-  return { links, layout, shortcuts, save, flags, itemReturn, counts };
+  const archivedFromOverview = ref<{ id: string; name: string }>();
+  return { links, layout, shortcuts, save, flags, itemReturn, archivedFromOverview, counts };
 }

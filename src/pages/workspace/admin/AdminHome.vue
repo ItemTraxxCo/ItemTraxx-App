@@ -86,7 +86,9 @@ import { activityTime as when } from "../../../components/manager/activityTime";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useManagerContext } from "../../../composables/useManagerContext";
-import { fetchItem, fetchItemLogs, type ItemLog, type ItemRecord } from "../../../services/itemService";
+import { useUndoToast } from "../../../composables/useUndoToast";
+import { showAppToast } from "../../../store/appToast";
+import { fetchItem, fetchItemLogs, restoreItem, type ItemLog, type ItemRecord } from "../../../services/itemService";
 import { fetchWorkspaceSettings } from "../../../services/adminOpsService";
 import { formatActionLabel } from "../../../utils/actionLabel";
 import { formatItemStatus } from "../../../utils/itemStatus";
@@ -96,7 +98,8 @@ import Dialog from "../../../components/manager/Dialog.vue";
 import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
 import Transaction from "../../../components/manager/Transaction.vue";
 
-const { layout, shortcuts, save, flags } = useLayout();
+const { layout, shortcuts, save, flags, archivedFromOverview, counts: directoryCounts } = useLayout();
+const { offerUndo } = useUndoToast();
 const { managerPath, isIndividualAccount } = useManagerContext();
 const router = useRouter();
 const items = ref<ItemRecord[]>([]), logs = ref<ItemLog[]>([]), borrowers = ref<number>();
@@ -141,7 +144,19 @@ async function load() {
   failed.value = results.some((r) => r.status === "rejected");
   loading.value = false;
 }
-onMounted(load);
+onMounted(() => {
+  const initial = load();
+  const archived = archivedFromOverview?.value;
+  if (!archived) return;
+  archivedFromOverview.value = undefined;
+  offerUndo("Item archived", `${archived.name} was archived.`, async () => {
+    const restored = await restoreItem(archived.id);
+    await initial;
+    items.value = [restored, ...items.value.filter(row => row.id !== restored.id)];
+    directoryCounts.box = items.value.length;
+    showAppToast("Success", "Item restored.", "success");
+  });
+});
 </script>
 <style scoped>
 .counts, .tiles, .columns {

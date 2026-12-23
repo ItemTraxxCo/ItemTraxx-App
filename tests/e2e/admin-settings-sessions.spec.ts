@@ -98,6 +98,8 @@ test.describe("admin settings device sessions repro", () => {
     expect(confirmationSeen).toBe(true);
 
     await expect.poll(() => revokedAll.length).toBe(1);
+    await expect(page.locator(".toast")).toHaveCount(1);
+    await expect(page.locator(".toast")).toContainText("All other devices signed out.");
     // Give any polling/heartbeat logic a chance to react before asserting.
     await page.waitForTimeout(1000);
 

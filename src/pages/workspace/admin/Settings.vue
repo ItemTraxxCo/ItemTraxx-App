@@ -112,7 +112,7 @@
             Sign out all other devices
           </button>
         </div>
-        <p v-if="sessionError" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ sessionError }}</p>
+        <p v-if="sessionError" class="error" v-app-toast-error>{{ sessionError }}</p>
         <p v-if="sessionSuccess" class="success" v-app-toast-message>{{ sessionSuccess }}</p>
       </details>
     </section>
@@ -134,15 +134,11 @@
           <button type="button" :disabled="isSaving" @click="loadSettings">Reload settings</button>
         </div>
       </form>
-      <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+      <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
     </div>
 
     <div id="offline"><OfflinePackSettings /></div>
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-    </div>
   </div>
 </template>
 
@@ -194,22 +190,6 @@ const openSessionMenuId = ref<string | null>(null);
 const isSessionSaving = ref(false);
 const sessionError = ref("");
 const sessionSuccess = ref("");
-const toastTitle = ref("");
-const toastMessage = ref("");
-let toastTimer: number | null = null;
-
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
 
 const applySettings = (settings: WorkspaceSettingsPayload) => {
   checkoutDueHours.value = settings.checkout_due_hours;
@@ -351,7 +331,7 @@ const handleSave = async () => {
   success.value = "";
   const nextHours = Number(checkoutDueHours.value);
   if (!Number.isInteger(nextHours) || nextHours < 1 || nextHours > 720) {
-    showToast("Invalid input", "Checkout due limit must be between 1 and 720 hours.");
+    error.value = "Checkout due limit must be between 1 and 720 hours.";
     return;
   }
 
@@ -360,10 +340,8 @@ const handleSave = async () => {
     const saved = await updateWorkspaceSettings({ checkout_due_hours: Math.round(nextHours) });
     applySettings(saved);
     success.value = "Settings saved.";
-    showToast("Saved", "Account settings updated.");
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to save tenant settings.");
-    showToast("Save failed", error.value);
   } finally {
     isSaving.value = false;
   }
@@ -379,7 +357,6 @@ const handleRevokeSession = async (session: AccountSessionItem) => {
   sessionSuccess.value = "";
   try {
     await revokeAccountSession(session.id);
-    showToast("Session revoked", "Selected device has been signed out.");
     await loadSessions();
     if (!sessionError.value) sessionSuccess.value = "Device revoked.";
   } catch (err) {
@@ -397,7 +374,6 @@ const handleSignOutAllOthers = async () => {
   sessionSuccess.value = "";
   try {
     await revokeAllAccountSessions(false);
-    showToast("Sessions revoked", "All other devices have been signed out.");
     await loadSessions();
     if (!sessionError.value) sessionSuccess.value = "All other devices signed out.";
   } catch (err) {
@@ -417,10 +393,6 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener("click", closeSessionMenu);
   document.removeEventListener("keydown", handleSessionMenuKeydown);
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
 });
 </script>
 
@@ -433,7 +405,6 @@ onUnmounted(() => {
 .device-list td small { display:block; margin-top:4px; color:var(--muted); font-weight:400; font-size:12px; }
 .device-list td { font-weight:500; }
 .device-list .session-current-action { color:var(--return-color); }
-
 
 .session-actions-cell {
   text-align: right;

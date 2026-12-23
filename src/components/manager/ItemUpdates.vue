@@ -14,7 +14,7 @@
       <button v-else-if="cursor" @click="load">Older comments</button>
     </div>
     <form @submit.prevent="post">
-      <textarea v-model="text" maxlength="2000" rows="3" placeholder="Leave a comment…" aria-label="Comment"
+      <textarea v-model="text" maxlength="2000" rows="3" placeholder="Write a comment…" aria-label="Comment"
         :disabled="busy" autocomplete="off" />
       <div>
         <button v-for="(photo,i) in photos" :key="i" class="thumbnail" type="button" :disabled="busy"
@@ -25,7 +25,7 @@
         <input ref="picker" type="file" hidden accept="image/jpeg,image/png,image/webp" multiple
           @change="attach" />
         <button type="button" :disabled="busy||photos.length>=3"
-          @click="picker?.click()">Attach photos</button>
+          class="quiet" @click="picker?.click()"><Glyph name="camera"/>Attach photos</button>
         <button class="button-primary"
           :disabled="busy||loading||error||(!text.trim()&&!photos.length)">Post comment</button>
       </div>
@@ -40,6 +40,7 @@ import { managerRequest, type Update } from "../../services/managerService";
 import type { StatusHistoryItem } from "../../services/adminOpsService";
 import { formatItemStatus } from "../../utils/itemStatus";
 import SkeletonLoader from "../SkeletonLoader.vue";
+import Glyph from "./Glyph.vue";
 import Dialog from "./Dialog.vue";
 const props = defineProps<{ id: string; history: StatusHistoryItem[] }>();
 const text = ref(""), photos = ref<string[]>([]), preview = ref(""), picker = ref<HTMLInputElement>();
@@ -136,9 +137,16 @@ async function post() {
 </script>
 <style scoped>
 .updates {
+  display: flex;
+  flex-direction: column;
+  min-height: min(420px,55vh);
   min-width: 0;
   overflow-wrap: anywhere;
 }
+h3 { margin: 0 0 16px; padding: 4px 36px 16px 0; border-bottom:1px solid var(--border); }
+form { margin-top:auto; border:1px solid var(--border); border-radius:10px; padding:10px; }
+form:focus-within { border-color:var(--muted); }
+.manager .updates form textarea { background:transparent; box-shadow:none; border:0; resize:vertical; padding:6px; }
 .thread {
   max-height: 36vh;
   overflow: auto;

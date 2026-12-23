@@ -1,5 +1,5 @@
 <template>
-  <ExportDialog label="item logs" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
+  <ExportDialog :count="filteredLogs.length" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
@@ -47,7 +47,7 @@
       </div>
       <p class="visually-hidden" role="status">Showing {{ filteredLogs.length }} of {{ logs.length }} log entries.</p>
       <BoneyardSkeleton
-        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
+        :table-headers="logFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-item-logs-table"
         :loading="isLoading"
         variant="table"

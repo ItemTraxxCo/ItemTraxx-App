@@ -1,11 +1,14 @@
 <template>
+  <div v-if="loading && tableHeaders" aria-hidden="true" class="loading-head">
+    <span v-for="(heading,index) in tableHeaders" :key="index">{{ heading }}</span>
+  </div>
   <Skeleton
     :name="name"
     :loading="loading"
     :aria-busy="loading"
     :animate="effectiveAnimate"
     :stagger="effectiveAnimate === 'solid' ? false : 35"
-    :transition="reducedMotion || tableLines ? false : 220"
+    :transition="reducedMotion || tableHeaders ? false : 220"
     :initial-bones="tableLayout"
     :color="color"
     :dark-color="darkColor"
@@ -52,7 +55,7 @@ const props = withDefaults(
     rows?: number;
     columns?: number;
     actionColumn?: boolean;
-    tableLines?: boolean;
+    tableHeaders?: string[];
     label?: string;
     animate?: AnimationStyle;
     color?: string;
@@ -73,18 +76,18 @@ const props = withDefaults(
 // Directory column counts depend on account type and bulk selection. The old
 // workspace snapshots include entire cell backgrounds and an extra tenant column.
 const tableLayout = computed<SkeletonResult | undefined>(() => {
-  if (!props.tableLines) return undefined;
+  if (!props.tableHeaders) return undefined;
   const { name, rows, columns } = props;
-  const header = 40, rowHeight = 49, width = 100 / columns;
+  const rowHeight = 49, width = 100 / columns;
   return {
-    name, viewportWidth: 100, width: 100, height: header + rows * rowHeight,
-    bones: Array.from({ length: (rows + 1) * columns }, (_, index) => {
+    name, viewportWidth: 100, width: 100, height: rows * rowHeight,
+    bones: Array.from({ length: rows * columns }, (_, index) => {
       const row = Math.floor(index / columns), column = index % columns;
       return {
         x: column * width + 1,
-        y: row ? header + (row - 1) * rowHeight + 19 : 15,
-        w: width * (row ? .42 + ((row + column) % 3) * .1 : .34),
-        h: row ? 11 : 9,
+        y: row * rowHeight + 19,
+        w: width * (.42 + ((row + column) % 3) * .1),
+        h: 11,
         r: 4,
       };
     }),
@@ -127,3 +130,21 @@ onScopeDispose(() => {
   }
 });
 </script>
+
+<style scoped>
+.loading-head {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  align-items:center;
+  min-height:40px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  border-bottom:1px solid var(--border);
+}
+.loading-head span { padding-inline:8px; overflow-wrap:anywhere; }
+.loading-head + .boneyard-skeleton {
+  background: repeating-linear-gradient(transparent 0 48px, var(--border) 48px 49px);
+}
+</style>

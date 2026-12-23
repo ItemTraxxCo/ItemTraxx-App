@@ -32,7 +32,7 @@
       </summary>
       <h2 v-else>Passkeys</h2>
       <p>Use Face ID, Touch ID, Windows Hello, or a hardware security key.</p>
-      <label>Passkey name <input v-model="passkeyName" maxlength="80" placeholder="iCloud Keychain" /></label>
+      <label class="passkey-label">Passkey name <input v-model="passkeyName" maxlength="80" placeholder="iCloud Keychain" /></label>
       <label v-if="authState.role === 'super_admin'">
         Current password
         <input

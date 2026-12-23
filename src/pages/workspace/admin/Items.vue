@@ -1,6 +1,6 @@
 <template>
   <ConfirmAction ref="confirmation" />
-  <ExportDialog label="items" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
+  <ExportDialog :count="filteredItem.length" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="spread">
@@ -21,22 +21,19 @@
       <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <label>
           Name
-          <TextField v-model="name" label="Item name" placeholder="Item name" :invalid="attempted && !name.trim()" />
+          <TextField autofocus v-model="name" label="Item name" placeholder="Item name" :invalid="attempted && !name.trim()" />
         </label>
-        <label>
+        <div class="barcode-field">
           Barcode
-          <TextField v-model="barcode" label="Barcode" placeholder="Barcode" :invalid="attempted && !barcode.trim()" />
-          <button
-            type="button"
-            class="button-secondary item-camera-button"
-            @click="openScanner('admin_item_create')"
-          >
-            Use device camera to scan barcode
-          </button>
-        </label>
+          <div class="barcode-entry">
+            <TextField v-model="barcode" label="Barcode" placeholder="Barcode" :invalid="attempted && !barcode.trim()" />
+            <button type="button" aria-label="Use device camera to scan barcode" title="Use device camera to scan barcode"
+              @click="openScanner('admin_item_create')"><Glyph name="camera"/></button>
+          </div>
+        </div>
         <label>
           Serial number
-          <TextField v-model="serialNumber" label="Serial number" placeholder="Serial number" />
+          <TextField v-model="serialNumber" label="Serial number" placeholder="Optional serial number" />
         </label>
         <label>
           Notes
@@ -48,7 +45,6 @@
             maxlength="500"
           ></textarea>
           <div class="muted form-help-row">
-            <span>Character limit 500</span>
             <span>{{ notes.length }}/500</span>
           </div>
         </label>
@@ -109,7 +105,7 @@
 
       <p class="visually-hidden" role="status">Showing {{ filteredItem.length }} of {{ items.length }} items.</p>
       <div class="table-wrap">
-      <table class="table">
+      <table class="table" :class="{'inventory-columns':isIndividualAccount && !bulkMode}">
         <thead>
           <tr>
             <th v-if="bulkMode">
@@ -172,15 +168,27 @@
       </div>
     </div>
 
-    <div v-if="showDetailsModal && selectedItem" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
-      <div class="modal" role="dialog" aria-modal="true" data-session-replay-mask>
-        <div class="spread"><h2>Item details</h2><button class="quiet" @click="closeDetails" aria-label="Close">×</button></div>
+    <Dialog v-if="confirmReturn && selectedItem" title="Return this item?" @close="confirmReturn=false">
+     <p>Returning <strong>{{selectedItem.name}}</strong> ({{selectedItem.barcode}}) will remove it from
+       {{ (selectedItem.checked_out_by && borrowerNames.get(selectedItem.checked_out_by)) ? borrowerNames.get(selectedItem.checked_out_by) + '’s' : 'the current' }}
+       checkout and make it available again.</p>
+     <div class="mgr-actions"><button autofocus @click="confirmReturn=false">Cancel <kbd>Esc</kbd></button><button class="button-primary" :disabled="isSaving" @click="returnItem(selectedItem)">Return item</button></div>
+    </Dialog>
+    <div v-if="showDetailsModal && selectedItem" v-show="!confirmReturn" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
+      <div class="modal item-detail" :class="{creation:isModalEditing}" role="dialog" aria-label="Item details" aria-modal="true" data-session-replay-mask>
+        <div class="spread"><h2 v-if="isModalEditing">Edit item</h2>
+          <template v-else>
+            <h2 class="visually-hidden">Item details</h2>
+            <span class="status-label" :class="selectedItem.status">{{ formatItemStatus(selectedItem.status) }}</span>
+          </template><button class="quiet" @click="closeDetails" aria-label="Close"><Glyph name="close"/></button></div>
         <template v-if="!isModalEditing">
-          <h3>{{selectedItem.name}}</h3>
+          <h3 class="item-name">{{selectedItem.name}}</h3>
           <dl class="facts">
-            <dt>Status</dt><dd><span class="status-label" :class="selectedItem.status">{{formatItemStatus(selectedItem.status)}}</span></dd>
             <dt>Barcode</dt><dd>{{selectedItem.barcode}}</dd>
-            <dt>Serial number</dt><dd>{{selectedItem.serial_number||'—'}}</dd>
+            <dt>Serial number</dt><dd>{{selectedItem.serial_number||'Not recorded'}}</dd>
+            <template v-if="selectedItem.status==='checked_out' && selectedItem.checked_out_by">
+              <dt>Borrower</dt><dd>{{ borrowerNames.get(selectedItem.checked_out_by) || '—' }}</dd>
+            </template>
             <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{scopedAccountsTitle(selectedItem)}}</dd></template>
             <template v-if="selectedItem.notes"><dt>Notes</dt><dd class="item-notes-readonly" data-session-replay-mask>{{selectedItem.notes}}</dd></template>
           </dl>
@@ -188,31 +196,24 @@
             @click="rememberItem(selectedItem)" :to="{path:managerPath('/item-status'),query:{detail:selectedItem.id,origin:'items'}}">Open in Item status ↗</RouterLink>
           <RouterLink v-if="route.query.detail && !route.query.origin" class="record" :to="{path:route.path,query:{focus:selectedItem.id}}" @click="showDetailsModal=false">Open in Items ↗</RouterLink>
           <HistoryLinks :item="selectedItem.id" :current="selectedItem.status==='checked_out'?selectedItem.checked_out_by:null"/>
-          <button v-if="selectedItem.status==='checked_out'" @click="confirmReturn=true">Return item</button>
-          <Dialog v-if="confirmReturn" title="Return item?" @close="confirmReturn=false">
-           <p>Return {{selectedItem.name}} and remove it from the current checkout?</p>
-           <div class="mgr-actions"><button @click="confirmReturn=false">Cancel</button><button :disabled="isSaving" @click="returnItem(selectedItem)">Return item</button></div>
-          </Dialog>
+
         </template>
         <template v-else>
-        <div class="form-grid-2">
+        <div class="form">
           <label>
             Name
-            <TextField v-model="editName" label="Name" placeholder="Name" />
+            <TextField autofocus v-model="editName" label="Name" placeholder="Name" />
           </label>
-          <label>
+          <div class="barcode-field">
             Barcode
-            <TextField v-model="editBarcode" label="Barcode" placeholder="Barcode" />
-            <button
-              type="button"
-              class="button-secondary item-camera-button"
-              @click="openScanner('admin_item_edit')"
-            >
-              Use device camera to scan barcode
-            </button>
-          </label>
+            <div class="barcode-entry">
+              <TextField v-model="editBarcode" label="Barcode" placeholder="Barcode" />
+              <button type="button" aria-label="Use device camera to scan barcode" title="Use device camera to scan barcode"
+                @click="openScanner('admin_item_edit')"><Glyph name="camera"/></button>
+            </div>
+          </div>
           <label>
-            Serial Number
+            Serial number
             <input
               :value="selectedItem.serial_number || '-'"
               type="text"
@@ -222,65 +223,56 @@
               title="Serial numbers can't be edited here. Contact support with the current serial number, barcode, and requested change."
             />
           </label>
-          <label>
+          <p class="muted" v-if="editStatus==='checked_out'">Checked out · Return this item to change its status.</p>
+          <label v-else>
             Status
             <select v-model="editStatus">
-              <option v-if="editStatus === 'checked_out'" value="checked_out" disabled>
-                Checked out (managed by checkout)
-              </option>
               <option v-for="option in editableStatusOptions" :key="option" :value="option">
                 {{ formatItemStatus(option) }}
               </option>
             </select>
           </label>
+
+          <label>
+            Notes
+            <textarea
+              v-model="editNotes"
+              class="item-notes-input"
+              data-session-replay-mask
+              rows="3"
+              maxlength="500"
+              placeholder="Optional notes"
+            ></textarea>
+            <div class="muted form-help-row">
+              <span>{{ editNotes.length }}/500</span>
+            </div>
+          </label>
+
+
+          <TenantAccessPicker
+            v-if="!isIndividualAccount"
+            v-model:access-mode="editAccessMode"
+            v-model:selected-ids="editSelectedProfileIds"
+            :accounts="tenantAccounts"
+          />
         </div>
-
-        <label>
-          Notes
-          <textarea
-            v-model="editNotes"
-            class="item-notes-input"
-            data-session-replay-mask
-            rows="3"
-            maxlength="500"
-            placeholder="Notes"
-          ></textarea>
-          <div class="muted form-help-row">
-            <span>Character limit 500</span>
-            <span>{{ editNotes.length }}/500</span>
-          </div>
-        </label>
-
-
-        <TenantAccessPicker
-          v-if="!isIndividualAccount"
-          v-model:access-mode="editAccessMode"
-          v-model:selected-ids="editSelectedProfileIds"
-          :accounts="tenantAccounts"
-        />
-
         </template>
-        <div class="admin-actions">
+        <div class="mgr-actions">
           <button
             v-if="!isModalEditing"
             type="button"
-            class="link"
             @click="startEdit(selectedItem)"
           >
             Edit item
           </button>
           <template v-else>
-            <button type="button" class="link" :disabled="isSaving" @click="saveModalEdit">
-              Save
-            </button>
-            <button type="button" class="link" :disabled="isSaving" @click="cancelEdit">
-              Cancel edit
-            </button>
+            <button type="button" :disabled="isSaving" @click="cancelEdit">Cancel</button>
+            <button class="button-primary" type="button" :disabled="isSaving" @click="saveModalEdit">Save changes</button>
           </template>
-          <button type="button" class="link" :disabled="isSaving" @click="removeItem(selectedItem)">
-            Archive item
+          <button v-if="!isModalEditing" type="button" :disabled="isSaving" @click="removeItem(selectedItem)">Archive item</button>
+          <button v-if="!isModalEditing && selectedItem.status==='checked_out'" class="button-primary" @click="confirmReturn=true">
+            <Glyph name="back"/> Return item
           </button>
-          <button type="button" class="link" @click="closeDetails">Close</button>
         </div>
       </div>
     </div>
@@ -1147,11 +1139,6 @@ if(route){
   padding: 1.25rem;
 }
 
-.modal .form-grid-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  row-gap: 0.95rem;
-  column-gap: 1.6rem;
-}
 
 .modal label {
   display: block;
@@ -1172,9 +1159,6 @@ if(route){
   flex-wrap: wrap;
 }
 
-.item-camera-button {
-  margin-top: 0.7rem;
-}
 
 .field-plain {
   border-color: transparent;
@@ -1199,9 +1183,4 @@ if(route){
   background: var(--surface-2);
 }
 
-@media (max-width: 760px) {
-  .modal .form-grid-2 {
-    grid-template-columns: 1fr;
-  }
-}
 </style>

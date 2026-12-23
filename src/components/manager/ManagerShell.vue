@@ -39,11 +39,18 @@ const tools = computed(() => [
   { label: "Offline downloads", to: links.value.find((l) => l.icon === "user")!.to + "#offline" },
 ]);
 const destinations = computed(() => {
-  if (panel.value === "Export") return links.value
-    .filter(l => ["box", "people", "log", "status"].includes(l.icon))
-    .map(l => ({ label: l.icon === "status" ? "Status history" : l.label, to: l.to + "?export=1" }));
   return panel.value === "Archives" ? tools.value.slice(0, 2) : tools.value.slice(2);
 });
+function openPanel(name: typeof panels[number]) {
+  if (name !== "Export") {
+    panel.value = name;
+    return;
+  }
+  dismiss();
+  const here = links.value.some(l => ["box","people","log","status"].includes(l.icon) && l.to === route.path);
+  if (here && !route.query.archives) void router.replace({query:{...route.query,export:"1"},hash:route.hash});
+  else void router.push({path:managerPath("/items"),query:{export:"1",fromOverview:route.path===managerRoot.value?"1":undefined}});
+}
 type Result = { label: string; to: string; hint: string; icon: string };
 const records = ref<Result[]>([]);
 const results = computed(() =>
@@ -157,7 +164,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
           <template v-for="l in links" :key="l.icon">
             <small v-if="l.icon==='home'||l.icon===(isIndividualAccount?'scan':'back')"
               class="mgr-category">{{ l.icon !== "home" ? "Tools" : isIndividualAccount ? "Inventory" : "Workspace" }}</small>
-            <button v-if="l.icon==='code'" class="mgr-row" aria-label="Export" title="Export" @click="panel='Export'"><Glyph name="export"/><span>Export</span></button>
+            <button v-if="l.icon==='code'" class="mgr-row" aria-label="Export" title="Export" @click="openPanel('Export')"><Glyph name="export"/><span>Export</span></button>
             <RouterLink v-if="!['team','user'].includes(l.icon)" :aria-label="l.label" :title="l.label"
               class="mgr-row" :to="l.to"
               @click="dismiss"><Glyph :name="l.icon"/><span>{{ l.label }}</span>
@@ -165,7 +172,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
             </RouterLink>
           </template>
           <button v-for="(name,i) in panels" :key="name" v-show="name !== 'Export' || !links.some(link => link.icon === 'code')" class="mgr-row" :aria-label="name" :title="name"
-            @click="panel=name"><Glyph :name="panelIcons[i]!"/><span>{{ name }}</span></button>
+            @click="openPanel(name)"><Glyph :name="panelIcons[i]!"/><span>{{ name }}</span></button>
         </nav>
         <RouterLink v-if="!isIndividualAccount" class="mgr-row" aria-label="Workspace settings"
           :class="{ chosen: ['/admin/accounts', '/admin/settings/sso'].includes(route.path) }"
@@ -176,11 +183,12 @@ onUnmounted(() => window.removeEventListener("keydown", key));
     </aside>
     <Dialog v-if="panel" :title="panel==='Account' ? auth.email || 'Account' : panel" @close="panel=undefined">
       <template v-if="panel==='Account'">
-        <RouterLink class="record" :to="isIndividualAccount?'/account/settings':'/settings/account'" @click="dismiss"><Glyph name="user"/>Account settings</RouterLink>
-        <button class="record" @click="dismiss(); $emit('logout')">Sign out</button>
+        <RouterLink class="record menu-option" :to="isIndividualAccount?'/account/settings':'/settings/account'" @click="dismiss"><Glyph name="user"/>Account settings</RouterLink>
+        <button class="record menu-option" @click="dismiss(); $emit('logout')">Sign out</button>
       </template>
-      <RouterLink v-for="t in panel==='Account'?[]:destinations" :key="t.to" class="record" :to="t.to" @click="dismiss">
-        <span>{{ t.label }}</span><Glyph name="right"/>
+      <RouterLink v-for="(t,i) in panel==='Account'?[]:destinations" :key="t.to" class="record menu-option" :to="t.to" @click="dismiss">
+        <Glyph :name="t.to.includes('borrowers')?'people':t.to.includes('item-status')?'log':t.to.includes('#offline')?'settings':'box'"/>
+        <span>{{ t.label }}<small v-if="panel==='More tools' && i<2">{{ i===0?'Status, archive':'Archive borrowers' }}</small></span>
       </RouterLink>
     </Dialog>
     <div class="mgr-main" :inert="mobile">

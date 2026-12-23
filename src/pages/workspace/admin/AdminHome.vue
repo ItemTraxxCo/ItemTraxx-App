@@ -15,7 +15,7 @@
       class="spread"><h2>Quick access</h2><button class="quiet" @click="editing=true"><Glyph name="settings"/> Edit</button></div>
     <div class="tiles">
       <button v-for="s in selected" :key="s.id"
-        @click="s.to ? router.push(s.to + (s.to.endsWith('?add=1') ? '&origin=home' : '')) : exporting=true"><Glyph :name="s.icon"/>{{ s.label }}<Glyph name="right"/></button>
+        @click="s.to ? router.push(s.to + (s.to.endsWith('?add=1') ? '&origin=home' : '')) : router.push({path:managerPath('/items'),query:{export:'1',fromOverview:'1'}})"><Glyph :name="s.icon"/>{{ s.label }}<Glyph name="right"/></button>
     </div>
     <div v-if="failed"
       role="alert">Some inventory data couldn’t load. <button @click="load">Retry</button></div>
@@ -31,7 +31,7 @@
             <i class="mgr-bone" />
           </div>
         </div>
-        <button v-for="log in (loading ? [] : logs)" :key="log.id" class="record" @click="active=log">
+        <button v-for="log in (loading ? [] : logs.slice(0,6))" :key="log.id" class="record" @click="active=log">
           <Glyph :class="{returned:log.action_type?.endsWith('return')}" :name="log.action_type==='checkout'?'out':'in'" />
           <span>{{ log.item?.name || "Archived item" }}<small>{{ activityLabel(log.action_type) }} {{ log.borrower?.username || "—" }}</small></span>
           <time>{{ when(log.action_time) }}</time>
@@ -48,34 +48,36 @@
             <i class="mgr-bone" /><i class="mgr-bone" />
           </div>
         </div>
-        <button v-for="x in (loading ? [] : flagged)" :key="x.id" class="record" @click="attention=x">
+        <button v-for="x in (loading ? [] : flagged.slice(0,5))" :key="x.id" class="record" @click="attention=x">
      <span>{{ x.name }}</span><small class="status-label" :class="x.status">{{ formatItemStatus(x.status) }}</small>
     </button>
         <p v-if="!loading&&!flagged.length&&!failed">No flagged items.</p>
       </section>
     </div>
     <Transaction v-if="active" :log="active" overview @close="active=null" />
-    <Dialog v-if="attention" :title="attention.name" @close="attention=null">
-      <p>{{ attention.barcode }} · {{ formatItemStatus(attention.status) }}</p>
-      <p>{{ attention.notes }}</p>
-      <RouterLink class="record"
-        :to="{path:managerPath('/item-status'),query:{detail:attention.id,origin:'home'}}">Open in Item status ↗</RouterLink>
-      <RouterLink class="record"
-        :to="{path:managerPath('/items'),query:{edit:attention.id,origin:'home'}}">Edit item</RouterLink>
+    <Dialog v-if="attention" class="item-detail attention" :title="attention.name" @close="attention=null">
+      <template #heading>
+        <div class="attention-links">
+          <span class="status-label" :class="attention.status">{{ formatItemStatus(attention.status) }}</span>
+          <RouterLink :to="{path:managerPath('/item-status'),query:{detail:attention.id,origin:'home'}}">Open in Item status ↗</RouterLink>
+        </div>
+      </template>
+      <h2 class="item-name">{{ attention.name }}</h2>
+      <dl class="facts"><dt>Barcode</dt><dd>{{ attention.barcode }}</dd>
+        <dt>Serial number</dt><dd>{{attention.serial_number || '—'}}</dd></dl>
+      <p v-if="attention.notes">{{ attention.notes }}</p>
+      <HistoryLinks :item="attention.id" summary show-last-borrower/>
+      <div class="mgr-actions">
+        <RouterLink class="button-link" :to="{path:managerPath('/items'),query:{edit:attention.id,origin:'home'}}">Edit item</RouterLink>
+      </div>
     </Dialog>
     <Dialog v-if="editing" title="Quick access" @close="editing=false">
-      <p>Select up to four shortcuts.</p>
-      <button v-for="s in shortcuts" :key="s.id" class="record"
+      <p class="dialog-subtitle">Select up to four shortcuts.</p>
+      <button v-for="s in shortcuts" :key="s.id" class="record menu-option"
         :aria-pressed="layout.shortcuts.includes(s.id)"
         :disabled="selected.length>=4&&!layout.shortcuts.includes(s.id)" @click="toggle(s.id)">
     <Glyph :name="s.icon"/><span>{{ s.label }}</span><Glyph v-if="layout.shortcuts.includes(s.id)" name="check"/>
    </button>
-    </Dialog>
-    <Dialog v-if="exporting" title="Export" @close="exporting=false">
-      <p>Choose records and export the filtered view.</p>
-      <RouterLink v-for="s in links.filter(l=>['box','people','log','status'].includes(l.icon))" :key="s.icon"
-        class="record"
-        :to="s.to+'?export=1'">{{ s.icon === "status" ? "Status history" : s.label }} ↗</RouterLink>
     </Dialog>
   </main>
 </template>
@@ -91,14 +93,15 @@ import { formatItemStatus } from "../../../utils/itemStatus";
 import { useLayout } from "../../../components/manager/layout";
 import Glyph from "../../../components/manager/Glyph.vue";
 import Dialog from "../../../components/manager/Dialog.vue";
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
 import Transaction from "../../../components/manager/Transaction.vue";
 
-const { layout, shortcuts, save, flags, links } = useLayout();
+const { layout, shortcuts, save, flags } = useLayout();
 const { managerPath, isIndividualAccount } = useManagerContext();
 const router = useRouter();
 const items = ref<ItemRecord[]>([]), logs = ref<ItemLog[]>([]), borrowers = ref<number>();
 const itemsFailed = ref(false);
-const loading = ref(true), failed = ref(false), editing = ref(false), exporting = ref(false);
+const loading = ref(true), failed = ref(false), editing = ref(false);
 const active = ref<ItemLog | null>(null), attention = ref<ItemRecord | null>(null);
 const flagged = computed(() => items.value.filter((x) => !["checked_out", "available"].includes(x.status)));
 const stats = computed(() => [
@@ -221,12 +224,12 @@ onMounted(load);
   text-decoration: none;
 }
 .overview .quiet svg, .columns a svg { width: 14px; }
-.overview .record {
+.overview .columns .record {
   width: calc(100% + 16px);
   margin: 0 -8px;
   padding: 9px 8px;
 }
-.record > svg {
+.columns .record > svg {
   flex: none;
   width: 28px;
   height: 28px;
@@ -235,7 +238,7 @@ onMounted(load);
   color: var(--muted);
   border-radius: 50%;
 }
-.record > svg.returned {
+.columns .record > svg.returned {
   background: color-mix(in srgb,var(--return-color) 10%, transparent);
   color: var(--return-color);
 }

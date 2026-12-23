@@ -37,7 +37,21 @@ test("collapsed navigation keeps its position through hover, route changes and s
   expect((await items.boundingBox())!.y).toBeCloseTo(top, 0);
   await items.hover();
   await expectSize(sidebar, "width", 242);
-  await items.click();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/workspace\/admin\/Items\.vue(?:\?.*)?$/, async route => {
+    await pending;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await items.click();
+    const overlay = page.locator(".page-loading-overlay");
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toHaveCSS("left", "242px");
+    await expectSize(sidebar, "width", 242);
+  } finally {
+    release();
+  }
   await expect(page.getByRole("heading", {name:"Items", exact:true})).toBeVisible();
   await expectSize(sidebar, "width", 242);
   await page.mouse.move(600, 400);
@@ -71,7 +85,13 @@ test("quick access borrower fields and tools on a phone", async ({page}) => {
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByRole("button",{name:"Open navigation"}).click();
   await page.getByRole("navigation").getByRole("button",{name:"Export"}).click();
-  await expect(page.getByRole("dialog").getByRole("link",{name:"Item logs"})).toBeVisible();
+  const picker = page.getByRole("dialog", {name:"Export"});
+  await picker.getByRole("button",{name:"PDF"}).click();
+  await picker.getByRole("combobox").selectOption({label:"Item logs"});
+  await expect(page).toHaveURL(/logs\?export=1/);
+  await expect(picker.getByRole("button",{name:"PDF"})).toHaveAttribute("aria-pressed","true");
+  await picker.getByRole("button",{name:"Close"}).click();
+  await expect(page).toHaveURL(/\/admin$/);
 });
 
 test("barcode previews deduplicate codes and clear on edit", async ({ page }) => {
@@ -105,12 +125,27 @@ test("individual directories show loans and the admin pages fit a phone", async 
     await page.setViewportSize({width: 1440, height: 900});
     await navigateApp(page, "/account" + path);
     await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
-    if (path === "/items") await expect(page.getByRole("row").filter({hasText:"Sony"})).toContainText("Maya Ellis");
+    await expect(page.locator("html")).toHaveCSS("zoom", "1");
+    if (path === "/items") {
+      const row = page.getByRole("row").filter({hasText:"Sony"});
+      await expect(row).toContainText("Maya Ellis");
+      await row.click();
+      const details = page.getByRole("dialog", {name:"Item details"});
+      await expectSize(details, "width", 460);
+      await details.getByRole("button", {name:"Return item"}).click();
+      const confirm = page.getByRole("dialog", {name:"Return this item?"});
+      await expect(confirm).toContainText("Maya Ellis");
+      await page.keyboard.press("Escape");
+      await expect(confirm).toHaveCount(0);
+      await details.getByRole("button", {name:"Edit item"}).click();
+      await expect(details.getByText(/Return this item to change its status/)).toBeVisible();
+      await expectSize(details, "width", 460);
+      await details.getByRole("button", {name:"Close",exact:true}).click();
+    }
     if (path === "/borrowers") {
       await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
-      await expect(page.locator("html")).toHaveCSS("zoom", "0.9");
       expect((await page.locator(".manager").boundingBox())!.height).toBeGreaterThanOrEqual(899);
-      expect((await page.locator(".mgr-side").boundingBox())!.width).toBeCloseTo(242 * .9, 1);
+      expect((await page.locator(".mgr-side").boundingBox())!.width).toBeCloseTo(242, 1);
       await expectSize(page.getByRole("button", {name:"Toggle sidebar"}), "height", 32);
       await expect(page.locator(".mgr-search")).toHaveCSS("font-weight", "400");
       await expectSize(page.locator(".admin-toolbar-actions .button-primary"), "height", 35);
@@ -146,7 +181,8 @@ test("directory loaders use text-sized bones without a shimmer", async ({page}) 
     await navigateApp(page, "/admin/borrowers");
     const cell = page.locator(".directory-list [data-boneyard-bone]").nth(4);
     await expect(cell).toBeVisible();
-    await expect(page.locator(".directory-list [data-boneyard-bone]")).toHaveCount(7 * 4);
+    await expect(page.locator(".directory-list [data-boneyard-bone]")).toHaveCount(6 * 4);
+    await expect(page.locator(".directory-list .loading-head")).toContainText("Borrower ID");
     await expect.poll(() => cell.evaluate(node => {
       const line = getComputedStyle(node);
       return [Math.round(parseFloat(line.height)), line.animationDuration, line.animationDirection];

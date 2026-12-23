@@ -43,29 +43,16 @@
           <span>Manage devices</span>
         </summary>
         <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Device</th>
-                <th>Login method</th>
-                <th>Login flow</th>
-                <th>Location</th>
-                <th>Last seen</th>
-                <th>Signed in</th>
-                <th>Status</th>
-                <th class="session-actions-header">Actions</th>
-              </tr>
+          <table class="table device-list">
+            <thead class="visually-hidden">
+              <tr><th>Device and location</th><th>Sign-in method</th><th>Activity</th><th>Actions</th></tr>
             </thead>
-            <LoadingRows v-if="isSessionLoading" :rows="2" :columns="8" label="Loading active devices" />
+            <LoadingRows v-if="isSessionLoading" :rows="2" :columns="4" label="Loading active devices" />
             <tbody v-else>
               <tr v-for="session in sessions" :key="session.id">
-                <td>{{ session.device_label || "Unknown device" }}</td>
-                <td>{{ formatLoginMethod(session.login_method, session.login_location) }}</td>
-                <td>{{ formatLoginLocation(session.login_location) }}</td>
-                <td>{{ formatGeneralLocation(session.general_location) }}</td>
-                <td>{{ formatDate(session.last_seen_at) }}</td>
-                <td>{{ formatDate(session.created_at) }}</td>
-                <td>{{ session.is_current ? "Current" : "Active" }}</td>
+                <td>{{ session.device_label || "Unknown device" }}<small>{{ formatGeneralLocation(session.general_location) }}</small></td>
+                <td>{{ formatLoginMethod(session.login_method, session.login_location) }}<small>{{ formatLoginLocation(session.login_location) }}</small></td>
+                <td>Last seen {{ formatDate(session.last_seen_at) }}<small>Signed in {{ formatDate(session.created_at) }}</small></td>
                 <td class="session-actions-cell">
                   <div v-if="!session.is_current" class="session-actions">
                     <button
@@ -107,7 +94,7 @@
                 </td>
               </tr>
               <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
-                <td colspan="8" class="muted">No active sessions found.</td>
+                <td colspan="4" class="muted">No active sessions found.</td>
               </tr>
             </tbody>
           </table>
@@ -440,7 +427,11 @@ onUnmounted(() => {
   color: var(--muted);
 }
 
-.session-actions-header,
+.device-list td small { display:block; margin-top:4px; color:var(--muted); font-weight:400; font-size:12px; }
+.device-list td { font-weight:500; }
+.device-list .session-current-action { color:var(--return-color); }
+
+
 .session-actions-cell {
   text-align: right;
   white-space: nowrap;

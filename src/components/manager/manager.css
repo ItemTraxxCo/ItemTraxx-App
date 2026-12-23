@@ -1,12 +1,11 @@
-/* Keep the app’s 90% desktop scale and unscaled mobile inputs. */
-@media (max-width:800px) {
-  html:has(.manager) { zoom: 100%; }
-}
+html:has(.manager) { zoom: 100%; }
 #app:has(.manager) {
   padding: 0;
 }
 .manager {
   --rail: 242px;
+  --scan-size: 13px;
+  --scan-radius: 7px;
   --surface: #fdfdfc;
   --surface-2: #f5f5f3;
   --border: #16172218;
@@ -206,7 +205,7 @@
 }
 .mgr-category {
   display: block;
-  padding: 25px 10px 8px;
+  padding: 24px 10px 7px;
   line-height: 1.45;
   font-size: 11px;
   font-weight: 500;
@@ -221,7 +220,9 @@
 .mgr-scroll .mgr-row + .mgr-row { margin-top: 2px; }
 .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { transition: opacity .14s; }
 @media (min-width:801px) {
-  .manager { min-height: calc(100dvh / .9); }
+  /* Keep the pointer over the rail during slow page transitions. */
+  .app-shell:has(.manager) > .page-loading-overlay { left: 242px; }
+  .app-shell:has(.manager.compact) > .page-loading-overlay { left: 64px; }
   .mgr-side > * { min-width: 214px; }
   .manager .mgr-side > .mgr-row { min-width: 0; width: 214px; }
   .compact .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { opacity: 0; }
@@ -388,13 +389,14 @@
   cursor: pointer;
   accent-color: var(--text);
 }
-.manager .modal-backdrop {
+.manager .admin-shell .modal-backdrop {
   z-index: 110;
-  align-items: flex-start;
-  padding: clamp(12px,8vh,90px) 12px;
+  align-items: center;
+  background: #1115;
+  padding: 12px;
   overflow: auto;
 }
-.manager .modal,
+.manager .modal-backdrop .modal,
 .manager dialog {
   background: var(--surface);
   color: var(--text);
@@ -408,13 +410,13 @@
 }
 .manager dialog > .spread:first-child { margin-bottom: 12px; }
 .manager dialog h2 { overflow-wrap: anywhere; min-width: 0; flex: 1; }
-.manager .modal-backdrop:has(.creation) {
+.manager .admin-shell .modal-backdrop:has(.creation) {
+  --creation-top: max(12px, calc(50dvh - 323px));
   align-items: flex-start;
-  padding: min(5dvh,48px) 12px;
-  background: #1115;
+  padding-top: var(--creation-top);
 }
-.manager .modal.creation { width: min(460px,100%); padding: 22px 24px; max-height: 90dvh; }
-.manager .creation .form { display: grid; grid-template-columns: minmax(0,1fr); gap: 15px; margin-top: 12px; }
+.manager .modal-backdrop .modal.creation { width: min(460px,100%); padding: 22px 24px; max-height: calc(100dvh - var(--creation-top) - 12px); }
+.manager .creation .form { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; margin-top: 20px; }
 .manager .creation .form label, .manager .creation .form-actions { margin: 0; }
 .manager .creation .form-actions { justify-content: flex-end; gap: 9px; padding-top: 6px; }
 .manager .creation .access-picker { min-width: 0; padding: 0; border: none; margin: 0; }
@@ -536,7 +538,7 @@
 }
 @media (max-width:620px) {
   .manager .mgr-header > a { font-size: 0; gap: 0; }
-  .manager .modal.creation { padding: 16px; }
+  .manager .modal-backdrop .modal.creation { padding: 16px; }
   .manager .creation .form { gap: 11px; }
   .manager h1 { font-size: 21px; }
   .manager .mgr-side .mgr-row { min-height: 38px; }
@@ -547,12 +549,20 @@
   }
 }
 .manager dialog.status-discussion {
-  width: min(900px,95vw);
+  width: min(920px,95vw);
+  padding: 28px;
+}
+.manager .status-discussion > .spread:first-child { position:absolute; right:24px; top:16px; }
+.manager .status-discussion > .spread:first-child h2 { display:none; }
+.manager .discussion-columns > section:first-child > .spread { min-height:28px; }
+.manager .discussion-columns > section:first-child a { color:var(--muted); font-size:12px; }
+@media(max-width:760px) {
+  .manager .discussion-columns > section:first-child > .spread { padding-right:40px; }
 }
 .discussion-columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 22px;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 26px;
 }
 .discussion-columns > section + section {
   border-left: 1px solid var(--border);
@@ -651,7 +661,7 @@
 }
 .manager .mgr-header .notif-button:hover { background: var(--soft); }
 .manager .directory-count {
-  padding-top: 10px;
+  padding-top: 15px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -678,6 +688,35 @@
   margin-top: 20px;
   padding-top: 24px;
   border-top: 1px solid var(--border);
+}
+/* Use the controls' actual geometry while feature settings resolve. */
+.manager .tool-split[aria-busy=true] :is(label:not(:has(input[type=file])), .label-preview > p, .admin-section-card:last-child > p) {
+  color: transparent;
+  position: relative;
+}
+.manager .tool-split[aria-busy=true] :is(label:not(:has(input[type=file])), .label-preview > p, .admin-section-card:last-child > p)::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 0;
+  width: 8rem;
+  max-width: 75%;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--bone);
+}
+.manager .tool-split[aria-busy=true] :is(textarea,.scan-field) {
+  background: var(--bone);
+  color: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+.manager .tool-split[aria-busy=true] textarea::placeholder { color: transparent; }
+.manager .tool-split[aria-busy=true] .scan-field { position: relative; }
+.manager .tool-split[aria-busy=true] .scan-field::after { content:""; position:absolute; inset:0; background:var(--bone); border-radius:7px; }
+@media (prefers-reduced-motion:no-preference) {
+  .manager .tool-split[aria-busy=true] :is(label,textarea,.label-preview > p,.admin-section-card:last-child > p) {
+    animation: manager-breathe 1.25s ease-in-out infinite alternate;
+  }
 }
 .manager .tool-split > :first-child { padding-right: 36px; }
 .manager .tool-split > :last-child {
@@ -730,7 +769,7 @@
 .manager .tool-split label, .manager .quick-return-camera-button { font-size: 12px; font-weight: 500; }
 .manager .tool-split textarea { min-height: 150px; }
 .manager .tool-split .admin-section-header .muted { margin: 12px 0 0; }
-.manager .tool-split input[type=file] { padding: 6px 10px; }
+.manager .tool-split input[type=file] { padding: 8px 10px; min-height: 38px; }
 .manager .tool-split button:disabled { opacity: .46; }
 .manager .personal-settings { gap: 0; }
 .manager .personal-settings > h1 { margin-bottom: 28px; }
@@ -828,3 +867,82 @@
   .manager :is(.mgr-bone,.skeleton-line,.skeleton-avatar),
   .manager [data-boneyard-bone] { animation: none; }
 }
+
+.manager .table tr[data-record] td { font-weight: 500; }
+.manager .activity-list .table tr[data-record] td:last-child { color: var(--muted); font-weight: 400; }
+.manager .table tr[data-record] .status-label { font-weight: 400; }
+.manager .admin-toolbar-actions button:not(.button-primary), .manager .admin-toolbar-actions .button-link {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding-inline: 10px;
+  min-height: 33px;
+  font-size: 13px;
+  box-shadow: 0 1px 2px #11111107;
+}
+.manager .admin-toolbar-actions :is(button:not(.button-primary),.button-link):hover,
+.manager .admin-toolbar-actions button[aria-pressed=true] { background: var(--soft); }
+.manager :is(dialog,.modal) .quiet[aria-label=Close] {
+  color: var(--muted);
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+}
+.manager .creation .barcode-entry { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.manager .creation .barcode-entry .scan-field { flex: 1; min-width: 0; font-weight: 400; }
+.manager .creation .barcode-entry button { width: 38px; min-height: 36px; color: var(--muted); }
+.manager .creation .form-help-row span { margin-inline-start: auto; }
+.manager .creation .form-help-row { color: var(--muted); font-size: 11px; font-weight: 400; }
+.manager .creation textarea { width: 100%; min-height: 76px; }
+.manager .creation form.form { padding-bottom: 8px; }
+.manager .modal-backdrop .item-detail { width: min(460px,100%); padding: 24px 28px; }
+.manager .modal-backdrop .item-detail.creation { padding: 22px 24px; }
+.manager .item-detail .item-name, .manager .status-discussion h2 { font-size: 21px; letter-spacing: -.04em; margin: 10px 0 24px; }
+.manager .item-detail .facts { margin-bottom: 24px; }
+.manager .record-history { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 18px; }
+.manager .record-history summary { cursor: pointer; }
+.manager .record-history h3 { margin: 4px 0 12px; font-size: 15px; }
+.manager .record-history summary small { margin-top: 2px; }
+.manager .record-history details { border-bottom: 1px solid var(--border); }
+.manager .record-history details.item-event { border-bottom: 0; }
+.manager .record-history .record { padding: 8px 10px; }
+.manager a.record { color: var(--text); font-weight: 500; }
+.manager a.record > svg:last-child { margin-left: auto; color: var(--muted); }
+.manager .modal:not(.creation) > .mgr-actions { border-top: 1px solid var(--border); padding-top: 18px; }
+.manager .modal .mgr-actions button { padding-inline: 10px; }
+.manager .modal .mgr-actions .button-primary { padding-inline: 13px; }
+.manager .modal-backdrop .borrower-detail { padding: 22px; }
+.manager .borrower-detail ul { list-style: none; padding-left: 10px; }
+.manager .borrower-detail .facts { margin-block: 20px; }
+.manager .menu-option { min-height: 33px; padding: 0 10px; gap: 11px; }
+.manager .menu-option svg { opacity: .78; }
+.manager .dialog-subtitle { color: var(--muted); margin: 10px 0; }
+.manager .transaction .facts { row-gap: 16px; margin-block: 22px; }
+.manager .transaction .record { min-height: 40px; padding: 8px 10px; }
+@media(max-width:620px) {
+  .manager .modal-backdrop .modal { padding: 16px; max-height: 92dvh; }
+  .manager .modal .mgr-actions { flex-wrap: wrap; }
+}
+
+.manager button.button-primary:disabled { cursor: not-allowed; opacity: .46; }
+@media (min-width: 1100px) {
+  .manager .table.inventory-columns { table-layout: fixed; width: 100%; }
+  .manager .inventory-columns td { overflow-wrap: anywhere; white-space: normal; }
+  .manager .inventory-columns th:nth-child(1) { width: 19%; }
+  .manager .inventory-columns th:nth-child(2) { width: 14%; }
+  .manager .inventory-columns th:nth-child(3) { width: 14%; }
+  .manager .inventory-columns th:nth-child(4) { width: 14%; }
+  .manager .inventory-columns th:nth-child(5) { width: 12%; }
+}
+
+.manager .security-row > button:not(.quiet) { background:var(--text); color:var(--surface); }
+.manager .security-row > .passkey-label { display:inline-grid; width:min(100%,420px); margin-right:10px; vertical-align:bottom; }
+.manager .security-row > .passkey-label + button { margin-bottom:12px; }
+
+.manager .menu-option[aria-pressed=true] { background: var(--soft); }
+.manager dialog.attention { width: min(460px,94vw); padding: 22px 28px; }
+.manager .attention-links { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.manager .attention-links a { color:var(--muted); font-size:12px; }
+.manager .attention .facts { margin-block: 10px; }

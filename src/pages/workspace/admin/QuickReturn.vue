@@ -28,7 +28,7 @@
         </button>
       </div>
       <h2>Return queue</h2>
-      <p v-if="!barcodes.length" class="muted">No items added yet.</p>
+      <p v-if="!barcodes.length && !isBarcodeLoading" class="muted">No items added yet.</p>
       <div v-if="barcodes.length" class="list">
         <ul>
           <li v-for="item in barcodes" :key="item.barcode">
@@ -40,7 +40,8 @@
           </li>
         </ul>
       </div>
-      <div v-if="barcodes.length || barcodeInput.trim() || isSubmitting" class="actions">
+      <div v-if="isBarcodeLoading" role="status" aria-label="Looking up item" class="mgr-bone pending-item"></div>
+      <div class="actions">
         <button
           type="button"
           class="button-primary"
@@ -220,11 +221,12 @@ onMounted(() => {
 .input-row { margin-top: 6px; }
 .input-row .scan-field { flex: 1; min-width: 0; }
 .input-row button { white-space: nowrap; min-height: 36px; }
-.quick-return-camera-button { margin-top: 6px; padding: 0; color: var(--muted); }
+.barcode-control .quick-return-camera-button { margin: 16px 0; padding: 0; color: var(--muted); }
 h2 { border-top: 1px solid var(--border); padding-top: 24px; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
 li button { margin-left: auto; }
 .muted { margin: 0; color: var(--muted); }
-.actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.pending-item { width: 16ch; margin-block: 6px; }
+.actions { display: flex; justify-content: flex-end; margin-top: 72px; }
 </style>

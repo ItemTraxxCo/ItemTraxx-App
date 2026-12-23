@@ -34,7 +34,7 @@ const icons: Record<string, string> = {
   team: "M5 21V3h14v18M3 21h18M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-5h4v5",
   camera: "M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   scan: "M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M3 12h18",
-  tools: "M14 6l4 4 4-4a6 6 0 0 1-8 8l-7 7a3 3 0 0 1-4-4l7-7a6 6 0 0 1 8-8Z",
+  tools: "M5 12h.1M12 12h.1M19 12h.1",
   check: "M4 12l5 5 11-11",
   plus: "M5 12h14M12 5v14",
 };

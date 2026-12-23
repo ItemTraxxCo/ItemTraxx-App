@@ -6,14 +6,20 @@
   />
 </template>
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 import CheckoutScanField from "../checkout/CheckoutScanField.vue";
 
-defineProps<
-  { label: string; placeholder?: string; maxlength?: number; invalid?: boolean; disabled?: boolean }
+const props = defineProps<
+  { label: string; autofocus?: boolean; placeholder?: string; maxlength?: number; invalid?: boolean; disabled?: boolean }
 >();
 const value = defineModel<string>({ required: true });
 const field = ref<InstanceType<typeof CheckoutScanField>>();
+onMounted(async () => {
+  if (props.autofocus) {
+    await nextTick();
+    field.value?.focus();
+  }
+});
 function submit() {
   field.value?.$el.closest("form")?.requestSubmit();
 }

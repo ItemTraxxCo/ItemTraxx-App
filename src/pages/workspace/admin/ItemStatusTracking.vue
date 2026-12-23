@@ -1,5 +1,5 @@
 <template>
-  <ExportDialog label="status history" :loading="isLoading" :error="loadError || ''" @csv="exportHistoryCsv" @pdf="exportHistoryPdf" />
+  <ExportDialog :count="filteredHistory.length" :loading="isLoading" :error="loadError || ''" @csv="exportHistoryCsv" @pdf="exportHistoryPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
@@ -75,7 +75,7 @@
             <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
             <td data-session-replay-mask>{{ item.notes || "-" }}</td>
             <td class="muted" :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
-              {{ formatDate(statusTimestampFor(item)) }}
+              {{ activityTime(statusTimestampFor(item)) }}
             </td>
           </tr>
           <tr v-if="!isLoading && !loadError && filteredFlaggedItems.length === 0">
@@ -118,7 +118,7 @@
             :class="{ 'row-focused': event.item_id === focusedItemId, 'row-fading': isHighlightFading }"
             :data-focus-row="event.item_id === focusedItemId ? 'true' : undefined"
           >
-            <td>{{ formatDate(event.changed_at) }}</td>
+            <td>{{ activityTime(event.changed_at) }}</td>
             <td>{{ event.item?.name || "-" }} ({{ event.item?.barcode || "-" }})</td>
             <td><span class="status-label" :class="event.status">{{ formatItemStatus(event.status) }}</span></td>
             <td data-session-replay-mask>{{ event.note || "-" }}</td>
@@ -137,8 +137,12 @@
     <Dialog v-if="selected" class="status-discussion" :title="selected.name" @close="closeUpdate">
       <div class="discussion-columns">
        <section>
+        <div class="spread">
+          <span class="status-label" :class="selected.status">{{formatItemStatus(selected.status)}}</span>
+          <RouterLink :to="{path:managerPath('/items'),query:{edit:selected.id}}">Edit item</RouterLink>
+        </div>
+        <h2>{{selected.name}}</h2>
         <dl class="facts">
-         <dt>Status</dt><dd>{{formatItemStatus(selected.status)}}</dd>
          <dt>Barcode</dt><dd>{{selected.barcode}}</dd>
          <dt>Serial number</dt><dd>{{selected.serial_number||'—'}}</dd>
          <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{accounts}}</dd></template>
@@ -163,6 +167,7 @@ function showHistory() {
   heading?.scrollIntoView({ block: "start" });
 }
 import TextField from "../../../components/manager/TextField.vue";
+import { activityTime } from "../../../components/manager/activityTime";
 import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -183,7 +188,7 @@ import ItemUpdates from "../../../components/manager/ItemUpdates.vue"
 import HistoryLinks from "../../../components/manager/HistoryLinks.vue"
 import {listTenantAccounts} from "../../../services/workspaceAdminManageService"
 import {fetchItemAccessGrantProfiles} from "../../../services/itemService"
-const { managerRoot,isIndividualAccount } = useManagerContext();
+const { managerRoot,managerPath,isIndividualAccount } = useManagerContext();
 const selected=ref<StatusTrackedItem|null>(null)
 const accounts=ref("")
 watch(selected,async item=>{

@@ -40,9 +40,9 @@ onMounted(() => {
   sheet.replaceSync(`
     input {
       width: 100%; min-width: 0; box-sizing: border-box; height: 36px;
-      padding: 0 12px; font: inherit; font-size: 14px;
+      padding: 0 12px; font: inherit; font-size: var(--scan-size, 14px);
       color: var(--text); background: var(--surface);
-      border: 1px solid var(--border); border-radius: 11px;
+      border: 1px solid var(--border); border-radius: var(--scan-radius, 11px);
     }
     @media (max-width: 760px), (any-pointer: coarse) {
       input { font-size: max(16px, 1rem); }

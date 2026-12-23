@@ -1,8 +1,10 @@
 <template>
   <dialog ref="el" :aria-label="title" data-session-replay-mask @click.self="outside"
     @cancel.prevent="emit('close')">
-    <div
-      class="spread"><h2>{{ title }}</h2><button type="button" class="quiet" aria-label="Close" @click="emit('close')"><Glyph name="close"/></button></div>
+    <div class="spread">
+      <slot name="heading"><h2>{{ title }}</h2></slot>
+      <button type="button" class="quiet" aria-label="Close" @click="emit('close')"><Glyph name="close"/></button>
+    </div>
     <slot />
   </dialog>
 </template>

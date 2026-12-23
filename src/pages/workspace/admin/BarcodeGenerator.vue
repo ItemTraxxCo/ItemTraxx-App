@@ -10,7 +10,7 @@
       <p v-else class="admin-hero-copy">Enter one barcode per line, add a message, then generate and download.</p>
     </div>
 
-    <div v-if="featureEnabled" class="tool-split">
+    <div v-if="featureEnabled" class="tool-split" :aria-busy="checkingFeature" :inert="checkingFeature">
       <form class="form" novalidate @submit.prevent="generateBarcodes">
         <label>
           Barcodes · one per line
@@ -63,6 +63,7 @@ const generating = ref(false);
 const printLabels = () => window.print();
 const error = ref("");
 const featureEnabled = ref(true);
+const checkingFeature = ref(true);
 
 const normalizeBarcodes = (raw: string) => {
   const lines = raw
@@ -113,6 +114,8 @@ onMounted(async () => {
     featureEnabled.value = settings.feature_flags.enable_barcode_generator;
   } catch {
     featureEnabled.value = true;
+  } finally {
+    checkingFeature.value = false;
   }
 });
 </script>

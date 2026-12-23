@@ -13,7 +13,7 @@
       <p v-else class="admin-hero-copy">Paste CSV rows, preview parsed entries, then import items in one click.</p>
     </div>
 
-    <div v-if="featureEnabled" class="tool-split">
+    <div v-if="featureEnabled" class="tool-split" :aria-busy="checkingFeature" :inert="checkingFeature">
     <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
@@ -148,6 +148,7 @@ const isImporting = ref(false);
 const error = ref("");
 const success = ref("");
 const featureEnabled = ref(true);
+const checkingFeature = ref(true);
 const importResult = ref<{
   inserted: number;
   skipped: number;
@@ -362,6 +363,8 @@ onMounted(async () => {
     featureEnabled.value = settings.feature_flags.enable_bulk_item_import;
   } catch {
     featureEnabled.value = true;
+  } finally {
+    checkingFeature.value = false;
   }
 });
 </script>

@@ -1,6 +1,6 @@
 <template>
   <ConfirmAction ref="confirmation" />
-  <ExportDialog label="borrowers" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
+  <ExportDialog :count="filteredBorrowers.length" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="spread">
@@ -27,10 +27,10 @@
         </fieldset>
         <div class="name-stack">
           <div class="name-pair" :inert="nameMode !== 'split'">
-            <label>First name <TextField v-model="firstName" label="First Name" placeholder="First name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
-            <label>Last name <TextField v-model="lastName" label="Last Name" placeholder="Last name" :maxlength="100" /></label>
+            <label>First name <TextField :autofocus="nameMode === 'split'" v-model="firstName" label="First Name" placeholder="First name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
+            <label>Last name <TextField v-model="lastName" label="Last Name" placeholder="Optional last name" :maxlength="100" /></label>
           </div>
-          <label :inert="nameMode === 'split'">Name / Identifier <TextField v-model="freeName" label="Name / Identifier" placeholder="Name or identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
+          <label :inert="nameMode === 'split'">Name / Identifier <TextField :autofocus="nameMode === 'free'" v-model="freeName" label="Name / Identifier" placeholder="Name or identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
         </div>
         <label>Borrower ID <TextField v-model="borrowerId" label="Borrower ID" placeholder="Letters and numbers" :maxlength="32" :invalid="attempted && !/^[a-z0-9]+$/i.test(borrowerId.trim())" /></label>
         <label>Email <TextField v-model="email" label="Email" placeholder="Optional email address" :maxlength="254" :invalid="attempted && !!email && !/^[^@\s]+@[^@\s]+$/.test(email)" /></label>
@@ -79,7 +79,7 @@
 
       <p class="visually-hidden" role="status">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
-        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
+        :table-headers="bulkMode ? borrowerBulkFixtureHeaders : borrowerFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         :name="bulkMode ? 'admin-borrowers-table-bulk' : 'admin-borrowers-table'"
         :loading="isLoading"
         variant="table"
@@ -150,7 +150,7 @@
         </div>
       </div>
       <BoneyardSkeleton
-        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
+        :table-headers="archivedBorrowerFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-archived-borrowers-table"
         :loading="isLoadingArchived"
         variant="table"
@@ -210,11 +210,11 @@
     </div>
 
     <div v-if="showDetails" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
-      <div class="modal" role="dialog" aria-modal="true" data-session-replay-mask>
-        <div class="spread"><h2>Borrower details</h2><button class="quiet" @click="closeDetails" aria-label="Close">×</button></div>
-        <p class="muted">View name, borrower ID, and checkout history.</p>
-        <h3 data-session-replay-mask>{{ selected ? borrowerDisplayName(selected) : "" }}</h3>
-        <p class="muted">Borrower ID: <span data-session-replay-mask>{{ selected?.borrower_id }}</span></p>
+      <div class="modal borrower-detail" role="dialog" aria-label="Borrower details" aria-modal="true" data-session-replay-mask>
+        <div class="spread"><h2>{{ selected ? borrowerDisplayName(selected) : "Borrower details" }}</h2>
+          <button class="quiet" @click="closeDetails" aria-label="Close"><Glyph name="close"/></button>
+        </div>
+        <p class="dialog-subtitle">Borrower ID {{ selected?.borrower_id }}</p>
         <p v-if="selected && !isIndividualAccount" class="muted">
           Tenant Accounts:
           <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(selected)">{{ scopedAccountsLabel(selected) }}</span>
@@ -222,41 +222,23 @@
 
         <SkeletonLoader v-if="detailsLoading" variant="lines" :rows="3" label="Loading borrower details" />
         <div v-else>
-          <div>
-            <h3>Currently checked out</h3>
-            <ul v-if="details?.checkedOutItem.length">
-              <li v-for="item in details.checkedOutItem" :key="item.id">
-                {{ item.name }}
-                <span class="muted">({{ item.barcode }})</span>
-              </li>
-            </ul>
-            <p v-else class="muted">No items currently checked out.</p>
-          </div>
-
-          <div>
-            <h3>Last checkout</h3>
-            <p v-if="details?.lastCheckout">
-              {{ formatTime(details.lastCheckout.action_time) }}
-              <span v-if="details.lastCheckout.item_name"> — {{ details.lastCheckout.item_name }} </span>
-            </p>
-            <p v-else class="muted">No checkout history.</p>
-          </div>
-
-          <div>
-            <h3>Last return</h3>
-            <p v-if="details?.lastReturn">
-              {{ formatTime(details.lastReturn.action_time) }}
-              <span v-if="details.lastReturn.item_name"> — {{ details.lastReturn.item_name }} </span>
-            </p>
-            <p v-else class="muted">No return history.</p>
-          </div>
+          <dl class="facts">
+            <dt>Last checkout</dt>
+            <dd>{{ details?.lastCheckout ? [details.lastCheckout.item_name, formatTime(details.lastCheckout.action_time)].filter(Boolean).join(" · ") : "—" }}</dd>
+            <dt>Last return</dt>
+            <dd>{{ details?.lastReturn ? [details.lastReturn.item_name, formatTime(details.lastReturn.action_time)].filter(Boolean).join(" · ") : "—" }}</dd>
+          </dl>
+          <h3>Currently checked out</h3>
+          <ul v-if="details?.checkedOutItem.length">
+            <li v-for="item in details.checkedOutItem" :key="item.id">{{ item.name }}</li>
+          </ul>
+          <p v-else class="muted">No items currently checked out.</p>
         </div>
-
         <HistoryLinks v-if="selected" :borrower="selected.id"/>
         <RouterLink v-if="route?.query?.detail && selected" class="record" :to="{path:managerPath('/borrowers'),query:{focus:selected.id}}" @click="showDetails=false">Open in Borrowers ↗</RouterLink>
-        <div class="admin-actions">
-          <button type="button" class="link" @click="removeSelected">Archive borrower</button>
-          <button type="button" class="link" @click="closeDetails">Close</button>
+        <div class="mgr-actions">
+          <button type="button" @click="removeSelected">Archive borrower</button>
+          <button type="button" class="button-primary" @click="closeDetails">Close</button>
         </div>
       </div>
     </div>
@@ -264,6 +246,7 @@
 </template>
 
 <script setup lang="ts">
+import { activityTime as formatTime } from "../../../components/manager/activityTime";
 import Glyph from "../../../components/manager/Glyph.vue";
 import { fetchItem } from "../../../services/itemService";
 import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
@@ -715,16 +698,6 @@ const closeDetails = () => {
   showDetails.value = false;
   details.value = null;
   selected.value = null;
-};
-
-const formatTime = (value: string) => {
-  const date = new Date(value);
-  return date.toLocaleString(undefined, {
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 };
 
 const removeBorrower = async (item: BorrowerItem) => {

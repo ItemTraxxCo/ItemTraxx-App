@@ -13,6 +13,8 @@ html:has(.manager) { zoom: 100%; }
   --muted: #717275;
   --return-color: #22816b;
   --button-border: var(--border);
+  --button-primary-bg: var(--text);
+  --button-primary-text: var(--surface);
   --button-bg: var(--surface);
   --button-radius: 7px;
   --button-padding-block: 0px;
@@ -51,6 +53,20 @@ html:has(.manager) { zoom: 100%; }
 .mgr-side *,
 .mgr-main * {
   box-sizing: border-box;
+}
+/* Keep the global raised-button hover out of the flat admin controls. */
+.manager :is(button, .button-link):hover:not(:disabled) {
+  transform: none;
+}
+.manager :is(.mgr-profile, .mgr-search, .button-link, .form-actions button, .mgr-actions button, .tool-split button):hover:not(:disabled) {
+  border-color: var(--border);
+}
+.manager :is(button, .button-link, .mgr-header > a, .record):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.manager :where(button, .button-link, .record, .mgr-header > a) {
+  transition: background-color .14s, color .14s, opacity .14s;
 }
 .mgr-side {
   position: fixed;
@@ -91,7 +107,7 @@ html:has(.manager) { zoom: 100%; }
   text-align: left;
   text-decoration: none;
   border-radius: 7px;
-  transition: background-color .15s;
+  transition: background-color .14s, color .14s, opacity .14s;
 }
 .mgr-brand,
 .mgr-header,
@@ -119,6 +135,10 @@ html:has(.manager) { zoom: 100%; }
   transition: right .2s ease;
 }
 .mgr-header > a {
+  min-height: 33px;
+  padding-inline: 4px;
+  border-radius: 7px;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -174,22 +194,18 @@ html:has(.manager) { zoom: 100%; }
   font-size: 12px;
   font-weight: 400;
 }
-.manager .mgr-row:hover,
-.manager .quiet:hover,
-.mgr-brand button:hover,
-.mgr-header button:hover {
-  background: var(--hover);
-}
 .manager .mgr-row.chosen,
 .manager .mgr-row.router-link-exact-active {
   background: var(--active);
   color: var(--text);
 }
+.manager .mgr-search,
+.manager .mgr-profile { gap: 9px; background-clip: padding-box; }
 .manager .mgr-search {
   font-weight: 400;
   box-shadow: 0 1px 2px #11111107;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--muted);
 }
 .mgr-row kbd {
@@ -214,6 +230,7 @@ html:has(.manager) { zoom: 100%; }
   white-space: nowrap;
 }
 .manager .mgr-profile {
+  color: var(--text);
   border-top: 1px solid var(--border);
   border-radius: 0;
   margin-top: 10px;
@@ -225,8 +242,8 @@ html:has(.manager) { zoom: 100%; }
   /* Keep the pointer over the rail during slow page transitions. */
   .app-shell:has(.manager) > .page-loading-overlay { left: 242px; }
   .app-shell:has(.manager.compact) > .page-loading-overlay { left: 64px; }
-  .mgr-side > * { min-width: 214px; }
-  .manager .mgr-side > .mgr-row { min-width: 0; width: 214px; }
+  .mgr-side > * { min-width: 215px; }
+  .manager .mgr-side > .mgr-row { min-width: 0; width: 215px; }
   .compact .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { opacity: 0; }
   .manager.compact .mgr-side .mgr-row { width: 37px; }
   .manager.compact .mgr-profile { padding-left: 8px; }
@@ -303,7 +320,7 @@ html:has(.manager) { zoom: 100%; }
 .manager :is(button,.button-link).button-primary {
   min-height: 35px;
   padding-inline: 13px;
-  border-color: transparent;
+  border: 0;
 }
 .manager .mgr-brand button, .manager .mgr-header > button, .manager .mgr-header .notif-button {
   width: 32px;
@@ -318,7 +335,28 @@ html:has(.manager) { zoom: 100%; }
 .manager .mgr-side .mgr-row {
   min-height: 35px;
 }
-.manager button:hover:not(:disabled), .manager .button-link:hover { transform: none; }
+@media (hover: hover) {
+  .manager .mgr-row:hover,
+  .manager .quiet:hover:not(:disabled),
+  .manager .mgr-brand button:hover,
+  .manager .mgr-header > :is(a,button):hover {
+    background-color: var(--hover);
+    color: var(--text);
+  }
+  .manager :is(button,.button-link).button-primary:hover:not(:disabled) {
+    opacity: .87;
+    background-color: var(--text);
+  }
+  .manager :is(.directory-filters, .form-actions, .mgr-actions, .tool-split)
+    :is(button, .button-link):not(.button-primary, .quiet, :disabled, [aria-pressed=true]):hover {
+    background-color: var(--hover);
+  }
+}
+@media (hover: none) {
+  .manager :is(.mgr-row,.record,.quiet,.button-link,.admin-toolbar-actions button):active:not(:disabled,.button-primary) {
+    background-color: var(--active);
+  }
+}
 .manager :where(button,.button-link) { font-weight: 500; letter-spacing: inherit; }
 .manager .admin-shell { grid-template-columns: minmax(0,1fr); gap: 12px; }
 .manager .admin-shell > div:empty, .manager .page-nav-left:not(:has(> :nth-child(2))) { display: none; }
@@ -370,7 +408,7 @@ html:has(.manager) { zoom: 100%; }
   cursor: pointer;
 }
 .manager tr[data-record] td {
-  transition: background .32s;
+  transition: background-color .14s;
 }
 .manager tr[data-record] td:first-child {
   border-radius: 7px 0 0 7px;
@@ -379,7 +417,7 @@ html:has(.manager) { zoom: 100%; }
   border-radius: 0 7px 7px 0;
 }
 .manager tr[data-record]:hover td {
-  background: var(--soft);
+  background: var(--hover);
 }
 .manager tr[data-record].spotlight td {
   background: color-mix(in srgb,#42a888 20%,transparent);
@@ -464,7 +502,7 @@ html:has(.manager) { zoom: 100%; }
   overflow-wrap: anywhere;
 }
 .manager .record:hover {
-  background: var(--soft);
+  background: var(--hover);
 }
 .manager .record > span {
   flex: 1;
@@ -491,7 +529,8 @@ html:has(.manager) { zoom: 100%; }
 }
 .manager .mgr-actions {
   display: flex;
-  gap: 8px;
+  gap: 9px;
+  align-items: center;
   justify-content: end;
   flex-wrap: wrap;
   margin-top: 18px;
@@ -661,7 +700,7 @@ html:has(.manager) { zoom: 100%; }
   color: var(--muted);
   border: 0;
 }
-.manager .mgr-header .notif-button:hover { background: var(--soft); }
+.manager .mgr-header .notif-button:hover { background: var(--hover); }
 .manager .directory-count {
   padding-top: 15px;
   color: var(--muted);
@@ -675,7 +714,7 @@ html:has(.manager) { zoom: 100%; }
   margin-top: 6px;
 }
 .manager .directory-filters label:first-child { flex: 1 1 220px; max-width: 360px; }
-.manager .directory-filters > :is(button,a) { min-height: 36px; }
+.manager .directory-filters > :is(button,a) { min-height: 33px; }
 .manager .directory-list { --list-gap: 10px; gap: var(--list-gap); }
 .manager .directory-list > .muted { margin: 0; font-size: 12px; color: var(--muted); }
 .manager .directory-list .table { margin-top: 0; }
@@ -738,7 +777,7 @@ html:has(.manager) { zoom: 100%; }
 .manager .checkout-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   background: var(--text);
   color: var(--surface);
 }
@@ -768,7 +807,9 @@ html:has(.manager) { zoom: 100%; }
 .manager #history { scroll-margin-top: 80px; }
 .manager .tool-split > * { min-width: 0; align-content: start; }
 .manager .tool-split > form { padding-top: 16px; gap: 18px; }
-.manager .tool-split label, .manager .quick-return-camera-button { font-size: 12px; font-weight: 500; }
+.manager .tool-split label { font-size: 12px; font-weight: 500; }
+.manager .quick-return-camera-button { font-size: 12px; font-weight: 400; gap: 3px; }
+.manager .quick-return-camera-button svg { width: 14px; }
 .manager .tool-split textarea { min-height: 150px; }
 .manager .tool-split .admin-section-header .muted { margin: 12px 0 0; }
 .manager .tool-split input[type=file] { padding: 8px 10px; min-height: 38px; }
@@ -882,7 +923,7 @@ html:has(.manager) { zoom: 100%; }
   font-size: 13px;
   box-shadow: 0 1px 2px #11111107;
 }
-.manager .admin-toolbar-actions :is(button:not(.button-primary),.button-link):hover,
+.manager .admin-toolbar-actions :is(button:not(.button-primary),.button-link):hover { background: var(--hover); }
 .manager .admin-toolbar-actions button[aria-pressed=true] { background: var(--soft); }
 .manager :is(dialog,.modal) .quiet[aria-label=Close] {
   color: var(--muted);

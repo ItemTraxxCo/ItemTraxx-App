@@ -15,7 +15,7 @@
       <small v-if="error" role="alert">Couldn’t load records. Close and retry.</small>
       <small v-else-if="loading" role="status">Loading records…</small>
       <small v-else>{{ count }} {{ count===1?'record':'records' }}</small>
-      <button class="button-primary" style="display:inline-flex;align-items:center;gap:8px" :disabled="loading||!!error||!count" @click="emit(format); close()"><Glyph name="export"/>Export</button>
+      <button class="button-primary" style="display:inline-flex;align-items:center;gap:9px" :disabled="loading||!!error||!count" @click="emit(format); close()"><Glyph name="export"/>Export</button>
     </div>
   </Dialog>
 </template>

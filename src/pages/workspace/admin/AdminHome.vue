@@ -154,6 +154,8 @@ onMounted(load);
   border-bottom: 1px solid var(--border);
 }
 .counts a {
+  border-radius: 7px;
+  transition: background-color .14s;
   padding: 4px 0;
   color: var(--muted);
   font-size: 12px;
@@ -202,7 +204,10 @@ onMounted(load);
   box-shadow: none;
   --button-radius: 9px;
 }
-.overview .tiles button:hover { background: var(--soft); }
+@media (hover: hover) {
+  .overview .tiles button:hover, .counts a:hover, .columns a:hover { background: var(--hover); }
+  .columns a:hover { color: var(--text); }
+}
 .tiles svg:last-child { margin-left: auto; color: var(--muted); width: 14px; }
 .columns {
   grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
@@ -215,6 +220,10 @@ onMounted(load);
 .columns section + section { border-left: 1px solid var(--border); padding-left: 36px; }
 .columns section:only-child { grid-column: 1/-1; padding: 0; }
 .overview .quiet, .columns a {
+  min-height: 33px;
+  border-radius: 7px;
+  font-weight: 400;
+  transition: background-color .14s, color .14s;
   display: inline-flex;
   align-items: center;
   gap: 3px;

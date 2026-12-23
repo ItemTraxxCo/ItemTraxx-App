@@ -106,6 +106,9 @@ function dismiss() {
 function focusSidebar(e: FocusEvent) {
   if ((e.target as HTMLElement).matches(":focus-visible") && !searching.value) hover.value = true;
 }
+function leaveSidebar(e: MouseEvent) {
+  hover.value = !!(e.currentTarget as HTMLElement).querySelector(":focus-visible");
+}
 function blurSidebar(e: FocusEvent) {
   const side = e.currentTarget as HTMLElement;
   if (!side.contains(e.relatedTarget as Node | null) && !side.matches(":hover")) hover.value = false;
@@ -140,7 +143,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
 <template>
   <div class="manager" :class="{rail:layout.collapsed,compact,mobile}">
     <button v-if="mobile" class="mgr-shade" aria-label="Close navigation" @click="dismiss" />
-    <aside class="mgr-side" @mouseenter="hover=true" @mouseleave="hover=false" @focusin="focusSidebar" @focusout="blurSidebar">
+    <aside class="mgr-side" @mouseenter="hover=true" @mouseleave="leaveSidebar" @focusin="focusSidebar" @focusout="blurSidebar">
       <template v-if="searching">
         <button class="mgr-row" @click="dismiss"><Glyph name="back"/>Cancel <kbd>Esc</kbd></button>
         <div @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">

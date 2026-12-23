@@ -65,6 +65,30 @@ test("collapsed navigation keeps its position through hover, route changes and s
   await expectSize(sidebar, "width", 64);
 });
 
+test("admin hover preserves dividers, button bounds and keyboard focus", async ({page}) => {
+  const sidebar = page.locator(".mgr-side");
+  const search = sidebar.getByRole("button", { name: "Search", exact: true });
+  const account = sidebar.getByRole("button", { name: "Account menu" });
+  const crumb = page.locator(".mgr-header > a");
+  for (const control of [account, search, crumb]) {
+    const bounds = await control.boundingBox();
+    const border = await control.evaluate(el => getComputedStyle(el).borderTopColor);
+    await control.hover();
+    await expect(control).toHaveCSS("background-color", "rgba(22, 22, 33, 0.035)");
+    await expect(control).toHaveCSS("border-top-color", border);
+    await expect(control).toHaveCSS("text-decoration-line", "none");
+    expect(await control.boundingBox()).toEqual(bounds);
+  }
+  await sidebar.getByRole("button", {name:"Toggle sidebar"}).click();
+  await page.keyboard.press("Tab");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveCSS("outline-offset", "1px");
+  await page.mouse.move(600, 400);
+  await expectSize(sidebar, "width", 242);
+  await search.press("Tab");
+  await expectSize(sidebar, "width", 242);
+});
+
 test("sidebar dialogs include padding in their width and keep leading icons on the left", async ({page}) => {
   const popup = page.getByRole("dialog");
   for (const name of ["Account menu", "More tools", "Archives"]) {

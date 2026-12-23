@@ -38,10 +38,13 @@ onMounted(() => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     input {
-      width: 100%; min-width: 0; box-sizing: border-box; height: 38px;
-      padding: 0 12px; font: inherit; font-size: max(16px, 1rem);
+      width: 100%; min-width: 0; box-sizing: border-box; height: 36px;
+      padding: 0 12px; font: inherit; font-size: 14px;
       color: var(--text); background: var(--surface);
       border: 1px solid var(--border); border-radius: 11px;
+    }
+    @media (max-width: 760px), (any-pointer: coarse) {
+      input { font-size: max(16px, 1rem); }
     }
     input:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
     input[aria-invalid="true"] { border-color: var(--danger); }

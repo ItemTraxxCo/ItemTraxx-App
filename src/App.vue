@@ -71,6 +71,7 @@
       @logout="logoutTenant"
       @close-menu="menuOpen = false"
     />
+    <div v-if="route.path === '/checkout'" id="checkout-offline-notice"></div>
     <div v-if="!auth.isInitialized" class="page auth-loading-page">
       <div class="auth-loading-card">
         <h1>Loading ItemTraxx</h1>
@@ -78,7 +79,9 @@
       </div>
     </div>
     <router-view v-else />
-    <OfflineWorkflowStatus />
+    <OfflineWorkflowStatus
+      :defer-download-prompt="route.path === '/checkout' && (onboarding.visible.value || consent.showCookieConsentBanner.value)"
+    />
     <OfflineWorkflowOverlays v-if="isWorkspaceScopedRoute" :enabled="true" />
     <OnboardingModal
       v-if="onboarding.visible.value"

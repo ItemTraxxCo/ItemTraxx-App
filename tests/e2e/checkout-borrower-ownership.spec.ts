@@ -18,6 +18,8 @@ test.describe("Checkout borrower ownership regression", () => {
     await mockUnauthenticatedSession(page);
     await mockAdminOps(page);
 
+    let releaseUnknown!: () => void;
+    const unknownPending = new Promise<void>(resolve => { releaseUnknown = resolve; });
     let checkedOutBy: string | null = null;
     const borrowerByBorrowerId: Record<string, { id: string; username: string; borrower_id: string }> = {
       BRWRA: { id: "borrower-a", username: "Borrower A", borrower_id: "BRWRA" },
@@ -34,6 +36,7 @@ test.describe("Checkout borrower ownership regression", () => {
       const body = route.request().postDataJSON() as { borrower_id: string };
       const borrowerId = body.borrower_id;
       const row = borrowerByBorrowerId[borrowerId];
+      if (!row) await unknownPending;
       await route.fulfill({
         status: row ? 200 : 404,
         contentType: "application/json",
@@ -157,6 +160,12 @@ test.describe("Checkout borrower ownership regression", () => {
     await borrowerInput.pressSequentially("UNKNOWN");
     await expect(page.locator(".checkout-page .toast")).toHaveCount(0);
     await loadBorrowerButton.click();
+    await expect(page.getByRole("button", { name: "Looking up…" })).toBeDisabled();
+    await expect(borrowerInput).toHaveValue("UNKNOWN");
+    await expect(barcodeInput).toHaveCount(0);
+    await expect(completeTransactionButton).toHaveCount(0);
+    releaseUnknown();
+    await expect(borrowerInput).toBeFocused();
     await expect(page.locator(".checkout-page .toast-body")).toHaveText(
       "Borrower not found. Please check the borrower ID and try again.",
     );
@@ -214,6 +223,8 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   const requests: Record<string, unknown>[] = [];
   let releaseScan!: () => void;
   const slowScan = new Promise<void>(resolve => { releaseScan = resolve; });
+  let releaseLoans!: () => void;
+  const loansPending = new Promise<void>(resolve => { releaseLoans = resolve; });
   let releaseLookup!: () => void;
   const loaded = new Promise<void>(resolve => { releaseLookup = resolve; });
   await page.route(/\/functions(?:\/v1)?\/checkout-borrower-lookup(?:\?.*)?$/, async route => {
@@ -224,6 +235,7 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   await page.route("**/rest/v1/items?**", async route => {
     const filters = new URL(route.request().url()).searchParams;
     const barcode = filters.get("barcode")?.replace(/^eq\./, "") ?? "ITEM-1";
+    if (!filters.has("barcode")) await loansPending;
     if (!filters.has("barcode") && requests.length) return route.fulfill({ json: [] });
     if (barcode === "ITEM-3") await slowScan;
     const loan = barcode === "ITEM-1";
@@ -247,9 +259,15 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   const input = await field.elementHandle();
   await field.fill("BRWR1");
   await field.press("Enter");
-  await expect(page.locator(".checkout-page .bones i").first()).toBeVisible();
-  releaseLookup();
   const barcode = page.getByRole("textbox", { name: "Item barcode" });
+  await expect(field).toBeDisabled();
+  await expect(barcode).toHaveCount(0);
+  await expect(page.locator(".checkout-page .bones")).toHaveCount(0);
+  releaseLookup();
+  await expect(page.getByText("Maya Chen")).toBeVisible();
+  await expect(page.locator(".checkout-page .bones i").first()).toBeVisible();
+  await expect(barcode).toBeDisabled();
+  releaseLoans();
   await expect(barcode).toBeFocused();
   expect(await input.evaluate(el => el.isConnected && el.getAttribute("aria-label") === "Item barcode")).toBe(true);
   await expect(page.locator(".loans")).toHaveText("Camera");
@@ -272,9 +290,13 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   await expect(barcode).toHaveValue("ITEM-2");
   await barcode.press("Enter");
   await expect(batch.getByRole("listitem")).toHaveCount(2);
-  await expect(page.getByRole("alertdialog", { name: "Download offline pack?" })).toBeVisible();
+  const prompt = page.getByRole("alertdialog", { name: "Download offline pack?" });
+  await expect(prompt).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Complete transaction" }).click({ trial: true });
+  const done = page.getByRole("button", { name: "Complete transaction" });
+  await expect.poll(async () => (await done.evaluate(el => el.getBoundingClientRect().bottom)) <=
+    (await prompt.evaluate(el => el.getBoundingClientRect().top)), { timeout: 1500 }).toBe(true);
+  await done.click({ trial: true, timeout: 1500 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await barcode.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await page.evaluate(() => {
@@ -285,6 +307,7 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   await page.getByRole("button", { name: "Use device camera" }).click();
   const camera = page.getByRole("dialog", { name: "Scan item barcode" });
   await expect(camera.getByRole("button", { name: "Close camera" })).toBeFocused();
+  await expect(prompt).toBeHidden();
   await expect(camera).toContainText("ITEM-2");
   expect(await camera.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await camera.getByRole("button", { name: "Remove" }).first().click();
@@ -294,6 +317,7 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   await page.keyboard.press("Escape");
   await expect(camera).toHaveCount(0);
   await expect(barcode).toBeFocused();
+  await prompt.getByRole("button", { name: "Not now" }).click();
   await page.setViewportSize({ width: 1280, height: 720 });
   await batch.getByRole("button", { name: "Remove" }).first().click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -306,7 +330,13 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   await expect(dialog).toHaveCount(0);
   await expect(batch.getByRole("listitem")).toHaveCount(2);
   expect(requests).toHaveLength(0);
-  await barcode.press(mod + "+Enter");
+  const menu = page.getByRole("button", { name: "Open menu" });
+  await menu.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.mouse.click(8, 200);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(barcode).not.toBeFocused();
+  await page.keyboard.press(mod + "+Enter");
   await expect(page.getByText("Some items need attention.")).toBeVisible();
   await expect(batch.getByRole("listitem")).toHaveCount(1);
   await expect(batch).toContainText("ITEM-2");

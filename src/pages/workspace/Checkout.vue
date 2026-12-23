@@ -1,15 +1,12 @@
 <template>
-  <main class="page checkout-page" @keydown="handleShortcut">
+  <main class="page checkout-page">
     <img class="checkout-brand-logo" :src="brandLogoUrl" alt="ItemTraxx Co" />
     <h1>Checkout and return</h1>
     <div class="desk" :class="{ loaded: showDesk }" :aria-busy="isBorrowerLoading">
       <aside v-if="showDesk" aria-label="Borrower">
         <h2>Borrower</h2>
         <div class="identity">
-          <CheckoutBones v-if="isBorrowerLoading">
-            <strong>Borrower name</strong><small>ID: 0000</small>
-          </CheckoutBones>
-          <div v-else-if="borrower" class="checkout-borrower-summary" data-session-replay-mask>
+          <div v-if="borrower" class="checkout-borrower-summary" data-session-replay-mask>
             <strong>{{ borrower.username }}</strong><small>ID: {{ borrower.borrower_id }}</small>
           </div>
           <button class="quiet" :disabled="busy" @click="changeDialog?.showModal()">Change</button>
@@ -37,7 +34,7 @@
               @scan="scan"
             />
             <button class="button-primary" :disabled="busy" aria-keyshortcuts="Enter" @click="scan">
-              <span>{{ showDesk ? "Add barcode" : "Load borrower" }}</span>
+              <span>{{ showDesk ? "Add barcode" : isBorrowerLoading ? "Looking up…" : "Load borrower" }}</span>
               <kbd v-if="showDesk" aria-hidden="true">↵</kbd>
             </button>
           </div>
@@ -127,6 +124,7 @@ import {
   type BorrowerSummary,
 } from "../../services/checkoutService";
 
+import { readOfflineConnectionState } from "../../services/offlineConnectionState";
 import { sanitizeInput } from "../../utils/inputSanitizer";
 import { preloadImages } from "../../utils/preloadImages";
 import { getAuthState } from "../../store/authState";
@@ -216,7 +214,7 @@ const scanField = ref<InstanceType<typeof CheckoutScanField>>();
 const changeDialog = ref<HTMLDialogElement>();
 const batch = ref<HTMLUListElement>();
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-const showDesk = computed(() => isBorrowerLoading.value || !!borrower.value);
+const showDesk = computed(() => !!borrower.value);
 const busy = computed(() => isSubmitting.value || isBorrowerLoading.value || isBarcodeLoading.value);
 const fieldLabel = computed(() => showDesk.value ? "Item barcode" : "Borrower ID");
 const invalid = ref(false);
@@ -335,6 +333,11 @@ function openCamera() {
 function handleShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.shiftKey || event.repeat || busy.value ||
       borrowerScannerOpen.value || itemScannerOpen.value || changeDialog.value?.open) return;
+  // Blank-space clicks move focus to the document. Never submit behind another UI.
+  const target = event.target;
+  if (target instanceof Element && target !== document.body && target !== document.documentElement &&
+      (!target.closest(".checkout-page") || target.closest("input, textarea, select, [contenteditable]"))) return;
+  if (document.querySelector('dialog[open], [aria-modal="true"], .menu-button[aria-expanded="true"]')) return;
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (mod && !event.altKey && event.key === "Enter" && borrower.value) {
     event.preventDefault();
@@ -376,10 +379,18 @@ async function loadBorrower() {
   receipt.value = null;
   try {
     const row = await fetchBorrowerByBorrowerId(sanitized.value);
+    // Stay on the ID form until lookup succeeds. Keep scanning locked until loans are known.
+    borrower.value = row;
     try {
-      checkedOutItem.value = await fetchCheckedOutItem(row.id);
-      borrower.value = row;
+      // Cached loans can resolve before the browser paints the skeleton.
+      const offline = !navigator.onLine || !!readOfflineConnectionState().unreachable_since;
+      const [loans] = await Promise.all([
+        fetchCheckedOutItem(row.id),
+        offline ? new Promise<void>(resolve => window.setTimeout(resolve, 350)) : undefined,
+      ]);
+      checkedOutItem.value = loans;
     } catch (err) {
+      borrower.value = null;
       borrowerError(toUserFacingErrorMessage(err, "Unable to load checked-out items. Please try again."));
     }
   } catch (err) {
@@ -642,12 +653,14 @@ onMounted(() => {
     attributeFilter: ["data-theme"],
   });
 
+  window.addEventListener("keydown", handleShortcut);
   window.addEventListener("online", handleOnline);
   void syncOfflineBuffer();
 });
 
 onUnmounted(() => {
   clearTimeout(highlightTimer);
+  window.removeEventListener("keydown", handleShortcut);
   window.removeEventListener("online", handleOnline);
   if (themeObserver) {
     themeObserver.disconnect();
@@ -657,41 +670,29 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-:global(html:has(.checkout-page)) { zoom: 100%; }
+@media (max-width: 760px), (any-pointer: coarse) {
+  :global(html:has(.checkout-page)) { zoom: 100%; }
+}
 .checkout-page {
   color: var(--text);
   font-size: 14px;
   letter-spacing: -.015em;
   padding-bottom: 28px;
 }
-/* The persistent setup prompt must leave the scanner and transaction actions reachable. */
+/* Leave room to scroll the last action above a fixed offline notice on small screens. */
 :global(.checkout-page ~ .offline-pack-prompt),
 :global(.checkout-page ~ .offline-pack-ready-toast) {
-  position: static;
   box-sizing: border-box;
-  width: 100%;
-  max-width: none;
+  width: min(390px, 100vw - 48px);
   min-width: 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  padding: 18px 0;
   font-size: 14px;
-  z-index: auto;
-  animation: none;
-  opacity: 1;
-  transform: none;
 }
-:global(.checkout-page ~ .offline-workflow-status) {
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  padding: 16px 0;
+@media (max-width: 860px), (max-height: 760px) {
+  .checkout-page:has(~ :is(.offline-pack-prompt, .offline-pack-ready-toast)) {
+    padding-bottom: 220px;
+  }
 }
-:global(.checkout-page ~ .offline-pack-prompt button),
-:global(.checkout-page ~ .offline-workflow-status button) {
+:global(.checkout-page ~ .offline-pack-prompt button) {
   border-radius: 11px;
   min-height: 38px;
   font-size: 14px;
@@ -704,7 +705,7 @@ h2 span, small, .muted { color: var(--muted); font-variant-numeric: tabular-nums
 h2 span { margin-left: 5px; font-size: 12px; font-weight: 500; }
 small { font-size: 12px; }
 .muted { margin: 0; font-size: 13px; }
-.desk { max-width: 760px; }
+.desk { max-width: 640px; }
 .loaded {
   max-width: none;
   display: grid;
@@ -743,8 +744,8 @@ button {
   transition: background-color 100ms, border-color 100ms;
 }
 button:not(.toast-action-button) {
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: 36px;
+  padding: 0 14px;
   font-size: 14px;
   border-radius: 11px;
   line-height: 1;
@@ -819,6 +820,11 @@ dialog h2 { font-size: 19px; line-height: 24px; letter-spacing: -.03em; }
 dialog p { font-size: 14px; line-height: 1.55; margin: 10px 0 24px; color: var(--muted); }
 .dialog-actions { justify-content: flex-end; }
 .toast { box-sizing: border-box; max-width: min(420px, 100vw - 48px); font-size: 15px; }
+/* The fixed offline notices must not cover camera controls or transaction feedback. */
+:global(body:has(.checkout-scanner) .checkout-page ~ :is(.offline-pack-prompt, .offline-pack-ready-toast)),
+:global(.checkout-page:has(> .toast) ~ :is(.offline-pack-prompt, .offline-pack-ready-toast)) {
+  visibility: hidden;
+}
 .toast.actionable { animation-delay: 0s, 8s; }
 .toast.actionable:is(:hover,:focus-within) { animation-play-state: running, paused; }
 @media (prefers-reduced-motion: reduce) {
@@ -829,18 +835,33 @@ dialog p { font-size: 14px; line-height: 1.55; margin: 10px 0 24px; color: var(-
 @media (max-width: 860px) {
   .loaded { display: block; }
   .loaded::before, aside h2:first-child { display: none; }
-  aside { margin-bottom: 28px; }
   aside h2:not(:first-child) { margin: 16px 0 4px; font-size: 13px; color: var(--muted); }
   .loans { max-height: 128px; }
   .loan { line-height: 21px; font-size: 13px; }
   .batch { max-height: clamp(150px, 32dvh, 340px); }
-  .loaded section { min-height: 340px; }
+  .loaded section { min-height: 0; }
+  .loaded section h2 { margin-top: 18px; }
+  .summary { margin-top: 12px; padding-top: 12px; }
+  .item-row { padding-block: 7px; }
+  aside { margin-bottom: 18px; }
+  :global(.checkout-page ~ .offline-pack-prompt),
+  :global(.checkout-page ~ .offline-pack-ready-toast) {
+    right: 16px;
+    bottom: 16px;
+    width: min(390px, 100vw - 32px);
+    padding: 12px 14px;
+    max-height: min(35dvh - 24px, 152px);
+    overflow: auto;
+  }
 }
 @media (max-width: 760px) {
   .checkout-page { margin-inline: -12px; }
   h1 { font-size: 23px; margin: 10px 0 24px; }
   .scan-row, .summary { flex-direction: column; align-items: stretch; }
   .scan-field { flex: auto; }
+  .checkout-page:has(~ :is(.offline-pack-prompt, .offline-pack-ready-toast)) .summary {
+    bottom: min(35dvh, 176px);
+  }
   .item-row { gap: 6px; }
   .item-name { display: block; }
   .item-name small { display: block; }

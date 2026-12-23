@@ -3,6 +3,7 @@ import {
   mockAdminOps,
   mockBorrowerEncryptionMode,
   navigateApp,
+  seedCookieConsent,
   mockSuperDashboard,
   mockSystemStatus,
   mockUnauthenticatedSession,
@@ -234,7 +235,8 @@ test.describe("Protected route smoke tests", () => {
     await expect(itemPagination.getByRole("button", { name: "Next 20 ›" })).toBeDisabled();
   });
 
-  test("onboarding completion survives reload", async ({ page }) => {
+  test("onboarding completion survives reload", async ({ page, baseURL }) => {
+    await seedCookieConsent(page, baseURL);
     await page.goto("/");
     await page.evaluate(() => {
       localStorage.removeItem("itemtraxx:onboarding:v1:tenant_account");
@@ -244,8 +246,15 @@ test.describe("Protected route smoke tests", () => {
 
     const dialog = page.getByRole("dialog", { name: /ItemTraxx onboarding step/ });
     await expect(dialog).toBeVisible();
+    const offer = page.getByRole("alertdialog", { name: "Download offline pack?" });
+    await expect(offer).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close onboarding" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(offer).toBeVisible();
+    await expect(offer).toHaveCSS("position", "fixed");
+    await expect(offer).toHaveCSS("bottom", "24px");
+    await expect(offer).toHaveCSS("right", "24px");
+    await expect(page.locator("html")).toHaveCSS("zoom", "0.9");
     await expect.poll(() =>
       page.evaluate(() => localStorage.getItem("itemtraxx:onboarding:v1:tenant_account")),
     ).not.toBeNull();

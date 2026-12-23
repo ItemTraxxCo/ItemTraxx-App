@@ -47,6 +47,7 @@
       </div>
       <p class="visually-hidden" role="status">Showing {{ filteredLogs.length }} of {{ logs.length }} log entries.</p>
       <BoneyardSkeleton
+        :column-widths="isIndividualAccount ? individualWidths : undefined"
         :table-headers="logFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-item-logs-table"
         :loading="isLoading"
@@ -60,7 +61,10 @@
         </template>
 
         <div v-if="!isLoading" class="table-wrap">
-          <table class="table">
+          <table class="table" :class="{'log-columns': isIndividualAccount}">
+            <colgroup v-if="isIndividualAccount">
+              <col v-for="(width, index) in individualWidths" :key="index" :style="{'--column-width': width + '%'}" />
+            </colgroup>
             <thead>
               <tr>
                 <th>Time</th>
@@ -108,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+const individualWidths = [16, 17, 20, 25, 22];
 import Glyph from "../../../components/manager/Glyph.vue";
 import { activityTime } from "../../../components/manager/activityTime";
 import TextField from "../../../components/manager/TextField.vue";

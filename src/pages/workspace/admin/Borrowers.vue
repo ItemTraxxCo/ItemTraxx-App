@@ -16,7 +16,7 @@
 
     <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
      <div class="modal creation" role="dialog" aria-modal="true" aria-labelledby="create-title">
-      <div class="spread"><h2 id="create-title">Add borrower</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
+      <div class="spread"><h2 id="create-title">Add borrower</h2><button aria-label="Close" class="quiet" @click="cancelCreate"><Glyph name="close"/></button></div>
       <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <fieldset class="name-mode-picker">
           <legend>Name format</legend>
@@ -79,6 +79,7 @@
 
       <p class="visually-hidden" role="status">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
+        :column-widths="isIndividualAccount && !bulkMode ? individualWidths : undefined"
         :table-headers="bulkMode ? borrowerBulkFixtureHeaders : borrowerFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         :name="bulkMode ? 'admin-borrowers-table-bulk' : 'admin-borrowers-table'"
         :loading="isLoading"
@@ -97,7 +98,10 @@
         </template>
 
         <div v-if="!isLoading" class="table-wrap">
-          <table class="table">
+          <table class="table" :class="{'borrower-columns': isIndividualAccount && !bulkMode}">
+            <colgroup v-if="isIndividualAccount && !bulkMode">
+              <col v-for="(width, index) in individualWidths" :key="index" :style="{'--column-width': width + '%'}" />
+            </colgroup>
             <thead>
               <tr>
                 <th v-if="bulkMode">
@@ -246,6 +250,7 @@
 </template>
 
 <script setup lang="ts">
+const individualWidths = [31.5, 23, 45.5];
 import { activityTime as formatTime } from "../../../components/manager/activityTime";
 import Glyph from "../../../components/manager/Glyph.vue";
 import { fetchItem } from "../../../services/itemService";

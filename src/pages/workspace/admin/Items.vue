@@ -17,7 +17,7 @@
 
     <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
      <div class="modal creation" role="dialog" aria-modal="true" aria-labelledby="create-title">
-      <div class="spread"><h2 id="create-title">Add item</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
+      <div class="spread"><h2 id="create-title">Add item</h2><button aria-label="Close" class="quiet" @click="cancelCreate"><Glyph name="close"/></button></div>
       <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <label>
           Name
@@ -45,7 +45,7 @@
             maxlength="500"
           ></textarea>
           <div class="muted form-help-row">
-            <span>{{ notes.length }}/500</span>
+            <span>{{ notes.length }} / 500</span>
           </div>
         </label>
         <TenantAccessPicker :class="{missing: attempted && (!accessMode || (accessMode==='restricted'&&!selectedProfileIds.length))}"
@@ -148,10 +148,10 @@
             </td>
             <td>
               <span class="serial-number">
-                {{ item.serial_number || "-" }}
+                {{ item.serial_number || "—" }}
               </span>
             </td>
-            <td class="item-notes-cell" data-session-replay-mask>{{ item.notes || "-" }}</td>
+            <td class="item-notes-cell" data-session-replay-mask>{{ item.notes || "—" }}</td>
             <td v-if="!isIndividualAccount">
               <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(item)">
                 {{ scopedAccountsLabel(item) }}
@@ -244,7 +244,7 @@
               placeholder="Optional notes"
             ></textarea>
             <div class="muted form-help-row">
-              <span>{{ editNotes.length }}/500</span>
+              <span>{{ editNotes.length }} / 500</span>
             </div>
           </label>
 

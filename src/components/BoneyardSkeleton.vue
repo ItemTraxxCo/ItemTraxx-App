@@ -1,5 +1,5 @@
 <template>
-  <div v-if="loading && tableHeaders" aria-hidden="true" class="loading-head">
+  <div v-if="loading && tableHeaders" aria-hidden="true" class="loading-head" :style="{gridTemplateColumns: columnWidths?.map(w => w + '%').join(' ')}">
     <span v-for="(heading,index) in tableHeaders" :key="index">{{ heading }}</span>
   </div>
   <Skeleton
@@ -56,6 +56,7 @@ const props = withDefaults(
     columns?: number;
     actionColumn?: boolean;
     tableHeaders?: string[];
+    columnWidths?: number[];
     label?: string;
     animate?: AnimationStyle;
     color?: string;
@@ -78,15 +79,22 @@ const props = withDefaults(
 const tableLayout = computed<SkeletonResult | undefined>(() => {
   if (!props.tableHeaders) return undefined;
   const { name, rows, columns } = props;
-  const rowHeight = 49, width = 100 / columns;
+  const rowHeight = 49;
+  const widths = props.columnWidths ?? Array<number>(columns).fill(100 / columns);
+  let left = 0;
+  const offsets = widths.map(width => {
+    const start = left;
+    left += width;
+    return start;
+  });
   return {
     name, viewportWidth: 100, width: 100, height: rows * rowHeight,
     bones: Array.from({ length: rows * columns }, (_, index) => {
       const row = Math.floor(index / columns), column = index % columns;
       return {
-        x: column * width + 1,
+        x: offsets[column]! + 1,
         y: row * rowHeight + 19,
-        w: Math.min(width * .7, 6 + ((row + column * 2) % 5) * 1.25),
+        w: Math.min(widths[column]! * .7, 6 + ((row + column * 2) % 5) * 1.25),
         h: 11,
         r: 4,
       };

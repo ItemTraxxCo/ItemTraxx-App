@@ -167,7 +167,18 @@ test("individual directories show loans and the admin pages fit a phone", async 
     await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
     await expect(page.locator("html")).toHaveCSS("zoom", "1");
     if (path === "/items") {
+      const add = page.getByRole("button", {name:"+ Add item"});
+      await add.hover();
+      await expect(add).toHaveCSS("opacity", "0.87");
+      await expectSize(add, "height", 35);
+      await add.click();
+      const creation = page.getByRole("dialog", {name:"Add item"});
+      await expect(creation.getByRole("button", {name:"Close"}).locator("svg")).toBeVisible();
+      await expect(creation.locator("textarea")).toHaveCSS("border-radius", "7px");
+      await creation.getByRole("button", {name:"Close"}).click();
       const row = page.getByRole("row").filter({hasText:"Sony"});
+      await expect(row.locator("td").first()).toHaveCSS("font-weight", "500");
+      await expect(row.locator("td").nth(1)).toHaveCSS("font-weight", "400");
       await expect(row).toContainText("Maya Ellis");
       await row.click();
       const details = page.getByRole("dialog", {name:"Item details"});

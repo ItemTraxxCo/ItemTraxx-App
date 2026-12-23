@@ -6,6 +6,9 @@ html:has(.manager) { zoom: 100%; }
   --rail: 242px;
   --scan-size: 13px;
   --scan-radius: 7px;
+  --scan-padding: 10px;
+  --scan-tracking: -.015em;
+  --scan-shadow: 0 1px 2px #11111107;
   --surface: #fdfdfc;
   --surface-2: #f5f5f3;
   --border: #16172218;
@@ -177,7 +180,9 @@ html:has(.manager) { zoom: 100%; }
   font-weight: 500;
   font-size: 13px;
 }
-.mgr-row svg { opacity: .78; }
+.mgr-row svg,
+.manager :is(.mgr-brand, .mgr-header, .modal, dialog, .tiles, .admin-toolbar-actions) button > svg,
+.manager :is(.checkout-link, .quick-return-camera-button) > svg { opacity: .78; }
 .mgr-row svg,
 .mgr-brand button {
   flex: none;
@@ -211,6 +216,7 @@ html:has(.manager) { zoom: 100%; }
 .mgr-row kbd {
   margin-left: auto;
   font: 500 11px Inter,sans-serif;
+  letter-spacing: .01em;
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 1px 4px;
@@ -236,7 +242,7 @@ html:has(.manager) { zoom: 100%; }
   margin-top: 10px;
   padding-block: 13px 4px;
 }
-.mgr-scroll .mgr-row + .mgr-row { margin-top: 2px; }
+.mgr-scroll .mgr-row + :is(.mgr-row,.mgr-category) { margin-top: 2px; }
 .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { transition: opacity .14s; }
 @media (min-width:801px) {
   /* Keep the pointer over the rail during slow page transitions. */
@@ -476,7 +482,7 @@ html:has(.manager) { zoom: 100%; }
   gap: 0;
 }
 .manager .creation .form :is(.name-mode-option,.access-mode-option) {
-  min-height: 31px;
+  min-height: 32px;
   padding: 4px;
   line-height: 1.25;
   font-size: 12px;
@@ -638,7 +644,7 @@ html:has(.manager) { zoom: 100%; }
   grid-template-columns: 1fr 1fr;
   isolation: isolate;
   border-radius: 9px;
-  background: var(--soft);
+  background: var(--active);
   padding: 3px;
 }
 .manager :is(.name-mode-track,.access-mode-toggle):before {
@@ -673,6 +679,8 @@ html:has(.manager) { zoom: 100%; }
   min-height: 34px;
   cursor: pointer;
 }
+.manager .name-mode-track label:not(:has(input:checked)),
+.manager .access-mode-toggle button:not(.active) { color: var(--muted)!important; }
 .manager .name-mode-track input {
   position: absolute;
   opacity: 0;
@@ -701,6 +709,20 @@ html:has(.manager) { zoom: 100%; }
   border: 0;
 }
 .manager .mgr-header .notif-button:hover { background: var(--hover); }
+/* Keep native fields aligned with the shadow-root text controls. */
+.manager :is(.directory-filters, .creation, .tool-split, .personal-settings, dialog)
+  :is(select, textarea, input[type=date], input[type=file], input[type=number]) {
+  border-radius: var(--scan-radius);
+  box-shadow: var(--scan-shadow);
+  padding: 8px 10px;
+  letter-spacing: var(--scan-tracking);
+  font-weight: 400;
+}
+.manager :is(.creation, .tool-split) textarea { line-height: 1.45; }
+@media (min-width: 801px) and (any-pointer: fine) {
+  .manager :is(.directory-filters, .creation, .tool-split, .personal-settings, dialog)
+    :is(select, textarea, input[type=date], input[type=file], input[type=number]) { font-size: 13px; }
+}
 .manager .directory-count {
   padding-top: 15px;
   color: var(--muted);
@@ -794,9 +816,12 @@ html:has(.manager) { zoom: 100%; }
 .manager .admin-toolbar-actions button[aria-pressed=true] { background: var(--soft); }
 .manager .admin-shell .directory-filters label { margin: 0; }
 .manager .directory-filters label > :is(.scan-field,select) { margin-top: 0; }
-.manager .directory-filters label > input[type=date] { width: 134px; }
+.manager .directory-filters label > input[type=date] { width: 136px; padding-inline: 6px; }
 .manager .activity-list { --list-gap: 24px; margin-top: 8px; gap: var(--list-gap); }
-.manager .activity-filters select { max-width: 148px; }
+@media (min-width: 801px) {
+  .manager .directory-filters select { width: 114px; }
+  .manager .directory-filters select[aria-label=Action] { width: 148px; }
+}
 .manager .activity-list .table { margin-top: 0; }
 .manager :is(.directory-list,.activity-list) .table { border-top: 1px solid var(--border); }
 .manager .table thead th { font-size: 12px; padding-block: 11px; }
@@ -830,6 +855,8 @@ html:has(.manager) { zoom: 100%; }
   color: var(--muted);
   font-size: 12px;
 }
+.manager .personal-settings .admin-summary-card span { font-size: 11px; }
+.manager .personal-settings .admin-summary-card strong { font-weight: 500; }
 .manager .personal-settings input[type=number] { display: block; width: 160px; margin-top: 6px; }
 .manager .personal-settings .auth-security-page { margin: 0; padding: 0; width: 100%; max-width: none; }
 .manager .security-row { border-bottom: 1px solid var(--border); }
@@ -877,7 +904,7 @@ html:has(.manager) { zoom: 100%; }
 .manager .personal-settings .offline-pack-preference-check svg { display: none; }
 .manager .personal-settings .is-selected .offline-pack-preference-check { box-shadow: inset 0 0 0 3px var(--surface); }
 .manager .personal-settings .offline-pack-preference-copy strong { font-size: 13px; font-weight: 500; }
-.manager .personal-settings .offline-pack-preference-save-button { margin-left: 0; }
+.manager .personal-settings .offline-pack-preference-save-button { margin-left: 0; padding-block: 0; font-size: 13px; }
 .manager .personal-settings .offline-pack-preference-save-button:disabled { opacity: .46; }
 @media (max-width:800px) {
   .manager .activity-filters label:has(input[type=date]) { flex: 1 1 122px; }
@@ -911,8 +938,14 @@ html:has(.manager) { zoom: 100%; }
   .manager [data-boneyard-bone] { animation: none; }
 }
 
-.manager .table tr[data-record] td { font-weight: 500; }
+.manager .table tr[data-record] td { font-weight: 400; }
+.manager .table tr[data-record] td:first-child,
+.manager .table tr[data-record] td:has(input[type=checkbox]) + td { font-weight: 500; }
 .manager .activity-list .table tr[data-record] td:last-child { color: var(--muted); font-weight: 400; }
+.manager :is(.inventory-columns, .log-columns, .status-columns) tr[data-record] td:nth-child(n+5) {
+  color: var(--muted);
+  font-size: 12px;
+}
 .manager .table tr[data-record] .status-label { font-weight: 400; }
 .manager .admin-toolbar-actions button:not(.button-primary), .manager .admin-toolbar-actions .button-link {
   background: var(--surface);
@@ -933,12 +966,12 @@ html:has(.manager) { zoom: 100%; }
   justify-content: center;
   flex: none;
 }
-.manager .creation .barcode-entry { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.manager .creation .barcode-entry { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .manager .creation .barcode-entry .scan-field { flex: 1; min-width: 0; font-weight: 400; }
 .manager .creation .barcode-entry button { width: 38px; min-height: 36px; color: var(--muted); }
 .manager .creation .form-help-row span { margin-inline-start: auto; }
 .manager .creation .form-help-row { color: var(--muted); font-size: 11px; font-weight: 400; }
-.manager .creation textarea { width: 100%; min-height: 76px; }
+.manager .modal.creation textarea { width: 100%; min-height: 74px; display: block; }
 .manager .creation form.form .form-actions { padding-top: 14px; }
 .manager .modal-backdrop .item-detail { width: min(460px,100%); padding: 24px 28px; }
 .manager .modal-backdrop .item-detail.creation { padding: 22px 24px; }
@@ -993,13 +1026,23 @@ html:has(.manager) { zoom: 100%; }
 
 .manager button.button-primary:disabled { cursor: not-allowed; opacity: .46; }
 @media (min-width: 1100px) {
-  .manager .table.inventory-columns { table-layout: fixed; width: 100%; }
-  .manager .inventory-columns td { overflow-wrap: anywhere; white-space: normal; }
-  .manager .inventory-columns th:nth-child(1) { width: 19%; }
-  .manager .inventory-columns th:nth-child(2) { width: 14%; }
-  .manager .inventory-columns th:nth-child(3) { width: 14%; }
-  .manager .inventory-columns th:nth-child(4) { width: 14%; }
-  .manager .inventory-columns th:nth-child(5) { width: 12%; }
+  .manager .table:is(.inventory-columns, .status-columns, .borrower-columns, .log-columns) {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .manager :is(.inventory-columns, .status-columns, .borrower-columns, .log-columns) td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .manager :is(.borrower-columns, .log-columns) col { width: var(--column-width); }
+  .manager .status-columns th:first-child { width: 24%; }
+  .manager .log-columns .log-action { white-space: normal; }
+  .manager .log-columns .log-action svg { flex-shrink: 0; }
+  .manager .inventory-columns th:nth-child(1) { width: 18.5%; }
+  .manager .inventory-columns th:nth-child(2) { width: 13.5%; }
+  .manager .inventory-columns th:nth-child(3) { width: 13.5%; }
+  .manager .inventory-columns th:nth-child(4) { width: 13.5%; }
+  .manager .inventory-columns th:nth-child(5) { width: 11%; }
 }
 
 .manager .security-row > button:not(.quiet) { background:var(--text); color:var(--surface); }

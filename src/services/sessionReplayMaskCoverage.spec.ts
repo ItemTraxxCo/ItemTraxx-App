@@ -81,8 +81,8 @@ const coverageCases = [
     name: "status and import notes",
     path: "../pages/workspace/admin/ItemStatusTracking.vue",
     snippets: [
-      '<td data-session-replay-mask>{{ item.notes || "-" }}</td>',
-      '<td data-session-replay-mask>{{ event.note || "-" }}</td>',
+      '<td data-session-replay-mask>{{ item.notes || "—" }}</td>',
+      '<td data-session-replay-mask>{{ event.note || "—" }}</td>',
     ],
   },
   {

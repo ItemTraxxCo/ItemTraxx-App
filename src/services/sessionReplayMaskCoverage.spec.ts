@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "vue/compiler-sfc";
 
 const coverageCases = [
   {
@@ -155,7 +156,11 @@ const coverageCases = [
 
 describe("session replay sensitive-text coverage", () => {
   it.each(coverageCases)("keeps $name covered by the replay mask", ({ path, snippets }) => {
-    const template = readFileSync(new URL(path, import.meta.url), "utf8").replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    const { descriptor, errors } = parse(source, { filename: path });
+    expect(errors).toEqual([]);
+    const template = descriptor.template?.content;
+    expect(template, `${path} is missing a template`).toBeDefined();
 
     for (const snippet of snippets) {
       expect(template, `${path} is missing replay masking for ${snippet}`).toContain(snippet);

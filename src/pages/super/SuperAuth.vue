@@ -91,6 +91,7 @@ import {
 } from "../../services/authService";
 import { useTurnstile } from "../../composables/useTurnstile";
 import { getAuthState } from "../../store/authState";
+import { PasswordSignInRateLimitError } from "../../services/auth/passwordSignInError";
 
 const router = useRouter();
 const auth = getAuthState();
@@ -203,7 +204,10 @@ const handleCredentialSubmit = async () => {
     await router.push(result.requiresTwoFactor ? "/login/two-factor" : "/super-admin");
   } catch (err) {
     const message = err instanceof Error ? err.message : "Sign in failed.";
-    if (message === "Invalid credentials.") {
+    if (err instanceof PasswordSignInRateLimitError) {
+      error.value = message;
+      showToast("Sign in temporarily limited", message);
+    } else if (message === "Invalid credentials.") {
       error.value = "Invalid email or password.";
       showToast("Verification failed", "Invalid email or password.");
     } else if (message === "Access denied.") {

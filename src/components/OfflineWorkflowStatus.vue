@@ -67,8 +67,12 @@
     <div class="toast-body">{{ message }}</div>
   </div>
 
-  <div
+  <component
+    :is="route.path === '/checkout' ? 'dialog' : 'div'"
     v-if="largePackWarning"
+    ref="warningOverlay"
+    @cancel.prevent="resolveLargeWarning(false)"
+    @click.self="route.path === '/checkout' && resolveLargeWarning(false)"
     class="version-update-fullscreen offline-pack-large-overlay"
     role="alertdialog"
     aria-modal="true"
@@ -88,10 +92,12 @@
       <p>You can change automatic offline downloads in Account Settings.</p>
       <div class="offline-pack-large-actions">
         <button type="button" class="button-primary" @click="resolveLargeWarning(true)">Continue download</button>
-        <button type="button" class="button-secondary" @click="resolveLargeWarning(false)">Cancel</button>
+        <button type="button" class="button-secondary" @click="resolveLargeWarning(false)">
+          Cancel <kbd v-if="route.path === '/checkout'" aria-hidden="true">Esc</kbd>
+        </button>
       </div>
     </div>
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -137,6 +143,13 @@ const packReadyToastDetail = ref("");
 const syncInFlight = ref(false);
 const pendingDownloadPrompt = ref(false);
 const largePackWarning = ref<OfflinePackSize | null>(null);
+const warningOverlay = ref<HTMLElement>();
+watch(warningOverlay, overlay => {
+  if (overlay instanceof HTMLDialogElement) {
+    overlay.showModal();
+    overlay.querySelector<HTMLButtonElement>(".button-secondary")?.focus();
+  }
+}, { flush: "post" });
 const auth = getAuthState();
 const route = useRoute();
 const retryStatus = activeCheckoutRetryStatus;
@@ -477,6 +490,7 @@ const handleLargePackWarning = (event: Event) => {
 };
 
 const resolveLargeWarning = (confirmed: boolean) => {
+  if (warningOverlay.value instanceof HTMLDialogElement) warningOverlay.value.close();
   largePackWarning.value = null;
   if (largeWarningTimer !== null) window.clearTimeout(largeWarningTimer);
   largeWarningTimer = null;
@@ -592,5 +606,36 @@ onScopeDispose(() => {
   .offline-workflow-status { align-items: flex-start; }
   .offline-sync-button { flex-shrink: 0; }
   .offline-pack-ready-toast { right: 1rem; width: calc(100vw - 2rem); }
+}
+dialog.offline-pack-large-overlay {
+  box-sizing: border-box;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+dialog.offline-pack-large-overlay::backdrop { background: rgb(16 16 16 / .34); }
+dialog .version-update-card {
+  box-sizing: border-box;
+  width: min(460px, 100%);
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #0002;
+  font-size: 14px;
+}
+dialog .version-update-eyebrow { display: none; }
+dialog .version-update-card h2 { font-size: 19px; letter-spacing: -.03em; }
+dialog .offline-pack-large-actions { margin-top: 24px; justify-content: flex-end; }
+dialog .offline-pack-large-actions button { min-height: 38px; font-size: 14px; border-radius: 11px; }
+dialog .offline-pack-large-actions kbd {
+  margin-left: 6px;
+  padding: 2px 5px;
+  font: 500 11px/1.25 Inter, sans-serif;
+  border: 1px solid var(--border);
+  border-radius: 5px;
 }
 </style>

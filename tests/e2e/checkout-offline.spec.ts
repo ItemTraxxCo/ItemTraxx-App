@@ -972,6 +972,29 @@ test.describe("prepared offline checkout workflow contract", () => {
     await expect(page.getByText("You're offline. Keep this tab open—do not refresh, close it, log out, or clear browser data until you reconnect.")).toBeVisible();
   });
 
+  test("large offline download warning can be cancelled without losing checkout input", async ({ page }) => {
+    await mockSystemStatus(page);
+    await page.evaluate(() => {
+      localStorage.setItem("itemtraxx:onboarding:v1:tenant_account", new Date().toISOString());
+    });
+    await setTenantAccountSession(page, "workspace-e2e");
+    await navigateApp(page, "/checkout");
+    await expect(page.getByRole("alertdialog", { name: "Download offline pack?" })).toBeVisible();
+    const field = page.getByRole("textbox", { name: "Borrower ID" });
+    await field.fill("STU-100");
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("itemtraxx:offline-pack-large-warning", {
+        detail: { totalRecords: 3200, itemCount: 3000, borrowerCount: 200, maxRecords: 10000, maxBytes: 1048576 },
+      }));
+    });
+    const warning = page.getByRole("alertdialog", { name: "Your inventory and borrower list are large." });
+    await expect(warning.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(warning).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("STU-100");
+  });
+
   test("uses the checkout status bar instead of the Offline Queue toast when buffering an offline checkout", async ({ page, context }) => {
     await mockSystemStatus(page);
     await page.evaluate(() => {
@@ -990,14 +1013,16 @@ test.describe("prepared offline checkout workflow contract", () => {
     if (await consentButton.isVisible()) await consentButton.click();
     await context.setOffline(true);
 
-    await page.getByPlaceholder("Enter borrower ID").fill("STU-100");
+    await page.getByRole("textbox", { name: "Borrower ID" }).fill("STU-100");
     await page.getByRole("button", { name: "Load borrower" }).click();
     await expect(page.getByText("Maya Chen")).toBeVisible();
-    await page.getByPlaceholder("Scan or enter barcode").fill("ITEM-1");
+    await page.getByRole("textbox", { name: "Item barcode" }).fill("ITEM-1");
     await page.getByRole("button", { name: "Add barcode" }).click();
     await page.getByRole("button", { name: "Complete transaction" }).click();
 
     await expect(page.getByRole("region", { name: "Checkout and offline status" })).toBeVisible();
+    await expect(page.getByText("Transaction saved for sync.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download transaction receipt" })).toHaveCount(0);
     await expect(page.locator(".toast-bottom-left")).toHaveCount(0);
     await expect(page.getByText("Transaction processing...")).toHaveCount(0);
   });

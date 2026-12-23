@@ -5,18 +5,20 @@
       class="scanner-modal-backdrop"
       :class="{
         'scanner-modal-backdrop-lab': labPreview,
+        'checkout-scanner': checkoutLayout,
         'scanner-theme-light': themeMode === 'light',
         'scanner-theme-dark': themeMode === 'dark',
       }"
       @click.self="handleClose"
+      @keydown="onScannerKey"
     >
       <div class="scanner-modal-card" role="dialog" aria-modal="true" :aria-label="title">
         <div class="scanner-modal-header">
           <div>
-            <p class="scanner-modal-eyebrow">ItemTraxx Camera Scanner</p>
+            <p v-if="!checkoutLayout" class="scanner-modal-eyebrow">ItemTraxx Camera Scanner</p>
             <h2>{{ title }}</h2>
           </div>
-          <button type="button" class="scanner-icon-button" @click="handleClose">x</button>
+          <button v-if="!checkoutLayout" type="button" class="scanner-icon-button" @click="handleClose">x</button>
         </div>
 
         <div class="scanner-preview-shell">
@@ -51,7 +53,7 @@
           </div>
 
           <div class="scanner-controls">
-            <button type="button" class="button-primary scanner-close-button" @click="handleClose">Close camera</button>
+            <button v-if="!checkoutLayout" type="button" class="button-primary scanner-close-button" @click="handleClose">Close camera</button>
             <button
               type="button"
               class="button-secondary"
@@ -77,6 +79,10 @@
             >
               Scan
             </button>
+            <button v-if="checkoutLayout" ref="closeButton" type="button" class="button-primary scanner-close-button"
+              aria-keyshortcuts="Escape" @click="handleClose">
+              Close camera <kbd aria-hidden="true">Esc</kbd>
+            </button>
           </div>
         </div>
 
@@ -89,7 +95,7 @@
             <p class="scanner-status-copy">{{ statusMessageText }}</p>
           </div>
           <span class="scanner-helper-text">
-            Make sure the barcode is clearly visible, no glares, and well lit.
+            {{ checkoutLayout ? "Keep the barcode in frame and avoid glare." : "Make sure the barcode is clearly visible, no glares, and well lit." }}
           </span>
         </div>
 
@@ -111,7 +117,7 @@
                 v-if="item.removable"
                 type="button"
                 class="chip-button"
-                @click="emit('removeHistoryItem', item.id)"
+                @click="removeHistory(item.id)"
               >
                 Remove
               </button>
@@ -135,6 +141,7 @@ const props = withDefaults(defineProps<{
   autoCloseOnScan?: boolean;
   autoAcceptOnScan?: boolean;
   labPreview?: boolean;
+  checkoutLayout?: boolean;
   scanHistoryItems?: ScannerHistoryItem[];
 }>(), {
   autoCloseOnScan: true,
@@ -148,6 +155,7 @@ const emit = defineEmits<{
   scanned: [event: ScannerScanEvent];
   status: [event: ScannerStatusEvent];
   removeHistoryItem: [id: string];
+  undo: [];
 }>();
 
 const {
@@ -199,6 +207,35 @@ const handleClose = () => {
   clearCloseTimer();
   emit("update:modelValue", false);
 };
+
+const closeButton = ref<HTMLButtonElement>();
+watch(closeButton, button => {
+  if (props.checkoutLayout) button?.focus({ preventScroll: true });
+}, { flush: "post" });
+
+function removeHistory(id: string) {
+  if (props.checkoutLayout) closeButton.value?.focus({ preventScroll: true });
+  emit("removeHistoryItem", id);
+}
+
+function onScannerKey(event: KeyboardEvent) {
+  if (!props.checkoutLayout || event.isComposing) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    handleClose();
+  } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+    event.preventDefault();
+    emit("undo");
+  } else if (event.key === "Tab") {
+    const buttons = (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button:enabled");
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+}
 
 const scanHistoryItems = computed(() => {
   if (props.mode === "borrower") return [];
@@ -594,4 +631,63 @@ onUnmounted(() => {
 }
 
 
+.checkout-scanner { background: rgb(16 16 16 / .34); }
+.checkout-scanner .scanner-modal-card {
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #0002;
+}
+.checkout-scanner .scanner-modal-header h2 { font-size: 19px; letter-spacing: -.03em; margin: 0; }
+.checkout-scanner .scanner-preview-frame, .checkout-scanner .scanner-video {
+  height: clamp(150px, 37dvh, 320px);
+  min-height: 0;
+  border-radius: 11px;
+}
+.checkout-scanner .scanner-controls { gap: 8px; }
+.checkout-scanner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 11px;
+  min-height: 38px;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 14px;
+}
+.checkout-scanner .scanner-close-button { margin-left: auto; }
+.checkout-scanner kbd {
+  font: 500 11px/1.25 Inter, sans-serif;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 5px;
+}
+.checkout-scanner :is(.scanner-detected-card, .scanner-history-card, .scanner-status-pill) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.checkout-scanner .scanner-history-card { font-size: 14px; }
+.checkout-scanner .checkout-inline-list { list-style: none; margin: 0; padding: 0; max-height: 24dvh; overflow: auto; }
+.checkout-scanner .checkout-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.checkout-scanner .tag { margin-left: auto; border: 0; background: none; padding: 0; font-size: 13px; }
+.checkout-scanner .chip-button { border: 0; padding: 0 6px; font-size: 13px; background: none; color: var(--muted); }
+.checkout-scanner .chip-button:hover { color: var(--danger); }
+@media (max-width: 580px) {
+  .checkout-scanner .scanner-modal-card { padding: 16px; }
+  .checkout-scanner .scanner-controls button { flex: 1 1 auto; padding: 0 8px; }
+  .checkout-scanner .scanner-close-button { flex-basis: 100%; }
+}
 </style>

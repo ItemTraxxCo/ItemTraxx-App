@@ -101,7 +101,10 @@ test("individual directories show loans and the admin pages fit a phone", async 
     await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
     if (path === "/items") await expect(page.getByRole("row").filter({hasText:"Sony"})).toContainText("Maya Ellis");
     if (path === "/borrowers") await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
-    if (path === "/settings") await expect(page.getByText("Manage passkeys")).toBeVisible();
+    if (path === "/settings") {
+      await expect(page.getByText("Manage passkeys")).toBeVisible();
+      await expect(page.locator(".offline-pack-preference-option.is-selected")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
     if (path === "/logs") await expect(page.getByRole("columnheader", { name: "Tenant Account" })).toHaveCount(0);
     if (path === "/item-status") {
       await page.getByRole("button", {name: "Status history"}).click();

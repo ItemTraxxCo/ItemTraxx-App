@@ -751,7 +751,7 @@ html:has(.manager) {
 .manager .security-row li { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
 .manager .personal-settings .offline-pack-settings { margin: 0; }
 .manager .personal-settings .offline-pack-settings .admin-section-copy { display: block; margin-top: 8px; }
-.manager .personal-settings .offline-pack-preference-option {
+.manager .personal-settings .offline-pack-settings .offline-pack-preference-option {
   padding: 4px 0;
   background: transparent;
   border: 0;

@@ -146,7 +146,9 @@
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
             <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
-            <td data-session-replay-mask>{{ item.checked_out_by ? borrowerNames.get(item.checked_out_by) || "—" : "—" }}</td>
+            <td data-session-replay-mask>
+              <span class="loan-holder">{{ item.checked_out_by ? borrowerNames.get(item.checked_out_by) || "—" : "—" }}</span>
+            </td>
             <td>
               <span class="serial-number">
                 {{ item.serial_number || "-" }}
@@ -1082,6 +1084,12 @@ if(route){
   justify-content: space-between;
   margin-top: 0.35rem;
   font-size: 0.75rem;
+}
+
+.loan-holder {
+  display: block;
+  width: 128px;
+  overflow-wrap: anywhere;
 }
 
 .item-notes-cell {

@@ -6,8 +6,9 @@
       <div class="spread">
         <h1>Borrowers</h1>
         <div class="admin-toolbar-actions">
+          <button v-if="!archives" :aria-pressed="bulkMode" @click="toggleBulkMode">{{ bulkMode ? "Done" : "Select" }}</button>
           <button v-if="!archives" @click="router.replace({query:{...route.query,export:'1'}})">Export</button>
-          <button class="button-primary" @click="creating=true">+ Add borrower</button>
+          <button class="button-primary" aria-label="+ Add borrower" @click="creating=true"><Glyph name="plus" /> Add borrower</button>
         </div>
       </div>
       <p class="directory-count">{{ isLoading ? "…" : borrowers.length }} active · {{ isLoadingArchived ? "…" : archivedBorrowers.length }} archived</p>
@@ -63,12 +64,8 @@
 
       <div class="form-grid-2 directory-filters">
         <label>
-          Search borrowers
-          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search by name, borrower ID, or email" />
+          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search borrowers" />
         </label>
-        <button v-if="!archives" type="button" @click="toggleBulkMode">
-          {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
-        </button>
         <RouterLink class="button-link" :to="archives ? route.path : {path:route.path,query:{archives:'1'}}">
           {{ archives ? "Show active" : "Show archived" }}
         </RouterLink>
@@ -81,13 +78,13 @@
       </div>
 
       <p v-if="isLoading" class="muted">Loading borrowers…</p>
-      <p v-else class="muted">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
+      <p class="visually-hidden" role="status">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
         :name="bulkMode ? 'admin-borrowers-table-bulk' : 'admin-borrowers-table'"
         :loading="isLoading"
         variant="table"
         :rows="6"
-        :columns="bulkMode ? 5 : 4"
+        :columns="borrowerFixtureHeaders.length + (bulkMode ? 1 : 0)"
         action-column
         label="Loading borrowers"
       >
@@ -120,12 +117,13 @@
                 </th>
                 <th>Name</th>
                 <th>Borrower ID</th>
+                <th>Checked out</th>
                 <th v-if="!isIndividualAccount">Tenant Accounts</th>
-                <th>Details</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(item, index) in filteredBorrowers" :key="item.id" :data-record="item.id" tabindex="0"
+            @keydown.space.self.prevent="!bulkMode && openDetails(item)"
             @keydown.enter.self="!bulkMode && openDetails(item)"
             @click="!bulkMode && !($event.target as Element).closest('button,input,a') && openDetails(item)">
                 <td v-if="bulkMode">
@@ -138,15 +136,11 @@
                 </td>
                 <td data-session-replay-mask>{{ borrowerDisplayName(item) }}</td>
                 <td data-session-replay-mask>{{ item.borrower_id }}</td>
+                <td>{{ checkoutCounts ? (checkoutCounts.get(item.id) || 0) + (checkoutCounts.get(item.id) === 1 ? " item" : " items") : "—" }}</td>
                 <td v-if="!isIndividualAccount">
                   <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(item)">
                     {{ scopedAccountsLabel(item) }}
                   </span>
-                </td>
-                <td>
-                  <div class="admin-actions">
-                    <button type="button" @click="openDetails(item)">Details</button>
-                  </div>
                 </td>
               </tr>
             </tbody>
@@ -279,6 +273,8 @@
 </template>
 
 <script setup lang="ts">
+import Glyph from "../../../components/manager/Glyph.vue";
+import { fetchItem } from "../../../services/itemService";
 import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
 const confirmation = ref<InstanceType<typeof ConfirmAction>>();
 import TextField from "../../../components/manager/TextField.vue";
@@ -357,7 +353,23 @@ const lastSelectedIndex = ref<number | null>(null);
 const showBulkAccessModal = ref(false);
 const bulkAccessMode = ref<"" | "all" | "restricted">("");
 const bulkAccessProfileIds = ref<string[]>([]);
-const borrowerFixtureHeaders = ["Name", "Borrower ID", "Tenant Accounts", "Details"];
+const checkoutCounts = ref<Map<string, number> | null>(null);
+watch(borrowers, async (rows, _, cleanup) => {
+  checkoutCounts.value = null;
+  if (!rows.length) return;
+  let stale = false;
+  cleanup(() => { stale = true; });
+  try {
+    const inventory = await fetchItem();
+    if (stale) return;
+    const counts = new Map<string, number>();
+    for (const { checked_out_by: id, status } of inventory) {
+      if (id && status === "checked_out") counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    checkoutCounts.value = counts;
+  } catch { /* Missing counts must not be presented as zero. */ }
+});
+const borrowerFixtureHeaders = ["Name", "Borrower ID", "Checked out", ...(isIndividualAccount.value ? [] : ["Tenant accounts"])];
 const borrowerBulkFixtureHeaders = ["Select", ...borrowerFixtureHeaders];
 const archivedBorrowerFixtureHeaders = ["Name", "Borrower ID", ""];
 const isBoneyardCapture =

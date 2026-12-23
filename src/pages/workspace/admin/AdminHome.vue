@@ -2,7 +2,7 @@
   <main class="page overview">
     <div class="spread">
       <h1>{{ isIndividualAccount ? "My inventory" : "Workspace overview" }}</h1>
-      <RouterLink v-if="isIndividualAccount" class="button-link" to="/checkout">Back to checkout</RouterLink>
+      <RouterLink v-if="isIndividualAccount" class="button-link button-primary checkout-link" to="/checkout"><Glyph name="back"/> Back to checkout</RouterLink>
     </div>
     <div class="counts">
       <RouterLink v-for="s in stats" :key="s.label" :to="managerPath(s.path)">
@@ -71,6 +71,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import { activityTime as when } from "../../../components/manager/activityTime";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useManagerContext } from "../../../composables/useManagerContext";
@@ -114,12 +115,6 @@ function activityLabel(action: string) {
   if (action === "checkout") return "Checked out to";
   if (action === "return") return "Returned by";
   return formatActionLabel(action) + " ·";
-}
-function when(value: string) {
-  const d = new Date(value);
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : d.toLocaleDateString();
 }
 async function load() {
   loading.value = true;

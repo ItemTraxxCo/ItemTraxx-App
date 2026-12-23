@@ -205,7 +205,7 @@ test.describe("Workspace admin notification bell", () => {
     await page.getByRole("link", { name: "2 items need status follow-up." }).click();
 
     await expect(page).toHaveURL(/\/admin\/item-status$/);
-    await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Item status", exact: true })).toBeVisible();
   });
 
   test("a failed load offers Retry and recovers", async ({ page }) => {

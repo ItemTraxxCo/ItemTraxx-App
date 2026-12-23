@@ -4,6 +4,7 @@ import {
   mockSystemStatus,
   mockUnauthenticatedSession,
   navigateApp,
+  seedCookieConsent,
   setIndividualAccountSession,
   setWorkspaceAdminSession,
 } from "./helpers/testHarness";
@@ -106,7 +107,8 @@ test.describe("admin settings device sessions repro", () => {
     await expect(page.getByText("This device", { exact: true })).toBeVisible();
   });
 
-  test("individual account sessions use account sign-in wording", async ({ page }) => {
+  test("individual account sessions use account sign-in wording", async ({ page, baseURL }) => {
+    await seedCookieConsent(page, baseURL);
     await mockAdminOps(page);
     await page.route(/\/functions(?:\/v1)?\/admin-ops(?:\?.*)?$/, async (route) => {
       const body = route.request().postDataJSON() as { action?: string };
@@ -137,9 +139,11 @@ test.describe("admin settings device sessions repro", () => {
     });
 
     await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("itemtraxx:onboarding:v1:individual_account", new Date().toISOString()));
     await setIndividualAccountSession(page);
     await navigateApp(page, "/account/settings");
 
+    await page.getByText("Manage devices", {exact:true}).click();
     const sessionRow = page.getByRole("row").filter({ hasText: "Personal laptop" });
     await expect(sessionRow).toContainText("Account sign-in");
     await expect(sessionRow).not.toContainText("Admin sign in");

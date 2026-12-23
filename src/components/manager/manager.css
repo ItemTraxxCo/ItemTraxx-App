@@ -626,7 +626,7 @@ html:has(.manager) {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 9px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 .manager .directory-filters label:first-child { flex: 1 1 220px; max-width: 360px; }
 .manager .directory-filters > :is(button,a) { min-height: 36px; }
@@ -634,28 +634,20 @@ html:has(.manager) {
 .manager .directory-list > .muted { margin: 0; font-size: 12px; color: var(--muted); }
 .manager .directory-list .table { margin-top: 0; }
 .manager .directory-list .table-wrap { overflow-x: auto; }
-.manager .directory-list .admin-actions button {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
-  padding: 0 4px;
-  min-height: 24px;
-  font-size: 12px;
-}
 @media (max-width:800px) {
   .manager .directory-filters label:first-child { flex-basis: 100%; max-width: none; }
 }
 .manager .tool-split {
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-  align-items: start;
+  grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+  align-items: stretch;
   margin-top: 20px;
   padding-top: 24px;
   border-top: 1px solid var(--border);
 }
-.manager .tool-split > :first-child { padding-right: 32px; }
+.manager .tool-split > :first-child { padding-right: 36px; }
 .manager .tool-split > :last-child {
-  padding-left: 32px;
+  padding-left: 36px;
   border-left: 1px solid var(--border);
 }
 .manager .tool-split .admin-section-card { margin: 0; gap: 12px; }
@@ -666,4 +658,113 @@ html:has(.manager) {
   .manager .tool-split { display: block; }
   .manager .tool-split > :first-child { padding: 0; }
   .manager .tool-split > :last-child { padding: 24px 0 0; border: 0; }
+}
+
+.manager .checkout-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--text);
+  color: var(--surface);
+}
+.manager .visually-hidden, .personal-settings .offline-pack-preference-options legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.manager .admin-toolbar-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.manager .admin-toolbar-actions .button-primary { display: inline-flex; align-items: center; gap: 8px; }
+.manager .admin-toolbar-actions button[aria-pressed=true] { background: var(--soft); }
+.manager .admin-shell .directory-filters label { margin: 0; }
+.manager .directory-filters label > :is(.scan-field,select) { margin-top: 0; }
+.manager .directory-filters label > input[type=date] { width: 134px; }
+.manager .activity-list { margin-top: 8px; gap: 24px; }
+.manager .activity-filters select { max-width: 148px; }
+.manager .activity-list .table { margin-top: 0; }
+.manager :is(.directory-list,.activity-list) .table { border-top: 1px solid var(--border); }
+.manager .table thead th { font-size: 12px; padding-block: 11px; }
+.manager tr[data-record] td { height: 49px; }
+.manager .table .status-label { font-size: 13px; }
+.manager .log-action { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.manager .log-action svg { color: var(--return-color); }
+.manager #history { scroll-margin-top: 80px; }
+.manager .tool-split > * { min-width: 0; align-content: start; }
+.manager .tool-split > form { padding-top: 16px; gap: 18px; }
+.manager .tool-split label, .manager .quick-return-camera-button { font-size: 12px; font-weight: 500; }
+.manager .tool-split textarea { min-height: 150px; }
+.manager .tool-split .admin-section-header .muted { margin: 12px 0 0; }
+.manager .tool-split input[type=file] { padding: 6px 10px; }
+.manager .tool-split button:disabled { opacity: .46; }
+.manager .personal-settings { gap: 0; }
+.manager .personal-settings > h1 { margin-bottom: 28px; }
+.manager .personal-settings > :is(section,.admin-section-card,#offline) {
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 24px 0;
+  max-width: 920px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.manager .personal-settings .admin-summary-grid { margin: 0; gap: 16px 36px; }
+.manager .personal-settings .admin-summary-card { flex-direction: column-reverse; gap: 4px; }
+.manager .personal-settings .muted, .manager .personal-settings .admin-summary-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.manager .personal-settings input[type=number] { display: block; width: 160px; margin-top: 6px; }
+.manager .personal-settings .auth-security-page { margin: 0; padding: 0; width: 100%; max-width: none; }
+.manager .security-row { border-bottom: 1px solid var(--border); }
+.manager .security-row:last-child { border: none; }
+.manager .security-row summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  gap: 12px;
+  padding: 20px 0;
+  list-style: none;
+}
+.manager .security-row summary::-webkit-details-marker { display: none; }
+.manager .security-row summary small, .manager .security-row summary span + span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.manager .security-row summary small { margin-top: 4px; }
+.manager .security-row summary span + span { white-space: nowrap; }
+.manager .security-row summary span + span::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 3px 10px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.manager .security-row[open] summary span + span::after { transform: rotate(225deg); }
+.manager .security-row[open] { padding-bottom: 18px; }
+.manager .security-row label { display: grid; max-width: 420px; gap: 6px; margin-block: 12px; }
+.manager .security-row li { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.manager .personal-settings .offline-pack-settings { margin: 0; }
+.manager .personal-settings .offline-pack-settings .admin-section-copy { display: block; margin-top: 8px; }
+.manager .personal-settings .offline-pack-preference-option {
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  grid-template-columns: 16px 1fr;
+}
+.manager .personal-settings .offline-pack-preference-check { border-radius: 50%; width: 15px; height: 15px; }
+.manager .personal-settings .offline-pack-preference-check svg { display: none; }
+.manager .personal-settings .is-selected .offline-pack-preference-check { box-shadow: inset 0 0 0 3px var(--surface); }
+.manager .personal-settings .offline-pack-preference-copy strong { font-size: 13px; font-weight: 500; }
+.manager .personal-settings .offline-pack-preference-save-button { margin-left: 0; }
+.manager .personal-settings .offline-pack-preference-save-button:disabled { opacity: .46; }
+@media (max-width:800px) {
+  .manager .activity-filters label:has(input[type=date]) { flex: 1 1 122px; }
+  .manager .activity-filters label > input[type=date] { width: 100%; }
+  .manager .security-row input { min-width: 0; max-width: 100%; }
 }

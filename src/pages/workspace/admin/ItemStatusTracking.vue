@@ -5,31 +5,26 @@
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
-      <h1>Item Status Tracking</h1>
-      <p v-if="!featureEnabled" class="error">Item status tracking is disabled.</p>
-      <p v-else class="admin-hero-copy">Track damaged, lost, repair and retired inventory states.</p>
-    </div>
-
-    <div v-if="featureEnabled" class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Current Flagged Items</h2>
-          <p class="admin-section-copy">Filter by status, date range, and free-text search.</p>
-        </div>
-        <div class="admin-toolbar-actions">
+      <div class="spread">
+        <h1>Item status</h1>
+        <div v-if="featureEnabled" class="admin-toolbar-actions">
+          <button type="button" @click="showHistory">Status history</button>
           <button v-if="loadError" type="button" :disabled="isLoading" @click="loadStatusTracking">Retry</button>
           <button type="button" :disabled="isLoading || Boolean(loadError)" @click="exportFlaggedCsv">Export CSV</button>
           <button type="button" :disabled="isLoading || Boolean(loadError)" @click="exportFlaggedPdf">Export PDF</button>
         </div>
       </div>
-      <div class="form-grid-2">
+      <p v-if="!featureEnabled" class="error">Item status tracking is disabled.</p>
+      <p v-else class="admin-hero-copy">Track damaged, lost, repair and retired inventory states.</p>
+    </div>
+
+    <div v-if="featureEnabled" class="card admin-section-card activity-list">
+      <div class="form-grid-2 directory-filters activity-filters">
         <label>
-          Search
-          <TextField v-model="searchQuery" label="Search item status" placeholder="Search by item name, barcode, status, or note" />
+          <TextField v-model="searchQuery" label="Search item status" placeholder="Search item status" />
         </label>
         <label>
-          Status
-          <select v-model="statusFilter">
+          <select aria-label="Status" v-model="statusFilter">
             <option value="all">All statuses</option>
             <option v-for="status in statusOptions" :key="status" :value="status">
               {{ formatItemStatus(status) }}
@@ -60,11 +55,11 @@
       <table class="table">
         <thead>
           <tr>
-            <th>Name</th>
+            <th>Item</th>
             <th>Barcode</th>
             <th>Status</th>
-            <th>Last status change</th>
             <th>Notes</th>
+            <th>Last change</th>
           </tr>
         </thead>
         <tbody>
@@ -78,10 +73,10 @@
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
             <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
-            <td :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
+            <td data-session-replay-mask>{{ item.notes || "-" }}</td>
+            <td class="muted" :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
               {{ formatDate(statusTimestampFor(item)) }}
             </td>
-            <td data-session-replay-mask>{{ item.notes || "-" }}</td>
           </tr>
           <tr v-if="!isLoading && !loadError && filteredFlaggedItems.length === 0">
             <td colspan="5" class="muted">No flagged items.</td>
@@ -97,7 +92,7 @@
     <div v-if="featureEnabled" class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2 id="history">Status History</h2>
+          <h2 id="history" tabindex="-1">Status history</h2>
           <p class="admin-section-copy">Review chronological status changes for inventory.</p>
         </div>
         <div class="admin-toolbar-actions">
@@ -164,6 +159,11 @@
 </template>
 
 <script setup lang="ts">
+function showHistory() {
+  const heading = document.getElementById("history");
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
+}
 import TextField from "../../../components/manager/TextField.vue";
 import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";

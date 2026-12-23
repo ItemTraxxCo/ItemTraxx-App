@@ -31,7 +31,7 @@ test.describe("Protected route smoke tests", () => {
     await expect(page.getByRole("navigation").getByRole("link", { name: "Item status",exact:true })).toBeVisible();
 
     await navigateApp(page, "/admin/item-status");
-    await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Item status", exact: true })).toBeVisible();
   });
 
   test("Item Status Tracking shows loading until its initial settings and history requests finish", async ({ page }, testInfo) => {
@@ -65,7 +65,7 @@ test.describe("Protected route smoke tests", () => {
     await page.goto("/");
     await setWorkspaceAdminSession(page);
     await navigateApp(page, "/admin/item-status");
-    await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Item status", exact: true })).toBeVisible();
     await settingsRequested;
     await expect(page.getByRole("status",{name:"Loading status tracking"})).toBeVisible();
     await expect(page.getByText("Loading status history...")).toBeVisible();

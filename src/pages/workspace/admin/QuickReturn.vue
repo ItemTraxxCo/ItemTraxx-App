@@ -40,7 +40,7 @@
           </li>
         </ul>
       </div>
-      <div class="actions">
+      <div v-if="barcodes.length || barcodeInput.trim() || isSubmitting" class="actions">
         <button
           type="button"
           class="button-primary"

@@ -219,7 +219,7 @@ test.describe("global CSS ownership contracts", () => {
     expect(await notesCell.evaluate((element) => getComputedStyle(element).minWidth)).toBe("220px");
     expect(await hasScopedRule("item-notes-cell")).toBe(true);
 
-    await page.getByRole("button", { name: "Details" }).click();
+    await notesCell.click();
     const notesReadOnly = page.locator(".item-notes-readonly");
     await expect(notesReadOnly).toHaveText("Route-owned note");
     expect(await hasScopedRule("item-notes-readonly")).toBe(true);

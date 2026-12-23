@@ -5,33 +5,27 @@
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
-      <h1>Item Logs</h1>
-      <button v-if="route.query.origin==='home'" class="quiet" @click="router.back()">× Back to Overview</button>
-      <RouterLink v-if="route.query.item||route.query.borrower" :to="route.path">Show all transactions</RouterLink>
-      <Transaction v-if="activeLog" :log="activeLog" @close="activeLog=null"/>
-      <p class="admin-hero-copy">Filter checkout and return activity, then export the current view to PDF and CSV.</p>
-    </div>
-
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>History</h2>
-          <p class="admin-section-copy">Search by action, borrower, item, or date range.</p>
-        </div>
+      <div class="spread">
+        <h1>Item logs</h1>
         <div class="admin-toolbar-actions">
           <button v-if="error" type="button" :disabled="isLoading" @click="loadLogs">Retry</button>
           <button type="button" :disabled="isLoading || Boolean(error)" @click="exportCsv">Export CSV</button>
           <button type="button" :disabled="isLoading || Boolean(error)" @click="exportPdf">Export PDF</button>
         </div>
       </div>
-      <div class="form-grid-2">
+      <button v-if="route.query.origin==='home'" class="quiet" @click="router.back()">× Back to Overview</button>
+      <RouterLink v-if="route.query.item||route.query.borrower" :to="route.path">Show all transactions</RouterLink>
+      <Transaction v-if="activeLog" :log="activeLog" @close="activeLog=null"/>
+      <p class="admin-hero-copy">Filter checkout and return activity, then export the current view to PDF and CSV.</p>
+    </div>
+
+    <div class="card admin-section-card activity-list">
+      <div class="form-grid-2 directory-filters activity-filters">
         <label>
-          Search logs
-          <TextField v-model="searchQuery" label="Search logs" placeholder="Search by action, borrower, item name, or barcode" />
+          <TextField v-model="searchQuery" label="Search logs" placeholder="Search item, barcode or borrower" />
         </label>
         <label>
-          Action
-          <select v-model="actionFilter">
+          <select aria-label="Action" v-model="actionFilter">
             <option value="all">All actions</option>
             <option
               v-for="option in ITEM_LOG_ACTION_OPTIONS"
@@ -51,13 +45,13 @@
           <input v-model="dateTo" type="date" />
         </label>
       </div>
-      <p class="muted">Showing {{ filteredLogs.length }} of {{ logs.length }} log entries.</p>
+      <p class="visually-hidden" role="status">Showing {{ filteredLogs.length }} of {{ logs.length }} log entries.</p>
       <BoneyardSkeleton
         name="admin-item-logs-table"
         :loading="isLoading"
         variant="table"
         :rows="7"
-        :columns="5"
+        :columns="logFixtureHeaders.length"
         label="Loading item logs"
       >
         <template #fixture>
@@ -73,16 +67,23 @@
               <tr>
                 <th>Time</th>
                 <th>Action</th>
-                <th class="tenant-account-column">Tenant Account</th>
+                <th v-if="!isIndividualAccount" class="tenant-account-column">Tenant Account</th>
                 <th>Borrower</th>
                 <th>Item</th>
+                <th>Barcode</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="log in filteredLogs" :key="log.id" :data-record="log.id" tabindex="0" @click="activeLog=log" @keydown.enter="activeLog=log">
-                <td>{{ formatTime(log.action_time) }}</td>
-                <td>{{ formatActionLabel(log.action_type) }}</td>
+                <td :title="formatTime(log.action_time)">{{ activityTime(log.action_time) }}</td>
                 <td>
+                  <span class="log-action">
+                    <Glyph v-if="log.action_type === 'checkout'" name="out" />
+                    <Glyph v-else-if="log.action_type?.includes('return')" name="in" />
+                    {{ log.action_type === "checkout" ? "Checked out" : log.action_type === "return" ? "Returned" : formatActionLabel(log.action_type) }}
+                  </span>
+                </td>
+                <td v-if="!isIndividualAccount">
                   <span class="tenant-account-cell" data-session-replay-mask :title="log.tenant_account?.auth_email || 'Unknown account'">
                     {{ log.tenant_account?.auth_email || "Unknown account" }}
                   </span>
@@ -93,15 +94,11 @@
                   </span>
                   <span v-else class="muted">-</span>
                 </td>
-                <td>
-                  <span v-if="log.item">
-                    {{ log.item.name }} ({{ log.item.barcode }})
-                  </span>
-                  <span v-else class="muted">-</span>
-                </td>
+                <td>{{ log.item?.name || "—" }}</td>
+                <td class="muted">{{ log.item?.barcode || "—" }}</td>
               </tr>
               <tr v-if="!isLoading && !error && !filteredLogs.length">
-                <td colspan="5" class="muted">No logs match your search. If you believe this is an error, please contact support.</td>
+                <td :colspan="logFixtureHeaders.length" class="muted">No logs match your search. If you believe this is an error, please contact support.</td>
               </tr>
             </tbody>
           </table>
@@ -113,6 +110,8 @@
 </template>
 
 <script setup lang="ts">
+import Glyph from "../../../components/manager/Glyph.vue";
+import { activityTime } from "../../../components/manager/activityTime";
 import TextField from "../../../components/manager/TextField.vue";
 import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
@@ -128,7 +127,7 @@ import { useManagerContext } from "../../../composables/useManagerContext";
 import { formatActionLabel, ITEM_LOG_ACTION_OPTIONS } from "../../../utils/actionLabel";
 import { getAuthState } from "../../../store/authState";
 
-const { managerRoot } = useManagerContext();
+const { managerRoot, isIndividualAccount } = useManagerContext();
 
 import Transaction from "../../../components/manager/Transaction.vue";
 const activeLog=ref<ItemLog|null>(null)
@@ -141,7 +140,7 @@ const dateFrom = ref("");
 const dateTo = ref("");
 const auth = getAuthState();
 let requestVersion = 0;
-const logFixtureHeaders = ["Time", "Action", "Tenant Account", "Borrower", "Item"];
+const logFixtureHeaders = computed(() => ["Time", "Action", ...(isIndividualAccount?.value ? [] : ["Tenant Account"]), "Borrower", "Item", "Barcode"]);
 const isBoneyardCapture =
   import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
   new URLSearchParams(window.location.search).has("boneyard");

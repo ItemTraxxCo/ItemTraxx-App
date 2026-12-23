@@ -22,6 +22,7 @@ export function createLayout() {
       { icon: "box", label: "Items", to: managerPath("/items") },
       { icon: "people", label: "Borrowers", to: managerPath("/borrowers") },
       { icon: "log", label: "Item logs", to: managerPath("/logs") },
+      { icon: "scan", label: "Checkout & return", to: "/checkout", hide: !individual.value },
       { icon: "back", label: "Quick return", to: managerPath("/return") },
       {
         icon: "status",
@@ -41,7 +42,6 @@ export function createLayout() {
         to: managerPath("/barcodes"),
         hide: flags.value?.enable_barcode_generator === false,
       },
-      { icon: "scan", label: "Checkout & return", to: "/checkout", hide: !individual.value },
       { icon: "team", label: "Workspace settings", to: "/settings/organization", hide: individual.value },
       {
         icon: "user",

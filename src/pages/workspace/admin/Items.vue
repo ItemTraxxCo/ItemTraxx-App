@@ -7,8 +7,9 @@
         <h1>Items</h1>
         <div class="admin-toolbar-actions">
           <RouterLink v-if="layoutConfig?.flags.value?.enable_bulk_item_import !== false" class="button-link" :to="managerPath('/item-import')">Bulk import</RouterLink>
+          <button v-if="!archives" :aria-pressed="bulkMode" @click="toggleBulkMode">{{ bulkMode ? "Done" : "Select" }}</button>
           <button v-if="!archives" @click="router.replace({query:{...route.query,export:'1'}})">Export</button>
-          <button class="button-primary" @click="creating=true">+ Add item</button>
+          <button class="button-primary" aria-label="+ Add item" @click="creating=true"><Glyph name="plus" /> Add item</button>
         </div>
       </div>
       <p class="directory-count">{{ isLoading ? "…" : items.length }} active · {{ isLoadingArchived ? "…" : archivedItem.length }} archived</p>
@@ -80,21 +81,16 @@
 
       <div class="form-grid-2 directory-filters">
         <label>
-          Search items
-          <TextField v-model="searchQuery" label="Search items" placeholder="Search by name, barcode, serial, status, or notes" />
+          <TextField v-model="searchQuery" label="Search items" placeholder="Search items" />
         </label>
         <label>
-          Filter status
-          <select v-model="statusFilter">
+          <select aria-label="Filter status" v-model="statusFilter">
             <option value="all">All statuses</option>
             <option v-for="option in statusOptions" :key="option" :value="option">
               {{ formatItemStatus(option) }}
             </option>
           </select>
         </label>
-        <button v-if="!archives" type="button" @click="toggleBulkMode">
-          {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
-        </button>
         <RouterLink class="button-link" :to="archives ? route.path : {path:route.path,query:{archives:'1'}}">
           {{ archives ? "Show active" : "Show archived" }}
         </RouterLink>
@@ -111,7 +107,7 @@
         <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
       </div>
 
-      <p class="muted">Showing {{ filteredItem.length }} of {{ items.length }} items.</p>
+      <p class="visually-hidden" role="status">Showing {{ filteredItem.length }} of {{ items.length }} items.</p>
       <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="7" label="Loading items" />
       <div v-else class="table-wrap">
       <table class="table">
@@ -125,17 +121,18 @@
                 aria-label="Select all items"
               />
             </th>
-            <th>Name</th>
+            <th>Item</th>
             <th>Barcode</th>
-            <th>Serial</th>
             <th>Status</th>
+            <th>Borrower</th>
+            <th>Serial</th>
             <th>Notes</th>
             <th v-if="!isIndividualAccount">Tenant Accounts</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(item, index) in filteredItem" :key="item.id" :data-record="item.id" tabindex="0"
+            @keydown.space.self.prevent="!bulkMode && openDetails(item)"
             @keydown.enter.self="!bulkMode && openDetails(item)"
             @click="!bulkMode && !($event.target as Element).closest('button,input,a') && openDetails(item)">
             <td v-if="bulkMode">
@@ -148,22 +145,18 @@
             </td>
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
+            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
+            <td data-session-replay-mask>{{ item.checked_out_by ? borrowerNames.get(item.checked_out_by) || "—" : "—" }}</td>
             <td>
               <span class="serial-number">
                 {{ item.serial_number || "-" }}
               </span>
             </td>
-            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
             <td class="item-notes-cell" data-session-replay-mask>{{ item.notes || "-" }}</td>
             <td v-if="!isIndividualAccount">
               <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(item)">
                 {{ scopedAccountsLabel(item) }}
               </span>
-            </td>
-            <td>
-              <div class="admin-actions">
-                <button type="button" class="link" @click="openDetails(item)">Details</button>
-              </div>
             </td>
           </tr>
           <tr v-if="!error && filteredItem.length === 0">
@@ -355,6 +348,9 @@
 </template>
 
 <script setup lang="ts">
+import Glyph from "../../../components/manager/Glyph.vue";
+import { fetchBorrowers } from "../../../services/borrowerService";
+import { borrowerDisplayName } from "../../../utils/borrowerName";
 import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
 const confirmation = ref<InstanceType<typeof ConfirmAction>>();
 import TextField from "../../../components/manager/TextField.vue";
@@ -661,6 +657,21 @@ import Dialog from "../../../components/manager/Dialog.vue"
 import {useLayout} from "../../../components/manager/layout"
 import {fetchItemByBarcode,submitCheckoutReturn} from "../../../services/checkoutService"
 const layoutConfig=useLayout()
+const borrowerNames = ref(new Map<string, string>());
+const directoryAuth = getAuthState();
+watch([items, () => directoryAuth.userId, () => directoryAuth.workspaceContextId, () => directoryAuth.isAuthenticated],
+  async ([rows, user, workspace, signedIn], previous, cleanup) => {
+    borrowerNames.value = new Map();
+    if (!signedIn || user !== previous[1] || workspace !== previous[2]) return;
+    const ids = new Set(rows.map(row => row.checked_out_by).filter(Boolean));
+    if (!ids.size) return;
+    let stale = false;
+    cleanup(() => { stale = true; });
+    try {
+      const people = await fetchBorrowers();
+      if (!stale) borrowerNames.value = new Map(people.filter(p => ids.has(p.id)).map(p => [p.id, borrowerDisplayName(p)]));
+    } catch { /* Keep inventory usable when the borrower directory is unavailable. */ }
+  });
 watch(items, rows => {
   if (layoutConfig) layoutConfig.counts.box = rows.length;
 });

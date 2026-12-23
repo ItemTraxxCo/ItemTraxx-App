@@ -1,181 +1,154 @@
 <template>
-  <div class="page admin-shell">
-    <div class="admin-hero">
-      <div class="page-nav-left">
-        <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
-      </div>
-      <h1>Account Settings</h1>
-      <p class="admin-hero-copy">Configure your checkout defaults and manage active account sessions.</p>
-      <p><template v-if="!isIndividualAccount"> · <RouterLink class="button-link" to="/admin/settings/sso">Enterprise SSO</RouterLink></template></p>
-      <div class="admin-summary-grid">
-        <div class="admin-summary-card">
-          <strong>{{ checkoutDueHours }}</strong>
-          <span>Due window (hours)</span>
-        </div>
-        <div class="admin-summary-card">
-          <strong>{{ isSessionLoading ? "…" : sessions.length }}</strong>
-          <span>Active devices</span>
-        </div>
-      </div>
-    </div>
-
-    <div id="offline"><OfflinePackSettings /></div>
-    <details class="security-section" @toggle="securityOpen=($event.target as HTMLDetailsElement).open">
-      <summary>Account security</summary>
-      <AccountSecurity v-if="securityOpen" embedded/>
-    </details>
-
+  <div class="page admin-shell personal-settings">
+    <h1>Account settings</h1>
+    <section class="profile-summary">
+      <h2 data-session-replay-mask>{{ auth.email || "My inventory" }}</h2>
+      <p class="muted">Individual account</p>
+    </section>
     <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Account Overview</h2>
+          <h2>Account overview</h2>
           <p class="admin-section-copy">Review how this workspace is classified for billing and support.</p>
         </div>
       </div>
-      <div class="admin-summary-grid">
+      <p v-if="loadingSettings" class="muted" role="status">Loading account…</p>
+      <div v-else class="admin-summary-grid">
         <div class="admin-summary-card">
           <strong>{{ accountCategoryLabel }}</strong>
-          <span>Account Category</span>
+          <span>Account category</span>
         </div>
         <div class="admin-summary-card">
           <strong>{{ planLabel }}</strong>
           <span>Assigned plan</span>
         </div>
         <div v-if="isIndividualAccount" class="admin-summary-card">
-          <strong>{{ activeItems }} / {{ maxItems ?? "Unlimited" }}</strong>
+          <strong>{{ activeItems == null ? "—" : activeItems + " / " + (maxItems ?? "Unlimited") }}</strong>
           <span>Active items</span>
         </div>
         <div v-if="isIndividualAccount" class="admin-summary-card">
-          <strong>{{ activeBorrowers }} / {{ maxBorrowers ?? "Unlimited" }}</strong>
+          <strong>{{ activeBorrowers == null ? "—" : activeBorrowers + " / " + (maxBorrowers ?? "Unlimited") }}</strong>
           <span>Active borrowers</span>
         </div>
       </div>
-      <p class="muted account-overview-copy">
-        {{
-          accountCategory === "individual"
-            ? "Account category: Individual"
-            : accountCategory === "workspace" || accountCategory === "education" || accountCategory === "custom"
-              ? "Account category: Workspace"
-              : "Account plan metadata has not been configured for this account. If you believe this is an error, please contact support."
-        }}
-      </p>
     </div>
-
+    <section class="security-list">
+      <h2>Account security</h2>
+      <AccountSecurity embedded compact />
+      <details class="security-row">
+        <summary>
+          <span>Active devices<small>{{ isSessionLoading ? "Checking devices…" : sessionError ? "Devices unavailable" : sessions.length + " signed in" }}</small></span>
+          <span>Manage devices</span>
+        </summary>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Device</th>
+                <th>Login method</th>
+                <th>Login flow</th>
+                <th>Location</th>
+                <th>Last seen</th>
+                <th>Signed in</th>
+                <th>Status</th>
+                <th class="session-actions-header">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="session in sessions" :key="session.id">
+                <td>{{ session.device_label || "Unknown device" }}</td>
+                <td>{{ formatLoginMethod(session.login_method, session.login_location) }}</td>
+                <td>{{ formatLoginLocation(session.login_location) }}</td>
+                <td>{{ formatGeneralLocation(session.general_location) }}</td>
+                <td>{{ formatDate(session.last_seen_at) }}</td>
+                <td>{{ formatDate(session.created_at) }}</td>
+                <td>{{ session.is_current ? "Current" : "Active" }}</td>
+                <td class="session-actions-cell">
+                  <div v-if="!session.is_current" class="session-actions">
+                    <button
+                      type="button"
+                      class="session-menu-trigger"
+                      :aria-label="`Open actions for ${session.device_label || 'Unknown device'}`"
+                      aria-haspopup="menu"
+                      :aria-expanded="openSessionMenuId === session.id"
+                      :aria-controls="`session-menu-${session.id}`"
+                      :disabled="isSessionSaving"
+                      @click.stop="toggleSessionMenu(session.id)"
+                      @keydown.esc.stop="closeSessionMenu"
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <circle cx="10" cy="4" r="1.5" />
+                        <circle cx="10" cy="10" r="1.5" />
+                        <circle cx="10" cy="16" r="1.5" />
+                      </svg>
+                    </button>
+                    <div
+                      v-if="openSessionMenuId === session.id"
+                      :id="`session-menu-${session.id}`"
+                      class="session-menu"
+                      role="menu"
+                      @click.stop
+                    >
+                      <button
+                        type="button"
+                        class="session-menu-item session-menu-item--danger"
+                        role="menuitem"
+                        :disabled="isSessionSaving"
+                        @click="handleRevokeSession(session)"
+                      >
+                        Revoke device
+                      </button>
+                    </div>
+                  </div>
+                  <span v-else class="session-current-action">This device</span>
+                </td>
+              </tr>
+              <tr v-if="isSessionLoading" role="status">
+                <td colspan="8" class="muted">Loading active devices...</td>
+              </tr>
+              <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
+                <td colspan="8" class="muted">No active sessions found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="form-actions session-bulk-actions">
+          <button
+            type="button"
+            class="session-bulk-revoke"
+            :disabled="isSessionSaving || !removableSessions.length"
+            @click="handleSignOutAllOthers"
+          >
+            Sign out all other devices
+          </button>
+        </div>
+        <p v-if="sessionError" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ sessionError }}</p>
+        <p v-if="sessionSuccess" class="success" v-app-toast-message>{{ sessionSuccess }}</p>
+      </details>
+    </section>
     <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Checkout Policy</h2>
+          <h2>Checkout policy</h2>
           <p class="admin-section-copy">Set the default checkout due window.</p>
         </div>
       </div>
-      <form class="form" @submit.prevent="handleSave">
+      <form class="form" novalidate @submit.prevent="handleSave">
         <label>
           Checkout due limit (hours)
           <input v-model.number="checkoutDueHours" type="number" min="1" max="720" step="1" />
         </label>
-        <p class="muted">This value is used for overdue notifications.</p>
+        <p class="muted">Default time before a checkout is overdue.</p>
         <div class="form-actions">
           <button type="submit" class="button-primary" :disabled="isSaving">Save settings</button>
-          <button type="button" :disabled="isSaving" @click="loadSettings">Reload Settings</button>
+          <button type="button" :disabled="isSaving" @click="loadSettings">Reload settings</button>
         </div>
       </form>
       <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Active Devices</h2>
-          <p class="admin-section-copy">Review active sessions for your account and remotely sign out devices.</p>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Device</th>
-              <th>Login method</th>
-              <th>Login flow</th>
-              <th>Location</th>
-              <th>Last seen</th>
-              <th>Signed in</th>
-              <th>Status</th>
-              <th class="session-actions-header">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="session in sessions" :key="session.id">
-              <td>{{ session.device_label || "Unknown device" }}</td>
-              <td>{{ formatLoginMethod(session.login_method, session.login_location) }}</td>
-              <td>{{ formatLoginLocation(session.login_location) }}</td>
-              <td>{{ formatGeneralLocation(session.general_location) }}</td>
-              <td>{{ formatDate(session.last_seen_at) }}</td>
-              <td>{{ formatDate(session.created_at) }}</td>
-              <td>{{ session.is_current ? "Current" : "Active" }}</td>
-              <td class="session-actions-cell">
-                <div v-if="!session.is_current" class="session-actions">
-                  <button
-                    type="button"
-                    class="session-menu-trigger"
-                    :aria-label="`Open actions for ${session.device_label || 'Unknown device'}`"
-                    aria-haspopup="menu"
-                    :aria-expanded="openSessionMenuId === session.id"
-                    :aria-controls="`session-menu-${session.id}`"
-                    :disabled="isSessionSaving"
-                    @click.stop="toggleSessionMenu(session.id)"
-                    @keydown.esc.stop="closeSessionMenu"
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true">
-                      <circle cx="10" cy="4" r="1.5" />
-                      <circle cx="10" cy="10" r="1.5" />
-                      <circle cx="10" cy="16" r="1.5" />
-                    </svg>
-                  </button>
-                  <div
-                    v-if="openSessionMenuId === session.id"
-                    :id="`session-menu-${session.id}`"
-                    class="session-menu"
-                    role="menu"
-                    @click.stop
-                  >
-                    <button
-                      type="button"
-                      class="session-menu-item session-menu-item--danger"
-                      role="menuitem"
-                      :disabled="isSessionSaving"
-                      @click="handleRevokeSession(session)"
-                    >
-                      Revoke device
-                    </button>
-                  </div>
-                </div>
-                <span v-else class="session-current-action">This device</span>
-              </td>
-            </tr>
-            <tr v-if="isSessionLoading" role="status">
-              <td colspan="8" class="muted">Loading active devices...</td>
-            </tr>
-            <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
-              <td colspan="8" class="muted">No active sessions found.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="form-actions session-bulk-actions">
-        <button
-          type="button"
-          class="session-bulk-revoke"
-          :disabled="isSessionSaving || !removableSessions.length"
-          @click="handleSignOutAllOthers"
-        >
-          Sign out all other devices
-        </button>
-      </div>
-      <p v-if="sessionError" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ sessionError }}</p>
-      <p v-if="sessionSuccess" class="success" v-app-toast-message>{{ sessionSuccess }}</p>
-    </div>
-
+    <div id="offline"><OfflinePackSettings /></div>
     <div v-if="toastMessage" class="toast">
       <div class="toast-title">{{ toastTitle }}</div>
       <div class="toast-body">{{ toastMessage }}</div>
@@ -186,9 +159,10 @@
 <script setup lang="ts">
 import {defineAsyncComponent} from "vue"
 const AccountSecurity=defineAsyncComponent(()=>import("../../AccountSecurity.vue"))
-const securityOpen=ref(false)
+const loadingSettings = ref(true);
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+import { getAuthState } from "../../../store/authState";
+const auth = getAuthState();
 import OfflinePackSettings from "../../../components/OfflinePackSettings.vue";
 import { useManagerContext } from "../../../composables/useManagerContext";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
@@ -202,7 +176,7 @@ import {
   type WorkspaceSettingsPayload,
 } from "../../../services/adminOpsService";
 
-const { isIndividualAccount, managerRoot } = useManagerContext();
+const { isIndividualAccount } = useManagerContext();
 
 const isSaving = ref(false);
 const error = ref("");
@@ -375,7 +349,9 @@ const loadSettings = async () => {
     const settings = await fetchWorkspaceSettings();
     applySettings(settings);
   } catch (err) {
-    error.value = toUserFacingErrorMessage(err, "Unable to load tenant settings.");
+    error.value = toUserFacingErrorMessage(err, "Unable to load account settings.");
+  } finally {
+    loadingSettings.value = false;
   }
 };
 
@@ -383,7 +359,7 @@ const handleSave = async () => {
   error.value = "";
   success.value = "";
   const nextHours = Number(checkoutDueHours.value);
-  if (!Number.isFinite(nextHours) || nextHours < 1 || nextHours > 720) {
+  if (!Number.isInteger(nextHours) || nextHours < 1 || nextHours > 720) {
     showToast("Invalid input", "Checkout due limit must be between 1 and 720 hours.");
     return;
   }
@@ -393,7 +369,7 @@ const handleSave = async () => {
     const saved = await updateWorkspaceSettings({ checkout_due_hours: Math.round(nextHours) });
     applySettings(saved);
     success.value = "Settings saved.";
-    showToast("Saved", "Tenant settings updated.");
+    showToast("Saved", "Account settings updated.");
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to save tenant settings.");
     showToast("Save failed", error.value);

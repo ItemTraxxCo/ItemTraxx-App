@@ -1,14 +1,18 @@
 <template>
-  <main class="page auth-security-page">
+  <component :is="compact ? 'div' : 'main'" class="page auth-security-page">
     <button v-if="!embedded" type="button" class="back-link" @click="router.back()">Back</button>
     <header v-if="!embedded">
       <h1>Account security</h1>
       <p>Manage the security methods attached to your ItemTraxx account.</p>
     </header>
 
-    <section class="card">
-      <h2>Sign-in email</h2>
-      <p>Current email: <strong data-session-replay-mask>{{ authState.email || "Unavailable" }}</strong></p>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Sign-in email<small data-session-replay-mask>{{ authState.email || "Unavailable" }}</small></span>
+        <span>Change email</span>
+      </summary>
+      <h2 v-else>Sign-in email</h2>
+      <p v-if="!compact">Current email: <strong data-session-replay-mask>{{ authState.email || "Unavailable" }}</strong></p>
       <p>We’ll send an approval link to your current address, then a verification link to the new address. The change takes effect after both addresses approve it.</p>
       <form class="email-change-form" @submit.prevent="requestEmailChange">
         <label>
@@ -19,10 +23,14 @@
           {{ isRequestingEmailChange ? "Sending…" : "Send approval link" }}
         </button>
       </form>
-    </section>
+    </component>
 
-    <section class="card">
-      <h2>Passkeys</h2>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Passkeys<small data-session-replay-mask>{{ passkeys.length + (passkeys.length === 1 ? " passkey" : " passkeys") }}</small></span>
+        <span>Manage passkeys</span>
+      </summary>
+      <h2 v-else>Passkeys</h2>
       <p>Use Face ID, Touch ID, Windows Hello, or a hardware security key.</p>
       <label>Passkey name <input v-model="passkeyName" maxlength="80" placeholder="iCloud Keychain" /></label>
       <label v-if="authState.role === 'super_admin'">
@@ -49,10 +57,14 @@
         </li>
       </ul>
       <p v-if="!passkeys.length" class="muted">No passkeys registered.</p>
-    </section>
+    </component>
 
-    <section class="card">
-      <h2>Authenticator app (TOTP)</h2>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Authenticator app (TOTP)<small data-session-replay-mask>{{ twoFactorEnabled ? "Enabled" : "Not set up" }}</small></span>
+        <span>Manage authenticator</span>
+      </summary>
+      <h2 v-else>Authenticator app (TOTP)</h2>
       <label>Current password <input v-model="password" type="password" autocomplete="current-password" /></label>
       <button v-if="!twoFactorEnabled" :disabled="busy || !password" @click="beginTwoFactor">Set up authenticator</button>
       <template v-if="totpUri">
@@ -81,7 +93,7 @@
         <p>Each code works once. Store them somewhere secure.</p>
         <code v-for="code in backupCodes" :key="code" data-session-replay-mask>{{ code }}</code>
       </div>
-    </section>
+    </component>
 
     <section v-if="!embedded" class="card">
       <h2>Sessions</h2>
@@ -99,11 +111,11 @@
 
     <p v-if="message" class="success" v-app-toast-message>{{ message }}</p>
     <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
-  </main>
+  </component>
 </template>
 
 <script setup lang="ts">
-const props=defineProps<{embedded?:boolean}>()
+const props=defineProps<{embedded?:boolean; compact?:boolean}>()
 import { onMounted, ref } from "vue";
 import QRCode from "qrcode";
 import { useRouter } from "vue-router";

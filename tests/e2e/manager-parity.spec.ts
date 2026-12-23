@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   mockManagerLayout,
   mockAdminOps, mockBorrowerEncryptionMode, mockSystemStatus, mockUnauthenticatedSession,
-  navigateApp, seedCookieConsent, setWorkspaceAdminSession,
+  navigateApp, seedCookieConsent, setIndividualAccountSession, setWorkspaceAdminSession,
 } from "./helpers/testHarness";
 
 test.beforeEach(async ({page, baseURL}) => {
@@ -80,4 +80,35 @@ test("barcode previews deduplicate codes and clear on edit", async ({ page }) =>
   await input.fill("ITEM-3");
   await expect(download).toBeDisabled();
   await expect(page.locator(".label-preview figure")).toHaveCount(0);
+});
+
+test("individual directories show loans and the admin pages fit a phone", async ({ page }, testInfo) => {
+  await page.evaluate(() => localStorage.setItem("itemtraxx:onboarding:v1:individual_account", new Date().toISOString()));
+  await setIndividualAccountSession(page);
+  await page.route("**/rest/v1/**", route => {
+    const table = new URL(route.request().url()).pathname.split("/").at(-1);
+    const item = { id: "camera", name: "Sony a7 IV", barcode: "ITX-1048", status: "checked_out", checked_out_by: "b1" };
+    const borrower = { id: "b1", username: "Maya Ellis", borrower_id: "1001" };
+    return route.fulfill({json: table === "items" ? [item] : table === "borrowers" ? [borrower] : []});
+  });
+  for (const [path, title] of [
+    ["", "My inventory"], ["/items", "Items"], ["/borrowers", "Borrowers"], ["/logs", "Item logs"],
+    ["/return", "Quick return"], ["/item-status", "Item status"], ["/item-import", "Bulk item import"],
+    ["/barcodes", "Barcode generator"], ["/settings", "Account settings"],
+  ] as const) {
+    await page.setViewportSize({width: 1440, height: 900});
+    await navigateApp(page, "/account" + path);
+    await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
+    if (path === "/items") await expect(page.getByRole("row").filter({hasText:"Sony"})).toContainText("Maya Ellis");
+    if (path === "/borrowers") await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
+    if (path === "/settings") await expect(page.getByText("Manage passkeys")).toBeVisible();
+    if (path === "/logs") await expect(page.getByRole("columnheader", { name: "Tenant Account" })).toHaveCount(0);
+    if (path === "/item-status") {
+      await page.getByRole("button", {name: "Status history"}).click();
+      await expect(page.locator("#history")).toBeFocused();
+    }
+    if (process.env.ADMIN_SCREENSHOTS) await page.screenshot({ path: testInfo.outputPath(title + ".png") });
+    await page.setViewportSize({width: 390, height: 844});
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), {message:title}).toBeLessThanOrEqual(390);
+  }
 });

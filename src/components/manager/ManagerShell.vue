@@ -155,15 +155,16 @@ onUnmounted(() => window.removeEventListener("keydown", key));
           @click="search"><Glyph name="search"/><span>Search</span><kbd>{{ mac ? "⌘" : "Ctrl" }} K</kbd></button>
         <nav class="mgr-scroll">
           <template v-for="l in links" :key="l.icon">
-            <small v-if="l.icon==='home'||l.icon==='back'"
-              class="mgr-category">{{ l.icon === "back" ? "Tools" : isIndividualAccount ? "Inventory" : "Workspace" }}</small>
+            <small v-if="l.icon==='home'||l.icon===(isIndividualAccount?'scan':'back')"
+              class="mgr-category">{{ l.icon !== "home" ? "Tools" : isIndividualAccount ? "Inventory" : "Workspace" }}</small>
+            <button v-if="l.icon==='code'" class="mgr-row" aria-label="Export" title="Export" @click="panel='Export'"><Glyph name="export"/><span>Export</span></button>
             <RouterLink v-if="!['team','user'].includes(l.icon)" :aria-label="l.label" :title="l.label"
               class="mgr-row" :to="l.to"
               @click="dismiss"><Glyph :name="l.icon"/><span>{{ l.label }}</span>
               <small v-if="l.icon==='box'||l.icon==='people'">{{ counts[l.icon] }}</small>
             </RouterLink>
           </template>
-          <button v-for="(name,i) in panels" :key="name" class="mgr-row" :aria-label="name" :title="name"
+          <button v-for="(name,i) in panels" :key="name" v-show="name !== 'Export' || !links.some(link => link.icon === 'code')" class="mgr-row" :aria-label="name" :title="name"
             @click="panel=name"><Glyph :name="panelIcons[i]!"/><span>{{ name }}</span></button>
         </nav>
         <RouterLink v-if="!isIndividualAccount" class="mgr-row" aria-label="Workspace settings"

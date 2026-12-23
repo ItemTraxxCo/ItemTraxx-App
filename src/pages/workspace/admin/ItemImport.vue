@@ -18,22 +18,22 @@
       <div class="admin-section-header">
         <div>
           <h2>1. Paste or choose CSV</h2>
-          <p class="muted">Format: <code>name,barcode,serial_number,notes</code>. Header row is optional. Newly imported items start as Available.</p>
+          <p class="muted">Name and barcode are required. Serial number and notes are optional.</p>
         </div>
       </div>
       <label>
-        Import CSV file
+        <span class="visually-hidden">Import CSV file</span>
         <input class="ph-no-capture" type="file" accept=".csv,text/csv" @change="handleCsvFileSelect" />
       </label>
-      <p class="muted">Selecting a CSV file will auto-fill the text box below.</p>
+      <label for="csv-rows">CSV rows</label>
       <textarea
         v-model="rawInput"
-        aria-label="CSV rows" data-session-replay-mask rows="7"
+        id="csv-rows" aria-label="CSV rows" data-session-replay-mask rows="7"
         placeholder="name,barcode,serial_number,notes&#10;Camera A,ITX-001,SN1001,Main checkout camera"
         @input="invalidatePreview"
       ></textarea>
       <div class="form-actions">
-        <button type="button" class="button-primary" @click="parseRows">Parse rows</button>
+        <button type="button" @click="parseRows">Parse rows</button>
       </div>
     </div>
 

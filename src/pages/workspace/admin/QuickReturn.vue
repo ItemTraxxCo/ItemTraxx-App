@@ -12,7 +12,7 @@
       <div class="barcode-control">
         <span>Item barcode</span>
         <div class="input-row">
-          <CheckoutScanField ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
+          <CheckoutScanField data-queue-undo ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
             :invalid="false" :disabled="isBarcodeLoading||isSubmitting" @scan="addBarcode"/>
           <button type="button" class="button-primary" :disabled="isBarcodeLoading || isSubmitting" aria-keyshortcuts="Enter" @click="addBarcode">
             Add barcode <span aria-hidden="true">↵</span>
@@ -149,7 +149,7 @@ const removeBarcode = (code: string) => {
   if (index < 0 || isSubmitting.value) return;
   const [item] = barcodes.value.splice(index, 1);
   removedCode = code;
-  offerUndo("Item removed", item.name, () => {
+  offerUndo("Item removed.", `${item.name} · ${item.barcode}`, () => {
     if (!isSubmitting.value && !barcodes.value.some(row => row.barcode === code)) {
       barcodes.value.splice(index, 0, item);
     }

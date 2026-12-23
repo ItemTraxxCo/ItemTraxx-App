@@ -64,7 +64,7 @@
     </div>
   </div>
 
-  <div v-if="message && isOfflineWorkflowRoute" :key="messageTitle" class="toast" :class="{ 'toast-persist': messageKind === 'error' }" role="status" aria-live="polite">
+  <div v-if="message && isOfflineWorkflowRoute" :key="messageTitle" class="toast offline-workflow-toast" :class="{ 'toast-persist': messageKind === 'error' }" role="status" aria-live="polite">
     <div class="toast-title">{{ messageTitle }}</div>
     <div class="toast-body">{{ message }}</div>
   </div>
@@ -576,6 +576,13 @@ onScopeDispose(() => {
 </script>
 
 <style scoped>
+/* Give transaction feedback the bottom-right slot. Keep the offline status
+   banner visible, and reveal any still-pending notice when the toast exits. */
+:global(.manager ~ :is(.offline-pack-prompt, .offline-pack-ready-toast, .offline-workflow-toast):has(~ .app-toast-outlet)),
+:global(.checkout-page:has(> .toast) ~ .offline-workflow-toast) {
+  visibility: hidden;
+}
+
 .offline-workflow-status {
   position: relative;
   display: flex;

@@ -12,7 +12,9 @@
           <p class="admin-section-copy">Review how this workspace is classified for billing and support.</p>
         </div>
       </div>
-      <p v-if="loadingSettings" class="muted" role="status">Loading account…</p>
+      <div v-if="loadingSettings" class="admin-summary-grid" role="status" aria-label="Loading account">
+        <span v-for="n in 4" :key="n" class="mgr-bone" style="width: 14ch; margin-block: 5px" />
+      </div>
       <div v-else class="admin-summary-grid">
         <div class="admin-summary-card">
           <strong>{{ accountCategoryLabel }}</strong>
@@ -54,7 +56,8 @@
                 <th class="session-actions-header">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <LoadingRows v-if="isSessionLoading" :rows="2" :columns="8" label="Loading active devices" />
+            <tbody v-else>
               <tr v-for="session in sessions" :key="session.id">
                 <td>{{ session.device_label || "Unknown device" }}</td>
                 <td>{{ formatLoginMethod(session.login_method, session.login_location) }}</td>
@@ -102,9 +105,6 @@
                   </div>
                   <span v-else class="session-current-action">This device</span>
                 </td>
-              </tr>
-              <tr v-if="isSessionLoading" role="status">
-                <td colspan="8" class="muted">Loading active devices...</td>
               </tr>
               <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
                 <td colspan="8" class="muted">No active sessions found.</td>
@@ -157,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingRows from "../../../components/manager/LoadingRows.vue";
 import {defineAsyncComponent} from "vue"
 const AccountSecurity=defineAsyncComponent(()=>import("../../AccountSecurity.vue"))
 const loadingSettings = ref(true);

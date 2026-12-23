@@ -7,7 +7,7 @@
     <div class="counts">
       <RouterLink v-for="s in stats" :key="s.label" :to="managerPath(s.path)">
         {{ s.label }}
-        <strong v-if="loading" class="count-loader" aria-label="Loading"></strong>
+        <strong v-if="loading" class="count-loader" aria-label="Loading"><span class="mgr-bone" /></strong>
         <strong v-else>{{ itemsFailed && s.path.startsWith("/items") ? "—" : s.count ?? "—" }}</strong>
       </RouterLink>
     </div>
@@ -25,7 +25,12 @@
           <h2>Recent activity</h2>
           <RouterLink :to="managerPath('/logs')">View log <Glyph name="right"/></RouterLink>
         </div>
-        <SkeletonLoader v-if="loading" variant="table" :rows="6" :columns="2" />
+        <div v-if="loading" role="status" aria-label="Loading recent activity">
+          <div v-for="n in 6" :key="n" class="record pending-event" aria-hidden="true">
+            <span><i class="mgr-bone" /><i class="mgr-bone" /></span>
+            <i class="mgr-bone" />
+          </div>
+        </div>
         <button v-for="log in (loading ? [] : logs)" :key="log.id" class="record" @click="active=log">
           <Glyph :class="{returned:log.action_type?.endsWith('return')}" :name="log.action_type==='checkout'?'out':'in'" />
           <span>{{ log.item?.name || "Archived item" }}<small>{{ activityLabel(log.action_type) }} {{ log.borrower?.username || "—" }}</small></span>
@@ -38,7 +43,11 @@
           <h2>Needs attention</h2>
           <RouterLink aria-label="Item status" :to="managerPath('/item-status')"><Glyph name="out"/></RouterLink>
         </div>
-        <SkeletonLoader v-if="loading" variant="table" :rows="4" :columns="2" />
+        <div v-if="loading" role="status" aria-label="Loading items needing attention">
+          <div v-for="n in 5" :key="n" class="record pending-issue" aria-hidden="true">
+            <i class="mgr-bone" /><i class="mgr-bone" />
+          </div>
+        </div>
         <button v-for="x in (loading ? [] : flagged)" :key="x.id" class="record" @click="attention=x">
      <span>{{ x.name }}</span><small class="status-label" :class="x.status">{{ formatItemStatus(x.status) }}</small>
     </button>
@@ -83,7 +92,7 @@ import { useLayout } from "../../../components/manager/layout";
 import Glyph from "../../../components/manager/Glyph.vue";
 import Dialog from "../../../components/manager/Dialog.vue";
 import Transaction from "../../../components/manager/Transaction.vue";
-import SkeletonLoader from "../../../components/SkeletonLoader.vue";
+
 const { layout, shortcuts, save, flags, links } = useLayout();
 const { managerPath, isIndividualAccount } = useManagerContext();
 const router = useRouter();
@@ -159,9 +168,20 @@ onMounted(load);
 .count-loader {
   width: 2ch;
   height: 1.45em;
-  border-radius: 6px;
-  background: var(--soft);
+  align-content: center;
 }
+.count-loader .mgr-bone { height: 21px; }
+.counts a:nth-child(even) .count-loader { width: 1ch; }
+.columns .record.pending-event { padding-left: 48px; min-height: 54px; }
+.pending-event span { display: grid; gap: 7px; }
+.pending-event span i:first-child, .pending-issue i:first-child { width: 12ch; max-width: 80%; }
+.pending-event span i:last-child { width: 19ch; height: 9px; }
+.pending-event > i { width: 7ch; height: 9px; }
+.columns section:last-child .record:has(.status-label), .pending-issue { min-height: 45px; }
+.pending-issue { justify-content: space-between; }
+.pending-issue i:last-child { width: 8ch; height: 9px; }
+.record:nth-child(even) i:first-child { width: 9ch; }
+.record:nth-child(3n) i:first-child { width: 15ch; }
 .tiles {
   gap: 10px;
   margin-top: 10px;

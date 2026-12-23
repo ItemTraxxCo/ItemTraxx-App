@@ -47,6 +47,7 @@
       </div>
       <p class="visually-hidden" role="status">Showing {{ filteredLogs.length }} of {{ logs.length }} log entries.</p>
       <BoneyardSkeleton
+        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-item-logs-table"
         :loading="isLoading"
         variant="table"
@@ -58,10 +59,7 @@
           <BoneyardTableFixture :headers="logFixtureHeaders" :rows="7" />
         </template>
 
-        <div v-if="isLoading">
-          <BoneyardTableFixture :headers="logFixtureHeaders" :rows="7" />
-        </div>
-        <div v-else class="table-wrap">
+        <div v-if="!isLoading" class="table-wrap">
           <table class="table">
             <thead>
               <tr>

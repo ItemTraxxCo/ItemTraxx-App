@@ -1,5 +1,6 @@
-html:has(.manager) {
-  zoom: 100%;
+/* Keep the app’s 90% desktop scale and unscaled mobile inputs. */
+@media (max-width:800px) {
+  html:has(.manager) { zoom: 100%; }
 }
 #app:has(.manager) {
   padding: 0;
@@ -10,12 +11,16 @@ html:has(.manager) {
   --surface-2: #f5f5f3;
   --border: #16172218;
   --text: #191a1b;
-  --muted: #67686b;
+  --muted: #717275;
   --return-color: #22816b;
   --button-border: var(--border);
   --button-bg: var(--surface);
-  --button-radius: 8px;
-  --button-padding-inline: 12px;
+  --button-radius: 7px;
+  --button-padding-block: 0px;
+  --bone: #e7e7e4;
+  --active: #1b1b2512;
+  --hover: #16162109;
+  --button-padding-inline: 10px;
   --focus-ring: var(--return-color);
   background: var(--surface);
   letter-spacing: -.015em;
@@ -28,6 +33,9 @@ html:has(.manager) {
 }
 [data-theme="dark"] .manager {
   --surface: #141414;
+  --bone: #343434;
+  --active: #ffffff17;
+  --hover: #ffffff0e;
   --surface-2: #101010;
   --border: #ffffff20;
   --text: #f5f5f2;
@@ -77,11 +85,11 @@ html:has(.manager) {
   box-shadow: none;
   border: 0;
   font: inherit;
-  min-height: 36px;
-  padding: 7px 10px;
+  min-height: 33px;
+  padding: 0 10px;
   text-align: left;
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: 7px;
   transition: background-color .15s;
 }
 .mgr-brand,
@@ -143,6 +151,7 @@ html:has(.manager) {
   white-space: nowrap;
   overflow: hidden;
   gap: 11px;
+  color: color-mix(in srgb,var(--text) 83%,var(--muted));
   transition: width .2s ease, background-color .14s;
   font-weight: 500;
   font-size: 13px;
@@ -166,13 +175,18 @@ html:has(.manager) {
 }
 .manager .mgr-row:hover,
 .manager .quiet:hover,
-.manager .mgr-row.chosen,
-.manager .mgr-row.router-link-exact-active,
 .mgr-brand button:hover,
 .mgr-header button:hover {
-  background: var(--soft);
+  background: var(--hover);
+}
+.manager .mgr-row.chosen,
+.manager .mgr-row.router-link-exact-active {
+  background: var(--active);
+  color: var(--text);
 }
 .manager .mgr-search {
+  font-weight: 400;
+  box-shadow: 0 1px 2px #11111107;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
@@ -192,7 +206,8 @@ html:has(.manager) {
 }
 .mgr-category {
   display: block;
-  padding: 23px 10px 6px;
+  padding: 25px 10px 8px;
+  line-height: 1.45;
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
@@ -206,11 +221,13 @@ html:has(.manager) {
 .mgr-scroll .mgr-row + .mgr-row { margin-top: 2px; }
 .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { transition: opacity .14s; }
 @media (min-width:801px) {
+  .manager { min-height: calc(100dvh / .9); }
   .mgr-side > * { min-width: 214px; }
   .manager .mgr-side > .mgr-row { min-width: 0; width: 214px; }
   .compact .mgr-side :is(span,small,kbd,img,.mgr-profile svg:last-child) { opacity: 0; }
   .manager.compact .mgr-side .mgr-row { width: 37px; }
-  .compact .mgr-brand button { right: 179px; }
+  .manager.compact .mgr-profile { padding-left: 8px; }
+  .compact .mgr-brand button { right: 180px; }
   .manager.rail:not(.compact) .mgr-side { box-shadow: 10px 0 28px #0001; }
 }
 .manager .page {
@@ -253,7 +270,7 @@ html:has(.manager) {
 }
 .manager h1 {
   font-size: 25px;
-  letter-spacing: -.04em;
+  letter-spacing: -.048em;
   margin: 0;
   font-weight: 600;
   line-height: 1.45;
@@ -275,12 +292,31 @@ html:has(.manager) {
   margin: 0;
   align-items: center;
 }
-.manager :is(button,.button-link) {
+.manager :where(button,.button-link) {
   font-size: 13px;
-  min-height: 34px;
+  line-height: 1.45;
+  min-height: 33px;
+}
+.manager :is(button,.button-link).button-primary {
+  min-height: 35px;
+  padding-inline: 13px;
+  border-color: transparent;
+}
+.manager .mgr-brand button, .manager .mgr-header > button, .manager .mgr-header .notif-button {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.manager .mgr-profile > svg:first-child { width: 21px; height: 21px; }
+.manager .mgr-scroll .mgr-row > small { font-size: 11.5px; }
+.manager .mgr-header { font-weight: 500; gap: 9px; }
+.manager .mgr-header > span { margin: 0 3px; }
+.manager .mgr-side .mgr-row {
+  min-height: 35px;
 }
 .manager button:hover:not(:disabled), .manager .button-link:hover { transform: none; }
-.manager button, .manager .button-link { font-weight: 500; letter-spacing: inherit; }
+.manager :where(button,.button-link) { font-weight: 500; letter-spacing: inherit; }
 .manager .admin-shell { grid-template-columns: minmax(0,1fr); gap: 12px; }
 .manager .admin-shell > div:empty, .manager .page-nav-left:not(:has(> :nth-child(2))) { display: none; }
 .manager .admin-summary-card span { text-transform: none; letter-spacing: inherit; margin: 0; }
@@ -456,9 +492,7 @@ html:has(.manager) {
   flex-wrap: wrap;
   margin-top: 18px;
 }
-.manager .mgr-actions button {
-  min-height: 36px;
-}
+
 .mgr-shade {
   display: none;
 }
@@ -505,7 +539,7 @@ html:has(.manager) {
   .manager .modal.creation { padding: 16px; }
   .manager .creation .form { gap: 11px; }
   .manager h1 { font-size: 21px; }
-  .manager .mgr-row { min-height: 38px; }
+  .manager .mgr-side .mgr-row { min-height: 38px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .manager *, .manager *::before {
@@ -675,8 +709,8 @@ html:has(.manager) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.manager .admin-toolbar-actions { display: flex; flex-wrap: wrap; gap: 9px; }
-.manager .admin-toolbar-actions .button-primary { display: inline-flex; align-items: center; gap: 8px; }
+.manager .admin-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.manager .admin-toolbar-actions .button-primary { display: inline-flex; align-items: center; gap: 9px; }
 .manager .admin-toolbar-actions button[aria-pressed=true] { background: var(--soft); }
 .manager .admin-shell .directory-filters label { margin: 0; }
 .manager .directory-filters label > :is(.scan-field,select) { margin-top: 0; }
@@ -767,4 +801,30 @@ html:has(.manager) {
   .manager .activity-filters label:has(input[type=date]) { flex: 1 1 122px; }
   .manager .activity-filters label > input[type=date] { width: 100%; }
   .manager .security-row input { min-width: 0; max-width: 100%; }
+}
+
+/* Use the same quiet, synchronized fade for captured bones and pending data. */
+.manager .mgr-bone,
+.manager .skeleton-line,
+.manager .skeleton-avatar,
+.manager [data-boneyard-bone] {
+  animation: manager-breathe 1.25s ease-in-out infinite alternate;
+  background: var(--bone);
+  border-radius: 4px;
+}
+.manager [data-boneyard-bone] { max-width: 15ch; }
+.manager .mgr-bone {
+  display: block;
+  max-width: 100%;
+  height: 11px;
+}
+.manager .skeleton-line { height: 11px; }
+.manager .skeleton-line::after { content: none; }
+.manager .table tbody[aria-busy] td { height: 49px; }
+.manager .skeleton-table { background: transparent; border: none; border-radius: 0; }
+.manager .skeleton-table-row { min-height: 49px; padding: 0 8px; }
+@keyframes manager-breathe { to { opacity: .56; } }
+@media (prefers-reduced-motion: reduce) {
+  .manager :is(.mgr-bone,.skeleton-line,.skeleton-avatar),
+  .manager [data-boneyard-bone] { animation: none; }
 }

@@ -1,9 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   mockManagerLayout,
   mockAdminOps, mockBorrowerEncryptionMode, mockSystemStatus, mockUnauthenticatedSession,
   navigateApp, seedCookieConsent, setIndividualAccountSession, setWorkspaceAdminSession,
 } from "./helpers/testHarness";
+
+// Zoomed CSS dimensions are fractional in Chromium (e.g. 63.9931px for 64px).
+function expectSize(element: Locator, dimension: "width" | "height", pixels: number) {
+  return expect.poll(() => element.evaluate((node, key) =>
+    parseFloat(getComputedStyle(node)[key]), dimension)).toBeCloseTo(pixels, 1);
+}
 
 test.beforeEach(async ({page, baseURL}) => {
   await seedCookieConsent(page, baseURL);
@@ -27,22 +33,22 @@ test("collapsed navigation keeps its position through hover, route changes and s
   const top = (await items.boundingBox())!.y;
   await sidebar.getByRole("button", {name:"Toggle sidebar"}).click();
   await page.mouse.move(600, 400);
-  await expect(sidebar).toHaveCSS("width", "64px");
+  await expectSize(sidebar, "width", 64);
   expect((await items.boundingBox())!.y).toBeCloseTo(top, 0);
   await items.hover();
-  await expect(sidebar).toHaveCSS("width", "242px");
+  await expectSize(sidebar, "width", 242);
   await items.click();
   await expect(page.getByRole("heading", {name:"Items", exact:true})).toBeVisible();
-  await expect(sidebar).toHaveCSS("width", "242px");
+  await expectSize(sidebar, "width", 242);
   await page.mouse.move(600, 400);
-  await expect(sidebar).toHaveCSS("width", "64px");
+  await expectSize(sidebar, "width", 64);
   await page.keyboard.press("Control+k");
-  await expect(sidebar).toHaveCSS("width", "242px");
+  await expectSize(sidebar, "width", 242);
   await expect(sidebar.getByRole("textbox")).toBeFocused();
   await page.keyboard.type("borrowers");
   await expect(sidebar.getByRole("link",{name:"Borrowers",exact:true})).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(sidebar).toHaveCSS("width", "64px");
+  await expectSize(sidebar, "width", 64);
 });
 
 test("quick access borrower fields and tools on a phone", async ({page}) => {
@@ -100,7 +106,19 @@ test("individual directories show loans and the admin pages fit a phone", async 
     await navigateApp(page, "/account" + path);
     await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
     if (path === "/items") await expect(page.getByRole("row").filter({hasText:"Sony"})).toContainText("Maya Ellis");
-    if (path === "/borrowers") await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
+    if (path === "/borrowers") {
+      await expect(page.getByRole("row").filter({hasText:"Maya"})).toContainText("1 item");
+      await expect(page.locator("html")).toHaveCSS("zoom", "0.9");
+      expect((await page.locator(".manager").boundingBox())!.height).toBeGreaterThanOrEqual(899);
+      expect((await page.locator(".mgr-side").boundingBox())!.width).toBeCloseTo(242 * .9, 1);
+      await expectSize(page.getByRole("button", {name:"Toggle sidebar"}), "height", 32);
+      await expect(page.locator(".mgr-search")).toHaveCSS("font-weight", "400");
+      await expectSize(page.locator(".admin-toolbar-actions .button-primary"), "height", 35);
+      await expectSize(page.locator(".admin-toolbar-actions button").first(), "height", 33);
+      for (const row of await page.locator(".mgr-scroll .mgr-row:visible").all()) {
+        await expectSize(row, "height", 35);
+      }
+    }
     if (path === "/settings") {
       await expect(page.getByText("Manage passkeys")).toBeVisible();
       await expect(page.locator(".offline-pack-preference-option.is-selected")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -112,6 +130,30 @@ test("individual directories show loans and the admin pages fit a phone", async 
     }
     if (process.env.ADMIN_SCREENSHOTS) await page.screenshot({ path: testInfo.outputPath(title + ".png") });
     await page.setViewportSize({width: 390, height: 844});
+    await expect(page.locator("html")).toHaveCSS("zoom", "1");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), {message:title}).toBeLessThanOrEqual(390);
   }
+});
+
+test("directory loaders use text-sized bones without a shimmer", async ({page}) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/rest/v1/**", async route => {
+    await pending;
+    await route.fulfill({json: []});
+  });
+  try {
+    await navigateApp(page, "/admin/borrowers");
+    const cell = page.locator(".directory-list [data-boneyard-bone]").nth(4);
+    await expect(cell).toBeVisible();
+    await expect(page.locator(".directory-list [data-boneyard-bone]")).toHaveCount(7 * 4);
+    await expect.poll(() => cell.evaluate(node => {
+      const line = getComputedStyle(node);
+      return [Math.round(parseFloat(line.height)), line.animationDuration, line.animationDirection];
+    })).toEqual([11, "1.25s", "alternate"]);
+    await expect(cell.locator("div")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".directory-list [data-boneyard-overlay]")).toHaveCount(0);
 });

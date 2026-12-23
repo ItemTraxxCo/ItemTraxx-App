@@ -77,9 +77,9 @@
         <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
       </div>
 
-      <p v-if="isLoading" class="muted">Loading borrowers…</p>
       <p class="visually-hidden" role="status">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
+        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
         :name="bulkMode ? 'admin-borrowers-table-bulk' : 'admin-borrowers-table'"
         :loading="isLoading"
         variant="table"
@@ -96,14 +96,7 @@
           />
         </template>
 
-        <div v-if="isLoading">
-          <BoneyardTableFixture
-            :headers="bulkMode ? borrowerBulkFixtureHeaders : borrowerFixtureHeaders"
-            :rows="6"
-            action-column
-          />
-        </div>
-        <div v-else class="table-wrap">
+        <div v-if="!isLoading" class="table-wrap">
           <table class="table">
             <thead>
               <tr>
@@ -157,6 +150,7 @@
         </div>
       </div>
       <BoneyardSkeleton
+        table-lines animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-archived-borrowers-table"
         :loading="isLoadingArchived"
         variant="table"
@@ -169,10 +163,7 @@
           <BoneyardTableFixture :headers="archivedBorrowerFixtureHeaders" :rows="4" action-column />
         </template>
 
-        <div v-if="isLoadingArchived">
-          <BoneyardTableFixture :headers="archivedBorrowerFixtureHeaders" :rows="4" action-column />
-        </div>
-        <div v-else class="table-wrap">
+        <div v-if="!isLoadingArchived" class="table-wrap">
           <table class="table">
             <thead>
               <tr>

@@ -4,8 +4,9 @@
     :loading="loading"
     :aria-busy="loading"
     :animate="effectiveAnimate"
-    :stagger="reducedMotion ? false : 35"
-    :transition="reducedMotion ? false : 220"
+    :stagger="effectiveAnimate === 'solid' ? false : 35"
+    :transition="reducedMotion || tableLines ? false : 220"
+    :initial-bones="tableLayout"
     :color="color"
     :dark-color="darkColor"
     :class="theme === 'dark' ? 'boneyard-skeleton dark' : 'boneyard-skeleton'"
@@ -13,7 +14,9 @@
     :aria-live="loading ? 'polite' : undefined"
     :aria-label="loading ? label : undefined"
   >
-    <slot />
+    <!-- Reserve the unscaled row height so browser zoom is applied only once. -->
+    <div v-if="loading && tableLayout" :style="{ height: tableLayout.height + 'px' }" aria-hidden="true" />
+    <slot v-else />
 
     <template #fixture>
       <slot name="fixture" />
@@ -35,6 +38,7 @@
 import { onMounted, onScopeDispose, ref } from "vue";
 import { computed } from "vue";
 import Skeleton from "boneyard-js/vue";
+import type { SkeletonResult } from "boneyard-js";
 import SkeletonLoader from "./SkeletonLoader.vue";
 
 type SkeletonVariant = "lines" | "table" | "card";
@@ -48,6 +52,7 @@ const props = withDefaults(
     rows?: number;
     columns?: number;
     actionColumn?: boolean;
+    tableLines?: boolean;
     label?: string;
     animate?: AnimationStyle;
     color?: string;
@@ -64,6 +69,27 @@ const props = withDefaults(
     darkColor: "#282824",
   }
 );
+
+// Directory column counts depend on account type and bulk selection. The old
+// workspace snapshots include entire cell backgrounds and an extra tenant column.
+const tableLayout = computed<SkeletonResult | undefined>(() => {
+  if (!props.tableLines) return undefined;
+  const { name, rows, columns } = props;
+  const header = 40, rowHeight = 49, width = 100 / columns;
+  return {
+    name, viewportWidth: 100, width: 100, height: header + rows * rowHeight,
+    bones: Array.from({ length: (rows + 1) * columns }, (_, index) => {
+      const row = Math.floor(index / columns), column = index % columns;
+      return {
+        x: column * width + 1,
+        y: row ? header + (row - 1) * rowHeight + 19 : 15,
+        w: width * (row ? .42 + ((row + column) % 3) * .1 : .34),
+        h: row ? 11 : 9,
+        r: 4,
+      };
+    }),
+  };
+});
 
 const theme = ref<"light" | "dark">(
   document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"

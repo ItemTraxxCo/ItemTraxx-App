@@ -69,6 +69,11 @@ test.describe("Protected route smoke tests", () => {
     await settingsRequested;
     await expect(page.getByRole("status",{name:"Loading status tracking"})).toBeVisible();
     await expect(page.getByText("Loading status history...")).toBeVisible();
+    const bone = page.locator("tbody[aria-busy] .mgr-bone").first();
+    await expect(bone).toHaveCSS("animation-duration", "1.25s");
+    await expect(bone).toHaveCSS("animation-direction", "alternate");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(bone).toHaveCSS("animation-name", "none");
     await expect(page.getByText("No status history found.")).toHaveCount(0);
     await testInfo.attach("item-status-tracking-loading", {
       body: await page.screenshot(),

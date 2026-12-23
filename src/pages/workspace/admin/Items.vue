@@ -108,8 +108,7 @@
       </div>
 
       <p class="visually-hidden" role="status">Showing {{ filteredItem.length }} of {{ items.length }} items.</p>
-      <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="7" label="Loading items" />
-      <div v-else class="table-wrap">
+      <div class="table-wrap">
       <table class="table">
         <thead>
           <tr>
@@ -119,6 +118,7 @@
                 :checked="allFilteredSelected"
                 @change="toggleSelectAll"
                 aria-label="Select all items"
+                :disabled="isLoading"
               />
             </th>
             <th>Item</th>
@@ -130,7 +130,8 @@
             <th v-if="!isIndividualAccount">Tenant Accounts</th>
           </tr>
         </thead>
-        <tbody>
+        <LoadingRows v-if="isLoading" :rows="6" :columns="(isIndividualAccount ? 6 : 7) + Number(bulkMode)" label="Loading items" />
+        <tbody v-else>
           <tr v-for="(item, index) in filteredItem" :key="item.id" :data-record="item.id" tabindex="0"
             @keydown.space.self.prevent="!bulkMode && openDetails(item)"
             @keydown.enter.self="!bulkMode && openDetails(item)"
@@ -309,8 +310,7 @@
           <p class="admin-section-copy">Archived items can be restored when needed.</p>
         </div>
       </div>
-      <SkeletonLoader v-if="isLoadingArchived" variant="table" :rows="4" :columns="7" label="Loading archived items" />
-      <div v-else class="table-wrap">
+      <div class="table-wrap">
       <table class="table">
         <thead>
           <tr>
@@ -320,7 +320,8 @@
             <th></th>
           </tr>
         </thead>
-        <tbody>
+        <LoadingRows v-if="isLoadingArchived" :rows="4" :columns="4" label="Loading archived items" />
+        <tbody v-else>
           <tr v-for="item in filteredArchives" :key="item.id" :data-record="item.id" tabindex="-1">
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
@@ -365,7 +366,7 @@ const route = useRoute();
 const archives = computed(() => route?.query?.archives === "1");
 const router = useRouter();
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
-import SkeletonLoader from "../../../components/SkeletonLoader.vue";
+import LoadingRows from "../../../components/manager/LoadingRows.vue";
 import TenantAccessPicker from "../../../components/app/TenantAccessPicker.vue";
 import { getAuthState } from "../../../store/authState";
 import { formatItemStatus, ITEM_STATUS_OPTIONS } from "../../../utils/itemStatus";

@@ -50,8 +50,7 @@
         <span v-else>The selected item no longer has status activity to show.</span>
         <RouterLink :to="{ path: route.path }">Show all items</RouterLink>
       </p>
-      <SkeletonLoader v-if="isLoading" variant="table" :rows="5" :columns="5" label="Loading status tracking"/>
-      <div v-else class="table-wrap">
+      <div class="table-wrap">
       <table class="table">
         <thead>
           <tr>
@@ -62,7 +61,8 @@
             <th>Last change</th>
           </tr>
         </thead>
-        <tbody>
+        <LoadingRows v-if="isLoading" :rows="5" :columns="5" label="Loading status tracking" />
+        <tbody v-else>
           <tr
             v-for="item in filteredFlaggedItems"
             :key="item.id" :data-record="item.id" tabindex="0"
@@ -110,10 +110,8 @@
             <th>Note</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="isLoading">
-            <td colspan="4" class="muted" role="status">Loading status history...</td>
-          </tr>
+        <LoadingRows v-if="isLoading" :rows="4" :columns="4" label="Loading status history..." />
+        <tbody v-else>
           <tr
             v-for="event in filteredHistory"
             :key="event.id"
@@ -179,7 +177,7 @@ import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import { useManagerContext } from "../../../composables/useManagerContext";
 import { formatItemStatus, ITEM_STATUS_OPTIONS } from "../../../utils/itemStatus";
 
-import SkeletonLoader from "../../../components/SkeletonLoader.vue"
+import LoadingRows from "../../../components/manager/LoadingRows.vue"
 import Dialog from "../../../components/manager/Dialog.vue"
 import ItemUpdates from "../../../components/manager/ItemUpdates.vue"
 import HistoryLinks from "../../../components/manager/HistoryLinks.vue"

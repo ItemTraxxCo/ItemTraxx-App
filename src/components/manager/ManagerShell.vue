@@ -187,7 +187,7 @@ onUnmounted(() => window.removeEventListener("keydown", key));
         <button class="record menu-option" @click="dismiss(); $emit('logout')">Sign out</button>
       </template>
       <RouterLink v-for="(t,i) in panel==='Account'?[]:destinations" :key="t.to" class="record menu-option" :to="t.to" @click="dismiss">
-        <Glyph :name="t.to.includes('borrowers')?'people':t.to.includes('item-status')?'log':t.to.includes('#offline')?'settings':'box'"/>
+        <Glyph :name="t.to.includes('borrowers')?'people':t.to.includes('item-status')?'log':t.to.includes('#offline')?'export':'box'"/>
         <span>{{ t.label }}<small v-if="panel==='More tools' && i<2">{{ i===0?'Status, archive':'Archive borrowers' }}</small></span>
       </RouterLink>
     </Dialog>

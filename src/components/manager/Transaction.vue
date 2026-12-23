@@ -16,11 +16,11 @@
       </template>
     </dl>
     <RouterLink class="record"
-      :to="{path:managerPath('/items'),query:overview?{detail:log.item_id,origin:'home'}:{focus:log.item_id}}">Open in Items<Glyph name="out"/></RouterLink>
+      :to="{path:managerPath('/items'),query:overview?{detail:log.item_id,origin:'home'}:{focus:log.item_id}}">Open in Items<Glyph class="record-arrow" name="out"/></RouterLink>
     <RouterLink v-if="overview" class="record"
-      :to="{path:managerPath('/logs'),query:{focus:log.id,origin:'home'}}">Open in Item logs<Glyph name="out"/></RouterLink>
+      :to="{path:managerPath('/logs'),query:{focus:log.id,origin:'home'}}">Open in Item logs<Glyph class="record-arrow" name="out"/></RouterLink>
     <RouterLink v-else-if="log.checked_out_by" class="record"
-      :to="{path:managerPath('/borrowers'),query:{focus:log.checked_out_by}}">Open in Borrowers<Glyph name="out"/></RouterLink>
+      :to="{path:managerPath('/borrowers'),query:{focus:log.checked_out_by}}">Open in Borrowers<Glyph class="record-arrow" name="out"/></RouterLink>
     <div
       class="mgr-actions"><RouterLink class="button-link" :to="{path:managerPath('/items'),query:{edit:log.item_id}}">Edit item</RouterLink><button class="button-primary" @click="$emit('close')">Close</button></div>
   </Dialog>

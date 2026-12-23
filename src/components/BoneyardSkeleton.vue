@@ -86,7 +86,7 @@ const tableLayout = computed<SkeletonResult | undefined>(() => {
       return {
         x: column * width + 1,
         y: row * rowHeight + 19,
-        w: width * (.42 + ((row + column) % 3) * .1),
+        w: Math.min(width * .7, 6 + ((row + column * 2) % 5) * 1.25),
         h: 11,
         r: 4,
       };
@@ -137,6 +137,8 @@ onScopeDispose(() => {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0,1fr);
   align-items:center;
+  /* The header and rows are siblings in the page grid. */
+  margin-bottom: calc(-1 * var(--list-gap, 0px));
   min-height:40px;
   font-size:12px;
   font-weight:500;

@@ -3,8 +3,12 @@
     <h3>Updates</h3>
     <div class="thread" aria-live="polite">
       <article v-for="entry in entries" :key="entry.id">
-    <strong>{{ entry.author }}</strong> · <time>{{ new Date(entry.created).toLocaleString() }}</time>
-    <p>{{ entry.text }}</p>
+        <div class="entry-heading">
+          <span v-if="'status' in entry" class="status-label" :class="entry.status">{{ entry.author }}</span>
+          <strong v-else>{{ entry.author }}</strong>
+          <time :datetime="entry.created">{{ activityTime(entry.created) }}</time>
+        </div>
+        <p v-if="entry.text">{{ entry.text }}</p>
     <button v-for="(image,n) in entry.photos" :key="n" class="thumbnail" @click="preview=image">
      <img data-session-replay-mask :src="source(image)" :alt="'View attachment '+(n+1)"/>
     </button>
@@ -40,6 +44,7 @@ import { managerRequest, type Update } from "../../services/managerService";
 import type { StatusHistoryItem } from "../../services/adminOpsService";
 import { formatItemStatus } from "../../utils/itemStatus";
 import SkeletonLoader from "../SkeletonLoader.vue";
+import { activityTime } from "./activityTime";
 import Glyph from "./Glyph.vue";
 import Dialog from "./Dialog.vue";
 const props = defineProps<{ id: string; history: StatusHistoryItem[] }>();
@@ -52,6 +57,7 @@ const entries = computed(() =>
     ...props.history.map((h) => ({
       id: h.id,
       created: h.changed_at,
+      status: h.status,
       author: formatItemStatus(h.status),
       text: h.note,
       photos: [] as string[],
@@ -143,7 +149,11 @@ async function post() {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-h3 { margin: 0 0 16px; padding: 4px 36px 16px 0; border-bottom:1px solid var(--border); }
+.entry-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; }
+.entry-heading time { color:var(--muted); font-size:12px; margin-left:auto; }
+.manager .updates form .quiet { padding-inline:0; color:var(--muted); }
+.manager .updates form .quiet svg { width:14px; }
+h3 { margin: 0; padding: 4px 36px 16px 0; border-bottom:1px solid var(--border); }
 form { margin-top:auto; border:1px solid var(--border); border-radius:10px; padding:10px; }
 form:focus-within { border-color:var(--muted); }
 .manager .updates form textarea { background:transparent; box-shadow:none; border:0; resize:vertical; padding:6px; }
@@ -154,7 +164,7 @@ form:focus-within { border-color:var(--muted); }
 }
 article {
   border-bottom: 1px solid var(--border);
-  padding: 12px 0;
+  padding: 15px 0;
   font-size: 13px;
 }
 p {

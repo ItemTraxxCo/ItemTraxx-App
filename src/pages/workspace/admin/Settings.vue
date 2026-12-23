@@ -13,7 +13,10 @@
         </div>
       </div>
       <div v-if="loadingSettings" class="admin-summary-grid" role="status" aria-label="Loading account">
-        <span v-for="n in 4" :key="n" class="mgr-bone" style="width: 14ch; margin-block: 5px" />
+        <div v-for="n in (isIndividualAccount ? 4 : 2)" :key="n" class="admin-summary-card" aria-hidden="true">
+          <span class="mgr-bone" style="width: 10ch; margin-block: 4px" />
+          <span class="mgr-bone" style="width: 8ch; margin-block: 3px" />
+        </div>
       </div>
       <div v-else class="admin-summary-grid">
         <div class="admin-summary-card">

@@ -65,6 +65,22 @@ test("collapsed navigation keeps its position through hover, route changes and s
   await expectSize(sidebar, "width", 64);
 });
 
+test("sidebar dialogs include padding in their width and keep leading icons on the left", async ({page}) => {
+  const popup = page.getByRole("dialog");
+  for (const name of ["Account menu", "More tools", "Archives"]) {
+    await page.getByRole("button", {name, exact:true}).click();
+    await expect(popup).toBeVisible();
+    expect((await popup.boundingBox())!.width).toBeCloseTo(430, 0);
+    const links = popup.getByRole("link");
+    await expect(links.first()).toBeVisible();
+    for (const link of await links.all()) {
+      const icon = await link.locator("svg").first().boundingBox();
+      expect(icon!.x - (await link.boundingBox())!.x).toBeCloseTo(10, 0);
+    }
+    await popup.getByRole("button", {name:"Close"}).click();
+  }
+});
+
 test("quick access borrower fields and tools on a phone", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("button", {name:"Add borrower",exact:true}).click();

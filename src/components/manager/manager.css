@@ -44,6 +44,8 @@ html:has(.manager) { zoom: 100%; }
 .manager.rail {
   --rail: 64px;
 }
+.manager > dialog,
+.manager > dialog *,
 .mgr-side,
 .mgr-main,
 .mgr-side *,
@@ -674,7 +676,7 @@ html:has(.manager) { zoom: 100%; }
 }
 .manager .directory-filters label:first-child { flex: 1 1 220px; max-width: 360px; }
 .manager .directory-filters > :is(button,a) { min-height: 36px; }
-.manager .directory-list { gap: 10px; }
+.manager .directory-list { --list-gap: 10px; gap: var(--list-gap); }
 .manager .directory-list > .muted { margin: 0; font-size: 12px; color: var(--muted); }
 .manager .directory-list .table { margin-top: 0; }
 .manager .directory-list .table-wrap { overflow-x: auto; }
@@ -754,7 +756,7 @@ html:has(.manager) { zoom: 100%; }
 .manager .admin-shell .directory-filters label { margin: 0; }
 .manager .directory-filters label > :is(.scan-field,select) { margin-top: 0; }
 .manager .directory-filters label > input[type=date] { width: 134px; }
-.manager .activity-list { margin-top: 8px; gap: 24px; }
+.manager .activity-list { --list-gap: 24px; margin-top: 8px; gap: var(--list-gap); }
 .manager .activity-filters select { max-width: 148px; }
 .manager .activity-list .table { margin-top: 0; }
 .manager :is(.directory-list,.activity-list) .table { border-top: 1px solid var(--border); }
@@ -851,7 +853,7 @@ html:has(.manager) { zoom: 100%; }
   background: var(--bone);
   border-radius: 4px;
 }
-.manager [data-boneyard-bone] { max-width: 15ch; }
+.manager [data-boneyard-bone] { max-width: 12ch; }
 .manager .mgr-bone {
   display: block;
   max-width: 100%;
@@ -896,26 +898,48 @@ html:has(.manager) { zoom: 100%; }
 .manager .creation .form-help-row span { margin-inline-start: auto; }
 .manager .creation .form-help-row { color: var(--muted); font-size: 11px; font-weight: 400; }
 .manager .creation textarea { width: 100%; min-height: 76px; }
-.manager .creation form.form { padding-bottom: 8px; }
+.manager .creation form.form .form-actions { padding-top: 14px; }
 .manager .modal-backdrop .item-detail { width: min(460px,100%); padding: 24px 28px; }
 .manager .modal-backdrop .item-detail.creation { padding: 22px 24px; }
 .manager .item-detail .item-name, .manager .status-discussion h2 { font-size: 21px; letter-spacing: -.04em; margin: 10px 0 24px; }
 .manager .item-detail .facts { margin-bottom: 24px; }
 .manager .record-history { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 18px; }
 .manager .record-history summary { cursor: pointer; }
+.manager .record-history summary svg { color: var(--muted); }
+.manager .record-history .history-loading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+  padding-inline: 10px;
+}
+.manager .history-loading .mgr-bone:first-child { width: 35%; }
+.manager .history-loading .mgr-bone:last-child { width: 18%; }
+.manager .history-loading:nth-child(even) .mgr-bone:first-child { width: 28%; }
+.manager .facts dd { font-weight: 500; }
+.manager .mgr-actions kbd {
+  margin-left: 5px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px; line-height: 1.2;
+  color: var(--muted);
+}
 .manager .record-history h3 { margin: 4px 0 12px; font-size: 15px; }
 .manager .record-history summary small { margin-top: 2px; }
 .manager .record-history details { border-bottom: 1px solid var(--border); }
 .manager .record-history details.item-event { border-bottom: 0; }
 .manager .record-history .record { padding: 8px 10px; }
 .manager a.record { color: var(--text); font-weight: 500; }
-.manager a.record > svg:last-child { margin-left: auto; color: var(--muted); }
+.manager a.record > .record-arrow { margin-left: auto; color: var(--muted); }
 .manager .modal:not(.creation) > .mgr-actions { border-top: 1px solid var(--border); padding-top: 18px; }
 .manager .modal .mgr-actions button { padding-inline: 10px; }
 .manager .modal .mgr-actions .button-primary { padding-inline: 13px; }
 .manager .modal-backdrop .borrower-detail { padding: 22px; }
 .manager .borrower-detail ul { list-style: none; padding-left: 10px; }
 .manager .borrower-detail .facts { margin-block: 20px; }
+.manager > dialog { padding: 20px; }
+.manager > dialog .menu-option { justify-content: flex-start; }
 .manager .menu-option { min-height: 33px; padding: 0 10px; gap: 11px; }
 .manager .menu-option svg { opacity: .78; }
 .manager .dialog-subtitle { color: var(--muted); margin: 10px 0; }

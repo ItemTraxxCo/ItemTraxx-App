@@ -1363,6 +1363,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       }
       await sendAccountEmail(env, {
         kind: "workspace-account-invitation",
+        recipientName: typeof body?.recipientName==="string"?body.recipientName.trim().slice(0,100):undefined,
         to,
         url: resolveAccountFlowURL(env, body?.url, "/accept-invitation"),
         organizationName,

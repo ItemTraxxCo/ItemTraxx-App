@@ -177,6 +177,7 @@ serve(async (req) => {
       authEmail: string,
       accountRole: "tenant_account" | "workspace_admin",
     ) => {
+      const recipientName = optionalText(next.name, {maxLen:100});
       const rawToken = randomToken();
       const invitationUrl = resolveAccountFlowURL("/accept-invitation", {
         token: rawToken,
@@ -219,6 +220,7 @@ serve(async (req) => {
           action: "send_workspace_account_invitation",
           email: authEmail,
           organizationName: tenant.name,
+          ...(recipientName ? {recipientName} : {}),
           url: invitationUrl,
         });
       } catch {

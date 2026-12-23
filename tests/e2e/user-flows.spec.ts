@@ -202,6 +202,7 @@ test.describe("core user flows", () => {
 
     await navigateApp(page, "/admin/items");
     await expect(page.getByRole("heading", { name: "Item Management", exact: true })).toBeVisible();
+    await page.getByRole("button", {name:"+ Add item",exact:true}).click();
     await page.getByPlaceholder("Item name").fill("Camera A");
     await page.getByPlaceholder("Barcode", { exact: true }).fill("CAM-001");
     await page.getByPlaceholder("Serial number").fill("SN-001");
@@ -224,6 +225,20 @@ test.describe("core user flows", () => {
       profile_ids: [],
     });
     expect(createRequests[0].device_id).toEqual(expect.any(String));
+
+    await page.keyboard.press("Control+k");
+    await page.getByRole("textbox", { name: "Search", exact: true }).fill("CAM-001");
+    await page.locator(".mgr-scroll").getByText("Camera A").click();
+    await page.getByRole("link", { name: /Open in Items/ }).click();
+    await expect(page.locator('tr[data-record="item-created"]')).toHaveClass(/spotlight/);
+    await expect(page.getByRole("heading", { name: "Item details" })).toHaveCount(0);
+    await page.getByRole("cell", { name: "Camera A", exact: true }).click();
+    await page.getByRole("button", { name: "Archive item", exact: true }).click();
+    const confirmation = page.getByRole("dialog", { name: "Archive?" });
+    await expect(confirmation).toContainText("Camera A");
+    await page.keyboard.press("Escape");
+    await expect(confirmation).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Item details" })).toBeVisible();
   });
 
   test("workspace admin can add a borrower and see it in the borrower list", async ({ page }) => {
@@ -234,11 +249,13 @@ test.describe("core user flows", () => {
     await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async (route) => {
       const body = route.request().postDataJSON() as { action: string; payload: Record<string, unknown> };
       if (body.action === "mode") return await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { encrypted: false } }) });
+      if (body.action === "layout_get") return route.fulfill({json:{data:{}}});
       createRequests.push(body.payload);
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { id: `borrower-${createRequests.length}`, workspace_id: "tenant-e2e", username: [body.payload.first_name, body.payload.last_name].filter(Boolean).join(" "), ...body.payload } }) });
     });
     await navigateApp(page, "/admin/borrowers");
     await expect(page.getByRole("heading", { name: "Borrower Management", exact: true })).toBeVisible();
+    await page.getByRole("button", {name:"+ Add borrower",exact:true}).click();
     await page.getByLabel("First Name", { exact: true }).fill(" Ada ");
     await page.getByLabel("Last Name", { exact: true }).fill(" Lovelace ");
     await page.getByLabel("Borrower ID", { exact: true }).fill("ABC123");
@@ -247,8 +264,9 @@ test.describe("core user flows", () => {
     await page.getByRole("button", { name: "Add borrower", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Ada Lovelace", exact: true })).toBeVisible();
     expect(createRequests).toEqual([{ first_name: "Ada", last_name: "Lovelace", borrower_id: "ABC123", email: "ada@example.test", access_mode: "all", profile_ids: [] }]);
+    await page.getByRole("button", {name:"+ Add borrower",exact:true}).click();
     await expect(page.getByLabel("First Name", { exact: true })).toHaveValue("");
-    await page.getByText("Free Input", { exact: true }).click();
+    await page.getByText("Single name", { exact: true }).click();
     await expect(page.getByLabel("Name / Identifier")).toBeVisible();
     await expect(page.getByLabel("Last Name", { exact: true })).toHaveCount(0);
     await page.getByLabel("Name / Identifier").fill("  Team cart  ");
@@ -257,6 +275,7 @@ test.describe("core user flows", () => {
     await page.getByRole("button", { name: "Add borrower", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Team cart", exact: true })).toBeVisible();
     expect(createRequests[1]).toEqual({ first_name: "Team cart", last_name: null, borrower_id: "CART1", email: null, access_mode: "all", profile_ids: [] });
+    await page.getByRole("button", {name:"+ Add borrower",exact:true}).click();
     await expect(page.getByLabel("Name / Identifier")).toHaveValue("");
     await page.getByLabel("Name / Identifier").fill("   ");
     await page.getByLabel("Borrower ID", { exact: true }).fill("VALID1");

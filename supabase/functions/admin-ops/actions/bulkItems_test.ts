@@ -348,7 +348,7 @@ Deno.test("bulk_import_items returns 400 when the transaction fails", async () =
 });
 
 Deno.test("bulk_import_items sends tracked statuses to the atomic database function", async () => {
-  let importParameters: Record<string, unknown> | null = null;
+  let importParameters: Record<string, unknown> = {};
   const { client } = makeClient((call) => {
     if (call.table === "items" && call.operations.some((op) => op.method === "in")) {
       return { data: [], error: null };
@@ -371,14 +371,14 @@ Deno.test("bulk_import_items sends tracked statuses to the atomic database funct
 
   assert(response.status === 200, "expected a 200 response");
   assert(data.inserted === 2, "expected both rows inserted");
-  const items = importParameters?.p_items as Array<{ status: string }>;
+  const items = importParameters.p_items as Array<{ status: string }>;
   assert(items.length === 2, "expected both rows to reach the transaction");
   assert(items[0].status === "damaged", "expected the tracked status to reach the transaction");
-  assert(importParameters?.p_actor_id === "00000000-0000-4000-8000-000000000001", "expected the authenticated actor id");
+  assert(importParameters.p_actor_id === "00000000-0000-4000-8000-000000000001", "expected the authenticated actor id");
 });
 
 Deno.test("bulk_import_items sends ordinary statuses through the atomic database function", async () => {
-  let importParameters: Record<string, unknown> | null = null;
+  let importParameters: Record<string, unknown> = {};
   const { client } = makeClient((call) => {
     if (call.table === "items" && call.operations.some((op) => op.method === "in")) {
       return { data: [], error: null };
@@ -392,12 +392,12 @@ Deno.test("bulk_import_items sends ordinary statuses through the atomic database
     baseContext(client, { rows: [{ name: "Fine Widget", barcode: "ITEM-1" }] }),
   );
 
-  const items = importParameters?.p_items as Array<{ status: string }>;
+  const items = importParameters.p_items as Array<{ status: string }>;
   assert(items[0].status === "available", "expected the ordinary status to reach the transaction");
 });
 
 Deno.test("bulk_import_items defaults status to available and nulls empty optional fields", async () => {
-  let importParameters: Record<string, unknown> | null = null;
+  let importParameters: Record<string, unknown> = {};
   const { client } = makeClient((call) => {
     if (call.table === "items" && call.operations.some((op) => op.method === "in")) {
       return { data: [], error: null };
@@ -411,14 +411,14 @@ Deno.test("bulk_import_items defaults status to available and nulls empty option
     baseContext(client, { rows: [{ name: "Bare Item", barcode: "ITEM-1" }] }),
   );
 
-  const row = (importParameters?.p_items as Array<Record<string, unknown>>)[0];
+  const row = (importParameters.p_items as Array<Record<string, unknown>>)[0];
   assert(row.status === "available", "expected default status of available");
   assert(row.serial_number === null, "expected serial_number to default to null");
   assert(row.notes === null, "expected notes to default to null");
 });
 
 Deno.test("bulk_import_items sends only bounded rows and trusted summary counts to the atomic function", async () => {
-  let importParameters: Record<string, unknown> | null = null;
+  let importParameters: Record<string, unknown> = {};
   const { client } = makeClient((call) => {
     if (call.table === "items" && call.operations.some((op) => op.method === "in")) {
       return { data: [], error: null };
@@ -439,15 +439,15 @@ Deno.test("bulk_import_items sends only bounded rows and trusted summary counts 
 
   assert(response.status === 200, "expected import to succeed");
   assert(
-    importParameters?.p_workspace_id === "00000000-0000-4000-8000-000000000002",
+    importParameters.p_workspace_id === "00000000-0000-4000-8000-000000000002",
     "workspace must come from the authenticated context",
   );
   assert(
-    importParameters?.p_actor_id === "00000000-0000-4000-8000-000000000001",
+    importParameters.p_actor_id === "00000000-0000-4000-8000-000000000001",
     "actor must come from the authenticated context",
   );
   assert(
-    JSON.stringify(importParameters?.p_items) === JSON.stringify([{
+    JSON.stringify(importParameters.p_items) === JSON.stringify([{
       name: "Item A",
       barcode: "ITEM-1",
       serial_number: null,
@@ -456,5 +456,5 @@ Deno.test("bulk_import_items sends only bounded rows and trusted summary counts 
     }]),
     "client metadata must not be copied into the import transaction",
   );
-  assert(importParameters?.p_skipped_count === 0, "skipped count must be derived by the server");
+  assert(importParameters.p_skipped_count === 0, "skipped count must be derived by the server");
 });

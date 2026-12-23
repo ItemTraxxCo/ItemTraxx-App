@@ -1,7 +1,7 @@
 <template>
   <main class="page auth-security-page">
-    <button type="button" class="back-link" @click="router.back()">Back</button>
-    <header>
+    <button v-if="!embedded" type="button" class="back-link" @click="router.back()">Back</button>
+    <header v-if="!embedded">
       <h1>Account security</h1>
       <p>Manage the security methods attached to your ItemTraxx account.</p>
     </header>
@@ -83,7 +83,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section v-if="!embedded" class="card">
       <h2>Sessions</h2>
       <p>Manage your active sessions and sign out of other devices.</p>
       <p v-if="isLoadingSessions" class="muted" role="status">Checking active sessions…</p>
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+const props=defineProps<{embedded?:boolean}>()
 import { onMounted, ref } from "vue";
 import QRCode from "qrcode";
 import { useRouter } from "vue-router";
@@ -244,7 +245,7 @@ const requestEmailChange = async () => {
 };
 onMounted(() => {
   void run(load);
-  void loadSessions();
+  if(!props.embedded)void loadSessions();
 });
 </script>
 

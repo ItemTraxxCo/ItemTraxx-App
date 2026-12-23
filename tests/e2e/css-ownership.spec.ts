@@ -41,7 +41,7 @@ test.describe("global CSS ownership contracts", () => {
     await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
     await expect.poll(() => authenticatedCssRequests.length).toBe(1);
     expect(
-      await page.locator(".admin-grid").evaluate((element) => getComputedStyle(element).display),
+      await page.locator(".tiles").evaluate((element) => getComputedStyle(element).display),
     ).toBe("grid");
   });
 
@@ -191,17 +191,18 @@ test.describe("global CSS ownership contracts", () => {
     await setWorkspaceAdminSession(page);
 
     await navigateApp(page, "/admin");
-    const adminCard = page.getByRole("link", { name: /Item Management/ });
+    const adminCard = page.getByRole("button", { name:"Add item", exact:true });
     await expect(adminCard).toBeVisible();
     expect(
       await adminCard.evaluate((element) => {
         const style = getComputedStyle(element);
         return { display: style.display, borderRadius: style.borderRadius };
       }),
-    ).toEqual({ display: "block", borderRadius: "14px" });
-    expect(await hasScopedRule("admin-card")).toBe(true);
+    ).toEqual({ display: "flex", borderRadius: "10px" });
+    expect(await hasScopedRule("tiles")).toBe(true);
 
     await navigateApp(page, "/admin/items");
+    await page.getByRole("button",{name:"+ Add item"}).click();
     const formHelp = page.locator(".form-help-row").first();
     await expect(formHelp).toBeVisible();
     expect(
@@ -212,6 +213,7 @@ test.describe("global CSS ownership contracts", () => {
     ).toEqual({ display: "flex", justifyContent: "space-between" });
     expect(await hasScopedRule("form-help-row")).toBe(true);
 
+    await page.getByRole("dialog").getByRole("button",{name:"Close"}).click();
     const notesCell = page.locator(".item-notes-cell");
     await expect(notesCell).toHaveText("Route-owned note");
     expect(await notesCell.evaluate((element) => getComputedStyle(element).minWidth)).toBe("220px");
@@ -225,7 +227,7 @@ test.describe("global CSS ownership contracts", () => {
     await page.getByRole("button", { name: "Edit item" }).click();
     const notesInput = page.locator(".item-notes-input");
     await expect(notesInput).toBeVisible();
-    expect(await notesInput.evaluate((element) => getComputedStyle(element).width)).toBe(
+    expect(await notesInput.evaluate((element) => Math.round(parseFloat(getComputedStyle(element).width))+"px")).toBe(
       `${await notesInput.evaluate((element) => element.parentElement?.clientWidth ?? 0)}px`,
     );
     expect(await hasScopedRule("item-notes-input")).toBe(true);

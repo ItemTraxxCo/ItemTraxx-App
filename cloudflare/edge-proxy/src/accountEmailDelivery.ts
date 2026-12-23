@@ -19,6 +19,7 @@ export type AccountEmailRequest =
     to: string;
     url: string;
     organizationName: string;
+    recipientName?: string;
   }
   | {
     kind: "email-change-approval";
@@ -43,6 +44,7 @@ const renderMessage = (message: AccountEmailRequest) => {
       ...buildWorkspaceAccountInvitationEmail({
         url: message.url,
         organizationName: message.organizationName,
+        recipientName: message.recipientName,
       }),
     };
   }

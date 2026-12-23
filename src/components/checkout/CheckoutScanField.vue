@@ -14,6 +14,7 @@
         data-session-replay-mask
         :aria-label="label"
         :placeholder="placeholder"
+        :maxlength="maxlength"
         :disabled="disabled"
         :aria-invalid="invalid"
         @keydown.enter="onEnter"
@@ -25,7 +26,7 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from "vue";
 
-defineProps<{ label: string; placeholder: string; disabled: boolean; invalid: boolean }>();
+defineProps<{ label: string; placeholder: string; disabled: boolean; invalid: boolean; maxlength?: number }>();
 const value = defineModel<string>({ required: true });
 const emit = defineEmits<{ scan: [] }>();
 const host = ref<HTMLElement>();

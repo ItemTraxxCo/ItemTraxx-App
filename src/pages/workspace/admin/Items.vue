@@ -1,4 +1,6 @@
 <template>
+  <ConfirmAction ref="confirmation" />
+  <ExportDialog label="items" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
@@ -19,21 +21,20 @@
       </div>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Add Item</h2>
-          <p class="admin-section-copy">Create a new inventory record with barcode, serial number, and notes.</p>
-        </div>
-      </div>
-      <form class="form" @submit.prevent="handleCreate">
+    <div class="mgr-actions">
+      <button class="button-primary" @click="creating=true">+ Add item</button>
+    </div>
+    <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
+     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <div class="spread"><h2 id="create-title">Add item</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
+      <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <label>
           Name
-          <input v-model="name" type="text" placeholder="Item name" />
+          <TextField v-model="name" label="Item name" placeholder="Item name" :invalid="attempted && !name.trim()" />
         </label>
         <label>
           Barcode
-          <input v-model="barcode" type="text" placeholder="Barcode" />
+          <TextField v-model="barcode" label="Barcode" placeholder="Barcode" :invalid="attempted && !barcode.trim()" />
           <button
             type="button"
             class="button-secondary item-camera-button"
@@ -44,7 +45,7 @@
         </label>
         <label>
           Serial number
-          <input v-model="serialNumber" type="text" placeholder="Serial number" />
+          <TextField v-model="serialNumber" label="Serial number" placeholder="Serial number" />
         </label>
         <label>
           Notes
@@ -60,7 +61,7 @@
             <span>{{ notes.length }}/500</span>
           </div>
         </label>
-        <TenantAccessPicker
+        <TenantAccessPicker :class="{missing: attempted && (!accessMode || (accessMode==='restricted'&&!selectedProfileIds.length))}"
           v-if="!isIndividualAccount"
           v-model:access-mode="accessMode"
           v-model:selected-ids="selectedProfileIds"
@@ -68,6 +69,9 @@
         />
         <button type="submit" class="button-primary" :disabled="isSaving">Add item</button>
       </form>
+     </div>
+    </div>
+    <div>
       <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
     </div>
@@ -109,11 +113,7 @@
       <div class="form-grid-2">
         <label>
           Search items
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by name, barcode, serial, status, or notes"
-          />
+          <TextField v-model="searchQuery" label="Search items" placeholder="Search by name, barcode, serial, status, or notes" />
         </label>
         <label>
           Filter status
@@ -149,7 +149,9 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, index) in filteredItem" :key="item.id">
+          <tr v-for="(item, index) in filteredItem" :key="item.id" :data-record="item.id" tabindex="0"
+            @keydown.enter.self="!bulkMode && openDetails(item)"
+            @click="!bulkMode && !($event.target as Element).closest('button,input,a') && openDetails(item)">
             <td v-if="bulkMode">
               <input
                 type="checkbox"
@@ -188,31 +190,38 @@
       </div>
     </div>
 
-    <div v-if="showDetailsModal && selectedItem" class="modal-backdrop">
-      <div class="modal">
-        <h2>Item details</h2>
+    <div v-if="showDetailsModal && selectedItem" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
+      <div class="modal" role="dialog" aria-modal="true" data-session-replay-mask>
+        <div class="spread"><h2>Item details</h2><button class="quiet" @click="closeDetails" aria-label="Close">×</button></div>
+        <template v-if="!isModalEditing">
+          <h3>{{selectedItem.name}}</h3>
+          <dl class="facts">
+            <dt>Status</dt><dd>{{formatItemStatus(selectedItem.status)}}</dd>
+            <dt>Barcode</dt><dd>{{selectedItem.barcode}}</dd>
+            <dt>Serial number</dt><dd>{{selectedItem.serial_number||'—'}}</dd>
+            <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{scopedAccountsTitle(selectedItem)}}</dd></template>
+            <template v-if="selectedItem.notes"><dt>Notes</dt><dd class="item-notes-readonly" data-session-replay-mask>{{selectedItem.notes}}</dd></template>
+          </dl>
+          <RouterLink class="record" v-if="!['checked_out','available'].includes(selectedItem.status)&&layoutConfig?.flags.value?.enable_status_tracking!==false"
+            @click="rememberItem(selectedItem)" :to="{path:managerPath('/item-status'),query:{detail:selectedItem.id,origin:'items'}}">Open in Item status ↗</RouterLink>
+          <RouterLink v-if="route.query.detail && !route.query.origin" class="record" :to="{path:route.path,query:{focus:selectedItem.id}}" @click="showDetailsModal=false">Open in Items ↗</RouterLink>
+          <HistoryLinks :item="selectedItem.id" :current="selectedItem.status==='checked_out'?selectedItem.checked_out_by:null"/>
+          <button v-if="selectedItem.status==='checked_out'" @click="confirmReturn=true">Return item</button>
+          <Dialog v-if="confirmReturn" title="Return item?" @close="confirmReturn=false">
+           <p>Return {{selectedItem.name}} and remove it from the current checkout?</p>
+           <div class="mgr-actions"><button @click="confirmReturn=false">Cancel</button><button :disabled="isSaving" @click="returnItem(selectedItem)">Return item</button></div>
+          </Dialog>
+        </template>
+        <template v-else>
         <div class="form-grid-2">
           <label>
             Name
-            <input
-              v-if="isModalEditing"
-              v-model="editName"
-              type="text"
-              placeholder="Name"
-            />
-            <input v-else :value="selectedItem.name" type="text" readonly class="field-plain" />
+            <TextField v-model="editName" label="Name" placeholder="Name" />
           </label>
           <label>
             Barcode
-            <input
-              v-if="isModalEditing"
-              v-model="editBarcode"
-              type="text"
-              placeholder="Barcode"
-            />
-            <input v-else :value="selectedItem.barcode" type="text" readonly class="field-plain" />
+            <TextField v-model="editBarcode" label="Barcode" placeholder="Barcode" />
             <button
-              v-if="isModalEditing"
               type="button"
               class="button-secondary item-camera-button"
               @click="openScanner('admin_item_edit')"
@@ -233,7 +242,7 @@
           </label>
           <label>
             Status
-            <select v-if="isModalEditing" v-model="editStatus">
+            <select v-model="editStatus">
               <option v-if="editStatus === 'checked_out'" value="checked_out" disabled>
                 Checked out (managed by checkout)
               </option>
@@ -241,14 +250,12 @@
                 {{ formatItemStatus(option) }}
               </option>
             </select>
-            <input v-else :value="formatItemStatus(selectedItem.status)" type="text" readonly class="field-plain" />
           </label>
         </div>
 
         <label>
           Notes
           <textarea
-            v-if="isModalEditing"
             v-model="editNotes"
             class="item-notes-input"
             data-session-replay-mask
@@ -256,31 +263,21 @@
             maxlength="500"
             placeholder="Notes"
           ></textarea>
-          <div v-else class="item-notes-readonly" data-session-replay-mask>{{ selectedItem.notes || "-" }}</div>
-          <div v-if="isModalEditing" class="muted form-help-row">
+          <div class="muted form-help-row">
             <span>Character limit 500</span>
             <span>{{ editNotes.length }}/500</span>
           </div>
         </label>
 
-        <label v-if="!isIndividualAccount && !isModalEditing">
-          Tenant Accounts
-          <input
-            :value="scopedAccountsLabel(selectedItem)"
-            :title="scopedAccountsTitle(selectedItem)"
-            type="text"
-            readonly
-            class="field-plain scoped-accounts-field"
-          />
-        </label>
 
         <TenantAccessPicker
-          v-if="!isIndividualAccount && isModalEditing"
+          v-if="!isIndividualAccount"
           v-model:access-mode="editAccessMode"
           v-model:selected-ids="editSelectedProfileIds"
           :accounts="tenantAccounts"
         />
 
+        </template>
         <div class="admin-actions">
           <button
             v-if="!isModalEditing"
@@ -327,7 +324,7 @@
     <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Archived Items</h2>
+          <h2 id="archives" tabindex="-1">Archived Items</h2>
           <p class="admin-section-copy">Archived items can be restored when needed.</p>
         </div>
       </div>
@@ -343,7 +340,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in archivedItem" :key="item.id">
+          <tr v-for="item in archivedItem" :key="item.id" :data-record="item.id" tabindex="-1">
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
             <td>{{ formatItemStatus(item.status) }}</td>
@@ -372,8 +369,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
+const confirmation = ref<InstanceType<typeof ConfirmAction>>();
+import TextField from "../../../components/manager/TextField.vue";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
+import { useRecordJump, useListTools } from "../../../components/manager/navigation";
+const route = useRoute();
+const router = useRouter();
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
 import SkeletonLoader from "../../../components/SkeletonLoader.vue";
 import TenantAccessPicker from "../../../components/app/TenantAccessPicker.vue";
@@ -423,7 +428,7 @@ const accessMode = ref<"" | "all" | "restricted">(isIndividualAccount.value ? "a
 const selectedProfileIds = ref<string[]>([]);
 const tenantAccounts = ref<Array<{id:string;auth_email:string}>>([]);
 const searchQuery = ref("");
-const statusFilter = ref("all");
+const statusFilter = ref(String(route?.query?.status||"all"));
 const statusOptions = ITEM_STATUS_OPTIONS;
 const editableStatusOptions = statusOptions.filter((option) => option !== "checked_out");
 const editName = ref("");
@@ -432,7 +437,7 @@ const editStatus = ref<string>(statusOptions[0] ?? "available");
 const editNotes = ref("");
 const editAccessMode = ref<"" | "all" | "restricted">("all");
 const editSelectedProfileIds = ref<string[]>([]);
-const bulkMode = ref(false);
+const bulkMode = ref(route?.query?.bulk==="1");
 const selectedItemIds = ref<Set<string>>(new Set());
 const lastSelectedIndex = ref<number | null>(null);
 const bulkStatusValue = ref("");
@@ -492,7 +497,11 @@ const toggleItemSelection = (id: string, index: number, event: MouseEvent) => {
   if (event.shiftKey && lastSelectedIndex.value !== null) {
     const [start, end] = [lastSelectedIndex.value, index].sort((a, b) => a - b);
     for (let i = start; i <= end; i++) {
-      next.add(filteredItem.value[i].id);
+      const key = filteredItem.value[i]?.id;
+      if(key) {
+        if (selectedItemIds.value.has(id)) next.delete(key)
+        else next.add(key)
+      }
     }
   } else if (next.has(id)) {
     next.delete(id);
@@ -569,7 +578,7 @@ const applyBulkStatus = async () => {
 const applyBulkArchive = async () => {
   const targets = items.value.filter((row) => selectedItemIds.value.has(row.id));
   if (targets.length === 0) return;
-  const confirmed = window.confirm(`Archive ${targets.length} selected item(s)? You can restore them later.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive ${targets.length} selected item(s)? You can restore them later.`);
   if (!confirmed) return;
   isSaving.value = true;
   try {
@@ -659,7 +668,34 @@ const openDetails = (item: ItemRecord) => {
   isModalEditing.value = false;
 };
 
+import Dialog from "../../../components/manager/Dialog.vue"
+import {useLayout} from "../../../components/manager/layout"
+import {fetchItemByBarcode,submitCheckoutReturn} from "../../../services/checkoutService"
+const layoutConfig=useLayout()
+function rememberItem(row: ItemRecord) {
+  layoutConfig.itemReturn.value = {
+    id: row.id, search: searchQuery.value, status: statusFilter.value, scroll: window.scrollY,
+  };
+}
+const confirmReturn=ref(false)
+async function returnItem(item:ItemRecord){
+ isSaving.value=true
+ try{
+  const current=await fetchItemByBarcode(item.barcode)
+  if(current.id!==item.id||current.status!=="checked_out"||current.checked_out_by!==item.checked_out_by)throw new Error()
+  const result=await submitCheckoutReturn({borrower_id:"",item_barcodes:[item.barcode],action_type:"admin_return"},
+   {borrower:null,items:[{item:{...current,checked_out_by:current.checked_out_by??null},intent:"quick_return"}]})
+  if(result.buffered&&result.skippedBarcodes.length)throw new Error()
+  showToast("Return",result.buffered?"Return queued for sync.":"Item returned.")
+  closeDetails()
+  if(!result.buffered)await loadItem()
+ }catch{showToast("Return unavailable","Refresh the item and try again.")}
+ finally{isSaving.value=false;confirmReturn.value=false}
+}
 const closeDetails = () => {
+  confirmReturn.value=false
+  if(route.query.origin==="home")router.back()
+  else if(route.query.detail||route.query.edit)void router.replace({path:route.path})
   showDetailsModal.value = false;
   selectedItem.value = null;
   isModalEditing.value = false;
@@ -755,6 +791,13 @@ const exportPdf = async () => {
   );
 };
 
+const creating=ref(route?.query?.add==="1")
+const attempted=ref(false)
+function cancelCreate(){
+ if(isSaving.value)return
+ creating.value=false;attempted.value=false
+ if(route?.query?.add)void router.replace({path:route.path})
+}
 const handleCreate = async () => {
   error.value = "";
   success.value = "";
@@ -812,6 +855,8 @@ const handleCreate = async () => {
       profile_ids: isIndividualAccount.value ? [] : selectedProfileIds.value,
     });
     capturePostHogEvent("item_item_created");
+    creating.value=false;attempted.value=false;
+    if(route?.query?.add)void router.replace({path:route.path})
     items.value = [created, ...items.value];
     name.value = "";
     barcode.value = "";
@@ -936,7 +981,7 @@ const saveEdit = async (id: string) => {
 };
 
 const removeItem = async (item: ItemRecord) => {
-  const confirmed = window.confirm(`Archive item "${item.name}"? You can restore it later.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive item "${item.name}"? You can restore it later.`);
   if (!confirmed) return;
   error.value = "";
   success.value = "";
@@ -989,7 +1034,19 @@ const handleScannerScan = (event: ScannerScanEvent) => {
 };
 
 onMounted(() => {
-  void loadItem();
+  const previous = layoutConfig?.itemReturn.value;
+  if (previous) {
+    layoutConfig.itemReturn.value = undefined;
+    searchQuery.value = previous.search;
+    statusFilter.value = previous.status;
+  }
+  void loadItem().then(async () => {
+    if (!previous || route.path !== managerPath("/items")) return;
+    await nextTick();
+    window.scrollTo(0, previous.scroll);
+    const row = items.value.find(item => item.id === previous.id);
+    if (row) openDetails(row);
+  });
   if (isIndividualAccount.value) return;
   void listTenantAccounts().then((rows) => {
     tenantAccounts.value = rows
@@ -1007,6 +1064,13 @@ onUnmounted(() => {
     toastTimer = null;
   }
 });
+if(route){
+ useListTools(isLoadingArchived, bulkMode, creating)
+ useRecordJump(isLoading,(id,_edit)=>{
+  const row=items.value.find(r=>r.id===id)
+  if(row){void openDetails(row);if(_edit)void startEdit(row)}
+ },()=>{searchQuery.value="";statusFilter.value="all";bulkMode.value=false})
+}
 </script>
 
 <style scoped>

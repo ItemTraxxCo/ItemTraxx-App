@@ -1,4 +1,5 @@
 <template>
+  <ExportDialog label="status history" :loading="isLoading" :error="loadError || ''" @csv="exportHistoryCsv" @pdf="exportHistoryPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
@@ -24,11 +25,7 @@
       <div class="form-grid-2">
         <label>
           Search
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by item name, barcode, status, or note"
-          />
+          <TextField v-model="searchQuery" label="Search item status" placeholder="Search by item name, barcode, status, or note" />
         </label>
         <label>
           Status
@@ -58,7 +55,7 @@
         <span v-else>The selected item no longer has status activity to show.</span>
         <RouterLink :to="{ path: route.path }">Show all items</RouterLink>
       </p>
-      <p v-if="isLoading" class="muted">Loading status tracking...</p>
+      <SkeletonLoader v-if="isLoading" variant="table" :rows="5" :columns="5" label="Loading status tracking"/>
       <div v-else class="table-wrap">
       <table class="table">
         <thead>
@@ -73,7 +70,8 @@
         <tbody>
           <tr
             v-for="item in filteredFlaggedItems"
-            :key="item.id"
+            :key="item.id" :data-record="item.id" tabindex="0"
+            @click="selected=item" @keydown.enter="selected=item"
             :class="{ 'row-focused': item.id === focusedItemId, 'row-fading': isHighlightFading }"
             :data-focus-row="item.id === focusedItemId ? 'true' : undefined"
           >
@@ -99,7 +97,7 @@
     <div v-if="featureEnabled" class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Status History</h2>
+          <h2 id="history">Status History</h2>
           <p class="admin-section-copy">Review chronological status changes for inventory.</p>
         </div>
         <div class="admin-toolbar-actions">
@@ -143,6 +141,21 @@
       </div>
     </div>
 
+    <Dialog v-if="selected" class="status-discussion" :title="selected.name" @close="closeUpdate">
+      <div class="discussion-columns">
+       <section>
+        <dl class="facts">
+         <dt>Status</dt><dd>{{formatItemStatus(selected.status)}}</dd>
+         <dt>Barcode</dt><dd>{{selected.barcode}}</dd>
+         <dt>Serial number</dt><dd>{{selected.serial_number||'—'}}</dd>
+         <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{accounts}}</dd></template>
+         <template v-if="selected.notes"><dt>Notes</dt><dd>{{selected.notes}}</dd></template>
+        </dl>
+        <HistoryLinks :item="selected.id" summary/>
+       </section>
+       <ItemUpdates :key="selected.id" :id="selected.id" :history="history.filter(h=>h.item_id===selected?.id)"/>
+      </div>
+    </Dialog>
     <div v-if="toastMessage" class="toast">
       <div class="toast-title">{{ toastTitle }}</div>
       <div class="toast-body">{{ toastMessage }}</div>
@@ -151,6 +164,8 @@
 </template>
 
 <script setup lang="ts">
+import TextField from "../../../components/manager/TextField.vue";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import {
@@ -164,7 +179,29 @@ import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import { useManagerContext } from "../../../composables/useManagerContext";
 import { formatItemStatus, ITEM_STATUS_OPTIONS } from "../../../utils/itemStatus";
 
-const { managerRoot } = useManagerContext();
+import SkeletonLoader from "../../../components/SkeletonLoader.vue"
+import Dialog from "../../../components/manager/Dialog.vue"
+import ItemUpdates from "../../../components/manager/ItemUpdates.vue"
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue"
+import {listTenantAccounts} from "../../../services/workspaceAdminManageService"
+import {fetchItemAccessGrantProfiles} from "../../../services/itemService"
+const { managerRoot,isIndividualAccount } = useManagerContext();
+const selected=ref<StatusTrackedItem|null>(null)
+const accounts=ref("")
+watch(selected,async item=>{
+ if(!item||isIndividualAccount.value)return
+ if(item.access_mode==="all"){accounts.value="All accounts";return}
+ accounts.value="Loading…"
+ try{
+  const [grants,tenants]=await Promise.all([fetchItemAccessGrantProfiles(item.id),listTenantAccounts()])
+  if(selected.value===item)accounts.value=grants.length?tenants.filter(t=>grants.some(g=>g.profile_id===t.id)).map(t=>t.auth_email).join(", ")||"Restricted":item.access_mode==="restricted"?"No accounts":"Unavailable"
+ }catch{if(selected.value===item)accounts.value="Unavailable"}
+})
+function closeUpdate(){
+ selected.value=null
+ if(route.query.origin==="home"||route.query.origin==="items")router.back()
+ else if(route.query.detail)void router.replace({path:route.path})
+}
 const route = useRoute();
 const router = useRouter();
 
@@ -330,6 +367,8 @@ const loadStatusTracking = async () => {
     const payload = await fetchStatusTracking();
     flaggedItems.value = payload.flagged_items;
     history.value = payload.history;
+    if(route.query.detail)selected.value=flaggedItems.value.find(row=>row.id===route.query.detail)??null;
+    if(route.hash==="#history")void nextTick(()=>document.getElementById("history")?.scrollIntoView());
     void scrollToFocusedRow();
   } catch (err) {
     loadError.value = toUserFacingErrorMessage(err, "Unable to load status tracking.");

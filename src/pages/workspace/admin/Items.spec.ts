@@ -106,3 +106,5 @@ describe("workspace item management table", () => {
     wrapper.unmount();
   });
 });
+
+vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({}),RouterLink:{template:'<a><slot/></a>'}}))

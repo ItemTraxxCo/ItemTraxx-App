@@ -28,7 +28,7 @@ test.describe("Protected route smoke tests", () => {
 
     await navigateApp(page, "/admin");
     await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Item status",exact:true })).toBeVisible();
 
     await navigateApp(page, "/admin/item-status");
     await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
@@ -67,7 +67,7 @@ test.describe("Protected route smoke tests", () => {
     await navigateApp(page, "/admin/item-status");
     await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
     await settingsRequested;
-    await expect(page.getByText("Loading status tracking...")).toBeVisible();
+    await expect(page.getByRole("status",{name:"Loading status tracking"})).toBeVisible();
     await expect(page.getByText("Loading status history...")).toBeVisible();
     await expect(page.getByText("No status history found.")).toHaveCount(0);
     await testInfo.attach("item-status-tracking-loading", {
@@ -82,6 +82,7 @@ test.describe("Protected route smoke tests", () => {
 
   test("Individual account lands on checkout and opens its private manager from My Account", async ({ page }) => {
     await page.goto("/");
+    await page.evaluate(()=>localStorage.setItem("itemtraxx:onboarding:v1:individual_account",new Date().toISOString()))
     await setIndividualAccountSession(page);
 
     await navigateApp(page, "/checkout");
@@ -90,10 +91,14 @@ test.describe("Protected route smoke tests", () => {
     await page.getByRole("menuitem", { name: "My Account" }).click();
     await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByRole("heading", { name: "My Inventory", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Item Management/ })).toHaveAttribute("href", "/account/items");
+    await expect(page.getByRole("link", { name:"Items",exact:true })).toHaveAttribute("href", "/account/items");
     await expect(page.getByRole("link", { name: /Tenant Accounts/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Admin Access" })).toHaveCount(0);
 
+    await page.getByRole("link",{name:"Checkout & return",exact:true}).click()
+    await expect(page).toHaveURL(/\/checkout$/)
+    await expect(page.locator(".checkout-page")).toBeVisible()
+    await expect(page.locator(".mgr-side")).toHaveCount(0)
     await navigateApp(page, "/admin");
     await expect(page).toHaveURL(/\/access-denied\?redirect=\/admin$/);
   });

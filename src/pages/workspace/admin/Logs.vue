@@ -1,10 +1,14 @@
 <template>
+  <ExportDialog label="item logs" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
       <h1>Item Logs</h1>
+      <button v-if="route.query.origin==='home'" class="quiet" @click="router.back()">× Back to Overview</button>
+      <RouterLink v-if="route.query.item||route.query.borrower" :to="route.path">Show all transactions</RouterLink>
+      <Transaction v-if="activeLog" :log="activeLog" @close="activeLog=null"/>
       <p class="admin-hero-copy">Filter checkout and return activity, then export the current view to PDF and CSV.</p>
     </div>
 
@@ -23,11 +27,7 @@
       <div class="form-grid-2">
         <label>
           Search logs
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by action, borrower, item name, or barcode"
-          />
+          <TextField v-model="searchQuery" label="Search logs" placeholder="Search by action, borrower, item name, or barcode" />
         </label>
         <label>
           Action
@@ -79,7 +79,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="log in filteredLogs" :key="log.id">
+              <tr v-for="log in filteredLogs" :key="log.id" :data-record="log.id" tabindex="0" @click="activeLog=log" @keydown.enter="activeLog=log">
                 <td>{{ formatTime(log.action_time) }}</td>
                 <td>{{ formatActionLabel(log.action_type) }}</td>
                 <td>
@@ -113,8 +113,13 @@
 </template>
 
 <script setup lang="ts">
+import TextField from "../../../components/manager/TextField.vue";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { useRecordJump } from "../../../components/manager/navigation";
+const route = useRoute();
+const router = useRouter();
 import BoneyardSkeleton from "../../../components/BoneyardSkeleton.vue";
 import BoneyardTableFixture from "../../../components/BoneyardTableFixture.vue";
 import { fetchItemLogs, type ItemLog } from "../../../services/itemService";
@@ -125,6 +130,8 @@ import { getAuthState } from "../../../store/authState";
 
 const { managerRoot } = useManagerContext();
 
+import Transaction from "../../../components/manager/Transaction.vue";
+const activeLog=ref<ItemLog|null>(null)
 const logs = ref<ItemLog[]>([]);
 const isLoading = ref(true);
 const error = ref("");
@@ -178,7 +185,11 @@ const loadLogs = async () => {
   isLoading.value = true;
   error.value = "";
   try {
-    const result = await fetchItemLogs();
+    const param=(k:string)=>typeof route.query[k]==="string"&&/^[a-zA-Z0-9_-]+$/.test(String(route.query[k]))?String(route.query[k]):undefined
+    const result = await fetchItemLogs({item:param("item"),borrower:param("borrower")});
+    const id=param("focus")
+    if(id&&!result.some(row=>row.id===id))result.push(...await fetchItemLogs({id}))
+    if(!id&&(param("item")||param("borrower"))&&result.length) void router.replace({path:route.path,query:{...route.query,focus:result[0]!.id}})
     if (version === requestVersion) logs.value = result;
   } catch (err) {
     if (version === requestVersion) error.value = err instanceof Error ? err.message : "Unable to load logs. Please sign out completely and sign back in.";
@@ -234,6 +245,8 @@ watch(() => [auth.userId, auth.workspaceContextId, auth.isAuthenticated], () => 
   else isLoading.value = false;
 });
 onUnmounted(() => { requestVersion++; logs.value = []; searchQuery.value = ''; });
+watch(()=>[route.query.item,route.query.borrower].join(":"),()=>void loadLogs())
+useRecordJump(isLoading,()=>{},()=>{searchQuery.value=dateFrom.value=dateTo.value="";actionFilter.value="all"})
 </script>
 
 <style scoped>

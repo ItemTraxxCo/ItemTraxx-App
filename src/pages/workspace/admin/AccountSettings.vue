@@ -7,8 +7,7 @@
       <h1>Account Settings</h1>
       <p class="admin-hero-copy">Manage security and active sessions for your account.</p>
       <p>
-        <RouterLink class="button-link" to="/account/security">Account Security</RouterLink>
-        ·
+
         <RouterLink class="button-link" to="/settings/organization">Workspace Settings</RouterLink>
       </p>
       <div class="admin-summary-grid">
@@ -19,7 +18,11 @@
       </div>
     </header>
 
-    <OfflinePackSettings />
+    <div id="offline"><OfflinePackSettings /></div>
+    <details class="security-section" @toggle="securityOpen=($event.target as HTMLDetailsElement).open">
+      <summary>Account security</summary>
+      <AccountSecurity v-if="securityOpen" embedded/>
+    </details>
 
     <section class="card admin-section-card">
       <div class="admin-section-header">
@@ -126,6 +129,9 @@
 </template>
 
 <script setup lang="ts">
+import {defineAsyncComponent} from "vue"
+const AccountSecurity=defineAsyncComponent(()=>import("../../AccountSecurity.vue"))
+const securityOpen=ref(false)
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import OfflinePackSettings from "../../../components/OfflinePackSettings.vue";

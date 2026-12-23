@@ -15,16 +15,11 @@
           <p class="admin-section-copy">Scan or enter barcodes, review the queue, then complete the return.</p>
         </div>
       </div>
-      <label>
-        Item barcode
+      <div class="barcode-control">
+        <span>Item barcode</span>
         <div class="input-row">
-          <input
-            ref="barcodeField"
-            v-model="barcodeInput"
-            type="text"
-            placeholder="Scan or enter barcode"
-            @keyup.enter="addBarcode"
-          />
+          <CheckoutScanField ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
+            :invalid="false" :disabled="isBarcodeLoading||isSubmitting" @scan="addBarcode"/>
           <button type="button" class="link" :disabled="isBarcodeLoading" @click="addBarcode">
             Add item
           </button>
@@ -37,7 +32,7 @@
         >
           Use device camera to scan barcode
         </button>
-      </label>
+      </div>
       <p class="muted">Press Enter or click “Add item” to add.</p>
       <div v-if="barcodes.length" class="list">
         <p class="checkout-subheading">Items</p>
@@ -102,7 +97,8 @@ import { capturePostHogEvent } from "../../../services/posthogService";
 
 const barcodeInput = ref("");
 const barcodes = ref<ItemSummary[]>([]);
-const barcodeField = ref<HTMLInputElement | null>(null);
+import CheckoutScanField from "../../../components/checkout/CheckoutScanField.vue"
+const barcodeField = ref<InstanceType<typeof CheckoutScanField> | null>(null);
 
 const isBarcodeLoading = ref(false);
 const isSubmitting = ref(false);

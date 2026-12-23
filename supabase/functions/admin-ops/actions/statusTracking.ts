@@ -11,7 +11,7 @@ export const handleStatusTrackingAction = async (
     context.adminClient
       .from("items")
       .select(
-        "id, name, barcode, serial_number, status, notes, created_at",
+        "id, name, barcode, serial_number, access_mode, status, notes, created_at",
       )
       .eq("workspace_id", context.workspaceId)
       .is("deleted_at", null)
@@ -31,6 +31,7 @@ export const handleStatusTrackingAction = async (
     name: string;
     barcode: string;
     serial_number: string | null;
+    access_mode?: string;
     status: string;
     notes: string | null;
     updated_at: string;
@@ -50,6 +51,7 @@ export const handleStatusTrackingAction = async (
       name: string;
       barcode: string;
       serial_number: string | null;
+    access_mode?: string;
       status: string;
       notes: string | null;
       created_at?: string | null;
@@ -58,6 +60,7 @@ export const handleStatusTrackingAction = async (
       name: item.name,
       barcode: item.barcode,
       serial_number: item.serial_number,
+      access_mode: item.access_mode,
       status: item.status,
       notes: item.notes,
       updated_at: item.created_at ?? new Date().toISOString(),

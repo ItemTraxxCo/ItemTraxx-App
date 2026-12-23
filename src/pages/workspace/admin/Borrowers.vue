@@ -1,4 +1,6 @@
 <template>
+  <ConfirmAction ref="confirmation" />
+  <ExportDialog label="borrowers" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
@@ -18,29 +20,28 @@
       </div>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Add Borrower</h2>
-          <p class="admin-section-copy">Enter a name and borrower ID to add a borrower.</p>
-        </div>
-      </div>
-      <form class="form" @submit.prevent="handleCreate">
+    <div class="mgr-actions">
+      <button class="button-primary" @click="creating=true">+ Add borrower</button>
+    </div>
+    <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
+     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <div class="spread"><h2 id="create-title">Add borrower</h2><button aria-label="Close" class="quiet" @click="cancelCreate">×</button></div>
+      <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <fieldset class="name-mode-picker">
           <legend>Name format</legend>
           <div class="name-mode-track">
             <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="split" /> First &amp; Last Name</label>
-            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="free" /> Free Input</label>
+            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="free" /> Single name</label>
           </div>
         </fieldset>
         <template v-if="nameMode === 'split'">
-          <label>First Name <input v-model="firstName" type="text" maxlength="100" required /></label>
-          <label>Last Name <input v-model="lastName" type="text" maxlength="100" /></label>
+          <label>First Name <TextField v-model="firstName" label="First Name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
+          <label>Last Name <TextField v-model="lastName" label="Last Name" :maxlength="100" /></label>
         </template>
-        <label v-else>Name / Identifier <input v-model="freeName" type="text" maxlength="100" required /></label>
-        <label>Borrower ID <input v-model="borrowerId" type="text" maxlength="32" pattern="[A-Za-z0-9]+" required /></label>
-        <label>Email <input v-model="email" type="email" maxlength="254" /></label>
-        <TenantAccessPicker
+        <label v-else>Name / Identifier <TextField v-model="freeName" label="Name / Identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
+        <label>Borrower ID <TextField v-model="borrowerId" label="Borrower ID" :maxlength="32" :invalid="attempted && !/^[a-z0-9]+$/i.test(borrowerId.trim())" /></label>
+        <label>Email <TextField v-model="email" label="Email" :maxlength="254" :invalid="attempted && !!email && !/^[^@\s]+@[^@\s]+$/.test(email)" /></label>
+        <TenantAccessPicker :class="{missing: attempted && (!accessMode || (accessMode==='restricted'&&!selectedProfileIds.length))}"
           v-if="!isIndividualAccount"
           v-model:access-mode="accessMode"
           v-model:selected-ids="selectedProfileIds"
@@ -50,6 +51,9 @@
           <button type="submit" class="button-primary" :disabled="isSaving">Add borrower</button>
         </div>
       </form>
+     </div>
+    </div>
+    <div>
       <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
     </div>
@@ -87,11 +91,7 @@
       <div class="form-grid-2">
         <label>
           Search borrowers
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by name, borrower ID, or email"
-          />
+          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search by name, borrower ID, or email" />
         </label>
       </div>
       <p v-if="isLoading" class="muted">Loading borrowers…</p>
@@ -139,7 +139,9 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, index) in filteredBorrowers" :key="item.id">
+              <tr v-for="(item, index) in filteredBorrowers" :key="item.id" :data-record="item.id" tabindex="0"
+            @keydown.enter.self="!bulkMode && openDetails(item)"
+            @click="!bulkMode && !($event.target as Element).closest('button,input,a') && openDetails(item)">
                 <td v-if="bulkMode">
                   <input
                     type="checkbox"
@@ -170,7 +172,7 @@
     <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Archived Borrowers</h2>
+          <h2 id="archives" tabindex="-1">Archived Borrowers</h2>
           <p class="admin-section-copy">Archived borrowers can be restored at any time.</p>
         </div>
       </div>
@@ -200,7 +202,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in filteredArchivedBorrowers" :key="item.id">
+              <tr v-for="item in filteredArchivedBorrowers" :key="item.id" :data-record="item.id" tabindex="-1">
                 <td data-session-replay-mask>{{ borrowerDisplayName(item) }}</td>
                 <td data-session-replay-mask>{{ item.borrower_id }}</td>
                 <td>
@@ -236,9 +238,9 @@
       </div>
     </div>
 
-    <div v-if="showDetails" class="modal-backdrop">
-      <div class="modal">
-        <h2>Borrower details</h2>
+    <div v-if="showDetails" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
+      <div class="modal" role="dialog" aria-modal="true" data-session-replay-mask>
+        <div class="spread"><h2>Borrower details</h2><button class="quiet" @click="closeDetails" aria-label="Close">×</button></div>
         <p class="muted">View name, borrower ID, and checkout history.</p>
         <h3 data-session-replay-mask>{{ selected ? borrowerDisplayName(selected) : "" }}</h3>
         <p class="muted">Borrower ID: <span data-session-replay-mask>{{ selected?.borrower_id }}</span></p>
@@ -279,6 +281,8 @@
           </div>
         </div>
 
+        <HistoryLinks v-if="selected" :borrower="selected.id"/>
+        <RouterLink v-if="route?.query?.detail && selected" class="record" :to="{path:managerPath('/borrowers'),query:{focus:selected.id}}" @click="showDetails=false">Open in Borrowers ↗</RouterLink>
         <div class="admin-actions">
           <button type="button" class="link" @click="removeSelected">Archive borrower</button>
           <button type="button" class="link" @click="closeDetails">Close</button>
@@ -289,8 +293,16 @@
 </template>
 
 <script setup lang="ts">
+import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
+const confirmation = ref<InstanceType<typeof ConfirmAction>>();
+import TextField from "../../../components/manager/TextField.vue";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
+import { useRecordJump, useListTools } from "../../../components/manager/navigation";
+const route = useRoute();
+const router = useRouter();
 import BoneyardSkeleton from "../../../components/BoneyardSkeleton.vue";
 import BoneyardTableFixture from "../../../components/BoneyardTableFixture.vue";
 import SkeletonLoader from "../../../components/SkeletonLoader.vue";
@@ -313,7 +325,7 @@ import { borrowerDisplayName, sortBorrowersByName, normalizeBorrowerName } from 
 import { listTenantAccounts } from "../../../services/workspaceAdminManageService";
 import { useManagerContext } from "../../../composables/useManagerContext";
 
-const { isIndividualAccount, managerRoot } = useManagerContext();
+const { isIndividualAccount, managerRoot, managerPath } = useManagerContext();
 const authState = getAuthState();
 let sessionVersion = 0;
 
@@ -344,6 +356,7 @@ const selectedProfileIds = ref<string[]>([]);
 const tenantAccounts = ref<Array<{id:string;auth_email:string}>>([]);
 const searchQuery = ref("");
 const bulkMode = ref(
+  route?.query?.bulk === "1" ||
   import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
     new URLSearchParams(window.location.search).get("boneyard-bulk") === "true"
 );
@@ -399,7 +412,11 @@ const toggleBorrowerSelection = (id: string, index: number, event: MouseEvent) =
   if (event.shiftKey && lastSelectedIndex.value !== null) {
     const [start, end] = [lastSelectedIndex.value, index].sort((a, b) => a - b);
     for (let i = start; i <= end; i++) {
-      next.add(filteredBorrowers.value[i].id);
+      const key = filteredBorrowers.value[i]?.id;
+      if(key) {
+        if (selectedBorrowerIds.value.has(id)) next.delete(key)
+        else next.add(key)
+      }
     }
   } else if (next.has(id)) {
     next.delete(id);
@@ -440,7 +457,7 @@ const applyBulkArchive = async () => {
   const version = sessionVersion;
   const targets = borrowers.value.filter((row) => selectedBorrowerIds.value.has(row.id));
   if (targets.length === 0) return;
-  const confirmed = window.confirm(`Archive ${targets.length} selected borrower(s)? You can restore them later.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive ${targets.length} selected borrower(s)? You can restore them later.`);
   if (!confirmed) return;
   isSaving.value = true;
   try {
@@ -602,10 +619,18 @@ const exportPdf = async () => {
   );
 };
 
+const creating=ref(route?.query?.add==="1")
+const attempted=ref(false)
+function cancelCreate(){
+ if(isSaving.value)return
+ creating.value=false;attempted.value=false
+ if(route?.query?.add)void router.replace({path:route.path})
+}
 const handleCreate = async () => {
   const version = sessionVersion;
   error.value = "";
   success.value = "";
+  if(email.value&&!/^[^@\s]+@[^@\s]+$/.test(email.value)){error.value="Enter a valid email address.";return}
 
   const auth = getAuthState();
   if (!auth.workspaceContextId) {
@@ -628,6 +653,8 @@ const handleCreate = async () => {
       profile_ids: isIndividualAccount.value ? [] : selectedProfileIds.value,
     });
     if (version !== sessionVersion) return;
+    creating.value=false;attempted.value=false;
+    if(route?.query?.add)void router.replace({path:route.path})
     borrowers.value = [created, ...borrowers.value];
     firstName.value = "";
     lastName.value = "";
@@ -689,6 +716,7 @@ const openDetails = async (item: BorrowerItem) => {
 };
 
 const closeDetails = () => {
+  if (route?.query?.detail) void router.replace({path: route.path});
   showDetails.value = false;
   details.value = null;
   selected.value = null;
@@ -706,7 +734,7 @@ const formatTime = (value: string) => {
 
 const removeBorrower = async (item: BorrowerItem) => {
   const version = sessionVersion;
-  const confirmed = window.confirm(`Archive borrower "${borrowerDisplayName(item)}"? You can restore them later if needed.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive borrower "${borrowerDisplayName(item)}"? You can restore them later if needed.`);
   if (!confirmed) return;
   error.value = "";
   success.value = "";
@@ -782,6 +810,13 @@ onUnmounted(() => {
     toastTimer = null;
   }
 });
+if(route){
+ useListTools(isLoadingArchived, bulkMode, creating)
+ useRecordJump(isLoading,(id,_edit)=>{
+  const row=borrowers.value.find(r=>r.id===id)
+  if(row){void openDetails(row);}
+ },()=>{searchQuery.value="";bulkMode.value=false})
+}
 </script>
 
 <style scoped>

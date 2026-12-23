@@ -11,15 +11,28 @@ function setup(options: { role?: string; valid?: boolean; missing?: boolean; row
   let createArgs: Record<string, unknown> | undefined;
   let restoreCalls = 0;
   const borrowerReaders: string[] = [];
+  let layout: Record<string, unknown> = {};
   const query = (table: string) => {
     const filters: Record<string, unknown> = {};
     return {
       select() { return this; },
+      match(owner: Record<string, string>) {
+        assertEquals(owner, { workspace_id: workspace, profile_id: id });
+        return this;
+      },
+      upsert(values: Record<string, unknown>) {
+        const { workspace_id, profile_id, ...patch } = values;
+        assertEquals(workspace_id, workspace);
+        assertEquals(profile_id, id);
+        layout = { ...layout, ...patch };
+        return this;
+      },
       eq(column: string, value: unknown) { filters[column] = value; return this; },
       is() { return this; },
       not() { return this; },
-      maybeSingle() { const matching = filters.workspace_id === (options.rowWorkspace ?? workspace) && (!filters.access_mode || filters.access_mode === (options.borrowerAccessMode ?? 'all')); return Promise.resolve({ data: matching ? { id, access_mode: options.borrowerAccessMode ?? 'all', encrypted_data: 'cipher', nonce: 'nonce', auth_tag: 'tag', key_version: 1 } : null, error: null }); },
+      maybeSingle() { if (table === "admin_layouts") return Promise.resolve({data:layout,error:null}); const matching = filters.workspace_id === (options.rowWorkspace ?? workspace) && (!filters.access_mode || filters.access_mode === (options.borrowerAccessMode ?? 'all')); return Promise.resolve({ data: matching ? { id, access_mode: options.borrowerAccessMode ?? 'all', encrypted_data: 'cipher', nonce: 'nonce', auth_tag: 'tag', key_version: 1 } : null, error: null }); },
       single() {
+        if (table === 'admin_layouts') return Promise.resolve({data:layout,error:null});
         if (table === 'profiles') return Promise.resolve({ data: { workspace_id: workspace, role: options.role ?? 'workspace_admin', is_active: true }, error: null });
         return Promise.resolve({ data: { status: 'active' }, error: null });
       },
@@ -233,4 +246,87 @@ Deno.test('restore fails closed when decryption fails or the row is outside the 
     assertEquals(response.status === 503 || response.status === 404, true);
     assertEquals(t.getRestoreCalls(), 0);
   }
+});
+
+Deno.test('item updates use the authenticated workspace, active item and device and never accept a client author', async () => {
+  const body = {action:'updates_post',item_id:id,text:'Repair note',photos:['/9j/2Q=='],author:'false'};
+  for (const options of [{role:'tenant_account'},{valid:false},{rowWorkspace:otherWorkspace}]) {
+    const handler=setup(options);
+    assertEquals((await handler.run(body)).ok,false);
+    assertEquals(handler.getGatewayCalls(),0);
+  }
+  const handler=setup({realGateway:async(op, payload)=>{
+    assertEquals(op,'item-updates');
+    assertEquals(payload.author,'Workspace member');
+    assertEquals(payload.workspace_id,workspace);
+    assertEquals(payload.item_id,id);
+    return {update:{id}};
+  }});
+  assertEquals((await handler.run(body)).status,200);
+  assertEquals((await handler.run({...body,photos:['not an image']})).status,400);
+  assertEquals((await handler.run({...body,text:'',photos:[]})).status,400);
+  assertEquals(handler.getGatewayCalls(),1);
+  const failed=await setup({gatewayFailure:true}).run(body);
+  assertEquals(failed.status,503);
+  assertEquals((await failed.text()).includes(body.text),false);
+});
+
+Deno.test('individual discussion round trip through broker and local SGW stores only a sealed envelope', async () => {
+  const { generateWorkspaceKeys } = await import('../../../cloudflare/sgw/crypto.mjs');
+  const { handleRequest } = await import('../../../cloudflare/sgw/worker.mjs');
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const wrapped = await generateWorkspaceKeys(key, workspace);
+  const objects = new Map<string, string>();
+  const secret = 't'.repeat(32);
+  const env = {
+    MASTER_KEK: btoa(String.fromCharCode(...key)),
+    KMS_INTERNAL_SECRET: secret,
+    KEYS: { get: async () => JSON.stringify(wrapped) },
+    ITEM_UPDATES: {
+      put: async (path: string, data: string) => objects.set(path, data),
+      get: async (path: string) => ({ json: async () => JSON.parse(objects.get(path)!) }),
+      list: async ({ prefix }: { prefix: string }) => ({
+        objects: [...objects.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })),
+      }),
+    },
+  };
+  const handler = setup({
+    role: 'individual_account',
+    realGateway: async (op, body) => {
+      const result = await handleRequest(new Request('https://example.test/v1/crypto/' + op, {
+        method: 'POST', headers: { authorization: 'Bearer ' + secret }, body: JSON.stringify(body),
+      }), env, async () => true);
+      assertEquals(result.status, 200);
+      return await result.json();
+    },
+  });
+  const text = 'Synthetic photo update';
+  const photos = [btoa('\xff\xd8\xff' + 'x'.repeat(180000) + '\xff\xd9')];
+  const post = await handler.run({ action: 'updates_post', item_id: id, text, photos });
+  assertEquals(post.status, 200);
+  assertEquals(objects.size, 1);
+  for (const [path, data] of objects) {
+    assertEquals(path.startsWith('v1/' + workspace + '/' + id + '/'), true);
+    assertEquals(Object.keys(JSON.parse(data)).sort(), ['auth_tag', 'ciphertext', 'nonce']);
+    assertEquals(data.includes(text) || data.includes(photos[0]), false);
+  }
+  const result = await handler.run({ action: 'updates_list', item_id: id });
+  const entry = (await result.json()).data.updates[0];
+  assertEquals(entry.text, text);
+  assertEquals(entry.photos, photos);
+});
+
+Deno.test('layout patches preserve independent preferences and use only the authenticated owner', async () => {
+  for (const role of ['individual_account', 'workspace_admin']) {
+    const client = setup({ role });
+    const patch = { action: 'layout_save', profile_id: otherWorkspace };
+    assertEquals((await client.run({ ...patch, collapsed: true })).status, 200);
+    assertEquals((await client.run({ ...patch, shortcuts: ['export'] })).status, 200);
+    assertEquals((await client.run({ ...patch, shortcuts: ['export', 'export'] })).status, 400);
+    assertEquals((await client.run({ ...patch, shortcuts: ['unknown'] })).status, 400);
+    const read = await client.run({ action: 'layout_get' });
+    assertEquals((await read.json()).data, { collapsed: true, shortcuts: ['export'] });
+  }
+  const tenant = setup({ role: 'tenant_account' });
+  assertEquals((await tenant.run({ action: 'layout_save', collapsed: true })).status, 403);
 });

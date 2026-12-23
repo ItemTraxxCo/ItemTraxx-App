@@ -116,6 +116,48 @@ test.describe("Workspace admin notification bell", () => {
     await mockSuperDashboard(page);
   });
 
+  test("collapsed navigation, pinned search and protected item updates", async ({ page }) => {
+    await mockNotificationActions(page);
+    await page.route("**/rest/v1/**", async route => {
+      const table = new URL(route.request().url()).pathname.split("/").at(-1);
+      await route.fulfill({ json: table === "items" ? statusTrackingPayload.flagged_items : [] });
+    });
+    let collapsed = false;
+    await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async route => {
+      const input = route.request().postDataJSON();
+      if (input.action === "layout_save") collapsed = input.collapsed;
+      const data = input.action === "updates_post"
+        ? { update: { ...input, id: "example", created: new Date().toISOString(), author: "Admin" } }
+        : input.action === "updates_list" ? { updates: [], cursor: null } : { collapsed };
+      await route.fulfill({ json: { data } });
+    });
+    await openAdminWithBell(page);
+    await expect(page.getByText("Projector", { exact: true })).toBeVisible();
+    await page.getByLabel("Toggle sidebar").click();
+    await page.mouse.move(500, 50);
+    await expect.poll(() => collapsed).toBe(true);
+    await expect(page.locator(".manager")).toHaveClass(/compact/);
+    await page.keyboard.press("Meta+k");
+    await expect(page.getByRole("textbox", { name: "Search", exact: true })).toBeFocused();
+    await expect(page.locator(".manager")).not.toHaveClass(/compact/);
+    await page.keyboard.press("Escape");
+    await openAdminWithBell(page);
+    await expect(page.locator(".manager")).toHaveClass(/compact/);
+    await page.getByRole("navigation").getByRole("link", { name: "Item status", exact: true }).click();
+    await page.locator('[data-record="item-projector"]').first().click();
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByLabel("Comment", { exact: true }).fill("Synthetic lamp replacement");
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "image.png", mimeType: "image/png",
+      buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 12, height: 12 } }),
+    });
+    await expect(dialog.getByAltText("Remove attachment")).toBeVisible();
+    await dialog.getByRole("button", { name: "Post comment" }).click();
+    await expect(dialog.getByText("Synthetic lamp replacement")).toBeVisible();
+    await expect(dialog.getByAltText("View attachment 1")).toBeVisible();
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Synthetic lamp replacement");
+  });
+
   test("a status event opens Item Status Tracking with that item highlighted", async ({ page }) => {
     await mockNotificationActions(page);
     await openAdminWithBell(page);

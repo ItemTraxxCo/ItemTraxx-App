@@ -6,7 +6,7 @@
       </div>
       <h1>Account Settings</h1>
       <p class="admin-hero-copy">Configure your checkout defaults and manage active account sessions.</p>
-      <p><RouterLink class="button-link" to="/account/security">Account Security</RouterLink><template v-if="!isIndividualAccount"> · <RouterLink class="button-link" to="/admin/settings/sso">Enterprise SSO</RouterLink></template></p>
+      <p><template v-if="!isIndividualAccount"> · <RouterLink class="button-link" to="/admin/settings/sso">Enterprise SSO</RouterLink></template></p>
       <div class="admin-summary-grid">
         <div class="admin-summary-card">
           <strong>{{ checkoutDueHours }}</strong>
@@ -19,7 +19,11 @@
       </div>
     </div>
 
-    <OfflinePackSettings />
+    <div id="offline"><OfflinePackSettings /></div>
+    <details class="security-section" @toggle="securityOpen=($event.target as HTMLDetailsElement).open">
+      <summary>Account security</summary>
+      <AccountSecurity v-if="securityOpen" embedded/>
+    </details>
 
     <div class="card admin-section-card">
       <div class="admin-section-header">
@@ -180,6 +184,9 @@
 </template>
 
 <script setup lang="ts">
+import {defineAsyncComponent} from "vue"
+const AccountSecurity=defineAsyncComponent(()=>import("../../AccountSecurity.vue"))
+const securityOpen=ref(false)
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import OfflinePackSettings from "../../../components/OfflinePackSettings.vue";

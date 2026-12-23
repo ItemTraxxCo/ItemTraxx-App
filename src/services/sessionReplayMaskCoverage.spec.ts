@@ -56,7 +56,7 @@ const coverageCases = [
     name: "workspace account invitation and member email fields",
     path: "../pages/workspace/admin/Accounts.vue",
     snippets: [
-      '<input v-model.trim="email" type="email" autocomplete="email" data-session-replay-mask required />',
+      '<TextField data-session-replay-mask v-model="email"',
       '<span data-session-replay-mask>{{ account.auth_email || "No email on file" }}</span>',
     ],
   },
@@ -132,8 +132,8 @@ const coverageCases = [
   },
   {
     name: "workspace admin home email",
-    path: "../pages/workspace/admin/AdminHome.vue",
-    snippets: ["<span data-session-replay-mask>{{ adminEmail }}</span>"],
+    path: "../components/manager/ManagerShell.vue",
+    snippets: ["<span data-session-replay-mask>{{ auth.email }}<small>"],
   },
   {
     name: "account security secrets",
@@ -155,7 +155,7 @@ const coverageCases = [
 
 describe("session replay sensitive-text coverage", () => {
   it.each(coverageCases)("keeps $name covered by the replay mask", ({ path, snippets }) => {
-    const template = readFileSync(new URL(path, import.meta.url), "utf8").split("<script setup")[0] ?? "";
+    const template = readFileSync(new URL(path, import.meta.url), "utf8").replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
 
     for (const snippet of snippets) {
       expect(template, `${path} is missing replay masking for ${snippet}`).toContain(snippet);

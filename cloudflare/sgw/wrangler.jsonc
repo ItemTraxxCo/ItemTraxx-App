@@ -43,6 +43,7 @@
     }
   ],
   "r2_buckets": [
+    { "binding": "ITEM_UPDATES", "bucket_name": "itemtraxx-item-updates" },
     {
       "binding": "KMS_BACKUPS",
       "bucket_name": "itemtraxx-kms-backups"

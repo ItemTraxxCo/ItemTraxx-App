@@ -430,3 +430,49 @@ test('failed R2 backup write during provisioning leaves workspace in provisionin
   assert.equal(prov.status, 503);
   assert.equal(state, 'provisioning');
 });
+
+test('item discussions encrypt text and images together, bind the object path and fail closed', async () => {
+  const objects = new Map();
+  const wrapped = await generateWorkspaceKeys(key, workspace);
+  const bucket = {
+    async put(k,v) { objects.set(k,v); return {key:k}; },
+    async list({prefix}) { return {objects:[...objects.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key}))}; },
+    async get(k) { return {json:async()=>JSON.parse(objects.get(k))}; },
+  };
+  const custom = {...env, KEYS:{get:async()=>JSON.stringify(wrapped)}, ITEM_UPDATES:bucket};
+  const run = (body, config=custom, active=true) => handleRequest(request('/v1/crypto/item-updates',
+    {workspace_id:workspace,item_id:id,...body}),config,async()=>active);
+  const input = {action:'post',author:'admin@example.test',text:'Confidential repair note',photos:['/9j/'+ 'a'.repeat(80000)]};
+  assert.equal((await run(input,{...custom,ITEM_UPDATES:undefined})).status,500);
+  assert.equal((await run(input,custom,false)).status,404);
+  assert.equal((await run(input,{...custom,SGW_RESTORE_HOLD:'true'})).status,503);
+  assert.equal(objects.size,0);
+  assert.equal((await run(input)).status,200);
+  const [[path,stored]]=objects;
+  for (const field of [input.text,input.author,input.photos[0]]) assert.equal((path+stored).includes(field),false);
+  assert.deepEqual(Object.keys(JSON.parse(stored)).sort(),['auth_tag','ciphertext','nonce']);
+  const {updates}=await (await run({action:'list'})).json();
+  assert.equal(updates[0].text,input.text);
+  assert.deepEqual(updates[0].photos,input.photos);
+  const second=crypto.randomUUID();
+  objects.set(path.replace('/'+id+'/', '/'+second+'/'),stored);
+  assert.equal((await run({action:'list',item_id:second})).status,500);
+});
+
+test('revocation removes only the affected workspace’s item updates before completion', async () => {
+  const keys = new Set(['v1/' + workspace + '/one', 'v1/' + id + '/other']);
+  const config = {
+    ...env,
+    KEYS: { delete: async () => {} },
+    ITEM_UPDATES: {
+      async list({ prefix }) {
+        return { objects: [...keys].filter(key => key.startsWith(prefix)).map(key => ({ key })) };
+      },
+      async delete(batch) { batch.forEach(key => keys.delete(key)); },
+    },
+  };
+  const response = await handleRequest(request('/v1/kms/revoke-tenant-keys',
+    { workspace_id: workspace }, env.KMS_LIFECYCLE_SECRET), config, async () => true);
+  assert.equal(response.status, 200);
+  assert.deepEqual([...keys], ['v1/' + id + '/other']);
+});

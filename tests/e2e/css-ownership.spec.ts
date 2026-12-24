@@ -3,6 +3,7 @@ import {
   mockAdminOps,
   mockSuperDashboard,
   mockSuperItemMutate,
+  mockSuperLogsQuery,
   mockSuperWorkspaceMutate,
   mockSystemStatus,
   mockUnauthenticatedSession,
@@ -19,6 +20,7 @@ test.describe("global CSS ownership contracts", () => {
     await mockSuperDashboard(page);
     await mockSuperWorkspaceMutate(page);
     await mockSuperItemMutate(page);
+    await mockSuperLogsQuery(page);
   });
 
   test("authenticated CSS is absent from public startup and resolves before protected UI", async ({
@@ -38,10 +40,10 @@ test.describe("global CSS ownership contracts", () => {
 
     await setWorkspaceAdminSession(page);
     await navigateApp(page, "/admin");
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
     await expect.poll(() => authenticatedCssRequests.length).toBe(1);
     expect(
-      await page.locator(".admin-grid").evaluate((element) => getComputedStyle(element).display),
+      await page.locator(".tiles").evaluate((element) => getComputedStyle(element).display),
     ).toBe("grid");
   });
 
@@ -51,7 +53,7 @@ test.describe("global CSS ownership contracts", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await setSuperAdminSession(page);
-    await navigateApp(page, "/super-admin/workspaces");
+    await navigateApp(page, "/super-admin/logs");
 
     const tableWrap = page.locator(".sa-table-wrap");
     await expect(tableWrap).toBeVisible();
@@ -74,6 +76,8 @@ test.describe("global CSS ownership contracts", () => {
     // routes (App.vue's showTopMenu) — the sidebar's own profile menu is the
     // equivalent protected-area nav control here, and carries the same
     // role="menu" popover contract the old dropdown did.
+    const menuButton = page.getByRole("button", {name:"Open navigation"});
+    if (await menuButton.isVisible()) await menuButton.click();
     const sidebar = page.locator(".sa-side");
     await expect(sidebar).toBeVisible();
     expect(await sidebar.evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
@@ -94,13 +98,15 @@ test.describe("global CSS ownership contracts", () => {
 
   test("reduced motion disables authenticated skeleton shimmer", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    let releaseItems!: () => void;
+    const itemsReady = new Promise<void>((resolve) => { releaseItems = resolve; });
     await page.route(/\/functions(?:\/v1)?\/super-item-mutate(?:\?.*)?$/, async (route) => {
       const body = (route.request().postDataJSON() as { action?: string }) ?? {};
       if (body.action !== "list" && body.action !== "list_metadata") {
         await route.fallback();
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await itemsReady;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -112,12 +118,14 @@ test.describe("global CSS ownership contracts", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/items");
 
-    const skeleton = page.getByRole("status", { name: "Loading all items" });
-    await expect(skeleton).toBeVisible();
-    const animationName = await skeleton.locator(".skeleton-line").first().evaluate((element) =>
-      getComputedStyle(element, "::after").animationName
-    );
-    expect(animationName).toBe("none");
+    try {
+      const skeleton = page.getByRole("rowgroup", { name: "Loading records" });
+      const bone = skeleton.locator(".bone").first();
+      await expect(bone).toBeVisible();
+      await expect(bone).toHaveCSS("animation-name", "none");
+    } finally {
+      releaseItems();
+    }
   });
 
   test("single-route admin styles retain their scoped visual contracts", async ({ page }) => {
@@ -191,17 +199,18 @@ test.describe("global CSS ownership contracts", () => {
     await setWorkspaceAdminSession(page);
 
     await navigateApp(page, "/admin");
-    const adminCard = page.getByRole("link", { name: /Item Management/ });
+    const adminCard = page.getByRole("button", { name:"Add item", exact:true });
     await expect(adminCard).toBeVisible();
     expect(
       await adminCard.evaluate((element) => {
         const style = getComputedStyle(element);
         return { display: style.display, borderRadius: style.borderRadius };
       }),
-    ).toEqual({ display: "block", borderRadius: "14px" });
-    expect(await hasScopedRule("admin-card")).toBe(true);
+    ).toEqual({ display: "flex", borderRadius: "9px" });
+    expect(await hasScopedRule("tiles")).toBe(true);
 
     await navigateApp(page, "/admin/items");
+    await page.getByRole("button",{name:"+ Add item"}).click();
     const formHelp = page.locator(".form-help-row").first();
     await expect(formHelp).toBeVisible();
     expect(
@@ -212,12 +221,13 @@ test.describe("global CSS ownership contracts", () => {
     ).toEqual({ display: "flex", justifyContent: "space-between" });
     expect(await hasScopedRule("form-help-row")).toBe(true);
 
+    await page.getByRole("dialog").getByRole("button",{name:"Close"}).click();
     const notesCell = page.locator(".item-notes-cell");
     await expect(notesCell).toHaveText("Route-owned note");
     expect(await notesCell.evaluate((element) => getComputedStyle(element).minWidth)).toBe("220px");
     expect(await hasScopedRule("item-notes-cell")).toBe(true);
 
-    await page.getByRole("button", { name: "Details" }).click();
+    await notesCell.click();
     const notesReadOnly = page.locator(".item-notes-readonly");
     await expect(notesReadOnly).toHaveText("Route-owned note");
     expect(await hasScopedRule("item-notes-readonly")).toBe(true);
@@ -225,7 +235,7 @@ test.describe("global CSS ownership contracts", () => {
     await page.getByRole("button", { name: "Edit item" }).click();
     const notesInput = page.locator(".item-notes-input");
     await expect(notesInput).toBeVisible();
-    expect(await notesInput.evaluate((element) => getComputedStyle(element).width)).toBe(
+    expect(await notesInput.evaluate((element) => Math.round(parseFloat(getComputedStyle(element).width))+"px")).toBe(
       `${await notesInput.evaluate((element) => element.parentElement?.clientWidth ?? 0)}px`,
     );
     expect(await hasScopedRule("item-notes-input")).toBe(true);

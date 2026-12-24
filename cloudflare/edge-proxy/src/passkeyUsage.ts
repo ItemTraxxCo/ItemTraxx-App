@@ -1,3 +1,14 @@
+// Better Auth only forwards fields declared in the merged adapter schema.
+// This field is maintained by the verification hook, never client input.
+export const passkeyUsagePlugin = {
+  id: "itemtraxx-passkey-usage",
+  schema: {
+    passkey: {
+      fields: { lastUsedAt: { type: "date", required: false, input: false } },
+    },
+  },
+} as const;
+
 type PasskeyUsageAdapter = {
   update: (args: {
     model: string;

@@ -2,27 +2,28 @@
   <div class="page">
     <div class="sa-toolbar">
       <div>
-        <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
-        <h1 class="sa-toolbar-title">Support Requests</h1>
-        <p class="sa-toolbar-sub">Review support submissions, attachments, and follow-up context from the contact support form.</p>
+        <h1 class="sa-toolbar-title">Support requests</h1>
+        <p class="sa-toolbar-sub">
+          Review support submissions, attachments, and follow-up context from the contact support form.
+        </p>
       </div>
     </div>
 
     <div class="sa-stat-strip" aria-label="Support request summary">
       <div v-for="option in statusOptions" :key="option.value" class="sa-stat">
-        <div class="n">{{ countByStatus(option.value) }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ countByStatus(option.value) }}</template></div>
         <div class="l">{{ option.label }}</div>
       </div>
     </div>
 
     <section class="sa-panel">
-      <div class="sa-filters">
+      <div class="sa-filters compact-filters">
         <label>
           Search
           <input
             v-model.trim="search"
             type="text"
-            placeholder="Search requester, email, subject, or message"
+            placeholder="Search support requests"
             @keyup.enter="loadRequests"
           />
         </label>
@@ -36,15 +37,14 @@
           </select>
         </label>
         <button class="sa-btn" type="button" :disabled="isLoading" @click="loadRequests">
-          {{ isLoading ? "Loading..." : "Search" }}
+          Search
         </button>
       </div>
 
       <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
-      <p v-else-if="isLoading" class="muted">Loading support requests...</p>
-
       <div v-else class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [30, 15, 25, 13, 17]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Requester</th>
@@ -52,166 +52,184 @@
               <th>Subject</th>
               <th>Status</th>
               <th>Created</th>
-              <th>Open</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="request in requests" :key="request.id">
+          <TableLoading v-if="isLoading" :columns="5" />
+          <tbody v-else>
+            <tr
+              v-for="request in requests"
+              :key="request.id"
+              tabindex="0"
+              aria-haspopup="dialog"
+              @click="openRequest(request.id)"
+              @keydown.enter.self.prevent="openRequest(request.id)"
+              @keydown.space.self.prevent="openRequest(request.id)"
+            >
               <td>
                 <div data-session-replay-mask>{{ request.requester_name }}</div>
                 <div class="muted small" data-session-replay-mask>{{ request.reply_email }}</div>
               </td>
               <td>{{ categoryLabel(request.category) }}</td>
-              <td><span data-session-replay-mask>{{ request.subject }}</span></td>
+              <td>
+                <span data-session-replay-mask>{{ request.subject }}</span>
+              </td>
               <td>
                 <span
                   class="sa-tag"
-                  :class="statusClass(request.status) === 'status-resolved' ? 'ok' : statusClass(request.status) === 'status-spam' ? 'info' : 'warn'"
+                  :class="
+                    statusClass(request.status) === 'status-resolved'
+                      ? 'ok'
+                      : statusClass(request.status) === 'status-spam'
+                        ? 'info'
+                        : 'warn'
+                  "
                 >
                   {{ statusLabel(request.status) }}
                 </span>
               </td>
               <td>{{ formatDate(request.created_at) }}</td>
-              <td>
-                <div class="sa-table-row-actions">
-                  <button class="sa-btn" type="button" @click="openRequest(request.id)">Details</button>
-                </div>
-              </td>
             </tr>
             <tr v-if="!requests.length">
-              <td colspan="6" class="muted">No support requests found.</td>
+              <td colspan="5" class="muted">No support requests found.</td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <div v-if="selectedRequest" class="sa-modal-backdrop" @click.self="closeRequest">
-      <section class="sa-modal">
-        <h2>Support Request Details</h2>
-        <div class="modal-body">
-          <div class="kv-row"><span>Requester</span><strong data-session-replay-mask>{{ selectedRequest.requester_name }}</strong></div>
-          <div class="kv-row"><span>Reply Email</span><strong data-session-replay-mask>{{ selectedRequest.reply_email }}</strong></div>
-          <div class="kv-row"><span>Category</span><strong>{{ categoryLabel(selectedRequest.category) }}</strong></div>
-          <div class="kv-row"><span>Created</span><strong>{{ formatDate(selectedRequest.created_at) }}</strong></div>
-          <div class="kv-row">
-            <span>Status</span>
-            <select v-model="statusDraft" :disabled="isSaving">
-              <option v-for="option in statusOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </div>
-          <div class="kv-row">
-            <span>Assigned</span>
-            <strong data-session-replay-mask>{{ selectedRequest.assigned_to_email || "Unassigned" }}</strong>
-          </div>
-          <div class="kv-row kv-row-details">
-            <span>Subject</span>
-            <p data-session-replay-mask>{{ selectedRequest.subject }}</p>
-          </div>
-          <div class="kv-row kv-row-details">
-            <span>Message</span>
-            <p data-session-replay-mask>{{ selectedRequest.message }}</p>
-          </div>
-          <div class="kv-row kv-row-details">
-            <span>Internal Notes</span>
-            <textarea
-              v-model="notesDraft"
-              rows="5"
-              maxlength="4000"
-              :disabled="isSaving"
-              placeholder="Add internal notes for this support request."
-            />
-          </div>
+    <PlatformDialog wide v-if="selectedRequest" @close="closeRequest" title="Support Request Details">
+      <div class="modal-body">
+        <div class="kv-row">
+          <span>Requester</span><strong data-session-replay-mask>{{ selectedRequest.requester_name }}</strong>
         </div>
+        <div class="kv-row">
+          <span>Reply Email</span><strong data-session-replay-mask>{{ selectedRequest.reply_email }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Category</span><strong>{{ categoryLabel(selectedRequest.category) }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Created</span><strong>{{ formatDate(selectedRequest.created_at) }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Status</span>
+          <select v-model="statusDraft" :disabled="isSaving">
+            <option v-for="option in statusOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
+        <div class="kv-row">
+          <span>Assigned</span>
+          <strong data-session-replay-mask>{{ selectedRequest.assigned_to_email || "Unassigned" }}</strong>
+        </div>
+        <div class="kv-row kv-row-details">
+          <span>Subject</span>
+          <p data-session-replay-mask>{{ selectedRequest.subject }}</p>
+        </div>
+        <div class="kv-row kv-row-details">
+          <span>Message</span>
+          <p data-session-replay-mask>{{ selectedRequest.message }}</p>
+        </div>
+        <div class="kv-row kv-row-details">
+          <span>Internal Notes</span>
+          <textarea
+            v-model="notesDraft"
+            rows="5"
+            maxlength="4000"
+            :disabled="isSaving"
+            placeholder="Add internal notes for this support request."
+          />
+        </div>
+      </div>
 
-        <section class="modal-section">
-          <div class="section-row">
-            <h3>Attachments</h3>
-            <span class="muted">{{ selectedRequest.attachments.length }} file(s)</span>
-          </div>
-          <div v-if="selectedRequest.attachments.length" class="attachment-grid">
-            <article
-              v-for="attachment in selectedRequest.attachments"
-              :key="attachment.id"
-              class="attachment-card"
+      <section class="modal-section">
+        <div class="section-row">
+          <h3>Attachments</h3>
+          <span class="muted">{{ selectedRequest.attachments.length }} file(s)</span>
+        </div>
+        <div v-if="selectedRequest.attachments.length" class="attachment-grid">
+          <article v-for="attachment in selectedRequest.attachments" :key="attachment.id" class="attachment-card">
+            <a
+              v-if="safeExternalUrl(attachment.signed_url)"
+              :href="safeExternalUrl(attachment.signed_url)"
+              data-session-replay-mask
+              target="_blank"
+              rel="noreferrer"
+              class="attachment-preview-link"
             >
-              <a
-                v-if="safeExternalUrl(attachment.signed_url)"
-                :href="safeExternalUrl(attachment.signed_url)"
+              <img
+                :src="safeExternalUrl(attachment.signed_url)"
                 data-session-replay-mask
-                target="_blank"
-                rel="noreferrer"
-                class="attachment-preview-link"
+                :alt="attachment.original_filename || attachment.stored_filename"
+                class="attachment-preview"
+              />
+            </a>
+            <div class="attachment-meta" data-session-replay-mask>
+              <strong>{{ attachment.original_filename || attachment.stored_filename }}</strong>
+              <span class="muted small"
+                >{{ formatBytes(attachment.size_bytes) }} · {{ attachment.content_type }}</span
               >
-                <img
-                  :src="safeExternalUrl(attachment.signed_url)"
-                  data-session-replay-mask
-                  :alt="attachment.original_filename || attachment.stored_filename"
-                  class="attachment-preview"
-                />
-              </a>
-              <div class="attachment-meta" data-session-replay-mask>
-                <strong>{{ attachment.original_filename || attachment.stored_filename }}</strong>
-                <span class="muted small">{{ formatBytes(attachment.size_bytes) }} · {{ attachment.content_type }}</span>
-              </div>
-            </article>
-          </div>
-          <p v-else class="muted">No attachments.</p>
-        </section>
-
-        <section class="modal-section">
-          <div class="section-row">
-            <h3>Activity</h3>
-          </div>
-          <ul class="event-list">
-            <li v-for="event in selectedRequest.events" :key="event.id" class="event-item">
-              <div class="event-header">
-                <strong>{{ event.event_type }}</strong>
-                <span class="muted">{{ formatDate(event.created_at) }}</span>
-              </div>
-              <div class="muted small" data-session-replay-mask>{{ event.actor_email || "System" }}</div>
-              <pre v-if="event.metadata" class="event-metadata" data-session-replay-mask>{{ formatEventMetadata(event.metadata) }}</pre>
-            </li>
-            <li v-if="!selectedRequest.events.length" class="muted">No events yet.</li>
-          </ul>
-        </section>
-
-        <p v-if="modalError" class="sa-error" v-app-toast-error>{{ modalError }}</p>
-        <p v-if="success" class="sa-notice" v-app-toast-message>{{ success }}</p>
-
-        <div class="panel-actions">
-          <button class="sa-btn primary" type="button" :disabled="isSaving" @click="saveRequest">
-            {{ isSaving ? "Saving..." : "Save changes" }}
-          </button>
-          <button
-            class="sa-btn"
-            type="button"
-            :disabled="isSaving || selectedRequest.assigned_to_email !== null"
-            @click="assignToMe"
-          >
-            Assign to me
-          </button>
-          <button
-            class="sa-btn"
-            type="button"
-            :disabled="isSaving || selectedRequest.assigned_to_email === null"
-            @click="clearAssignment"
-          >
-            Clear assignment
-          </button>
-          <button class="sa-btn" type="button" @click="copyEmail(selectedRequest.reply_email)">Copy email</button>
-          <button class="sa-btn" type="button" @click="closeRequest">Close</button>
+            </div>
+          </article>
         </div>
+        <p v-else class="muted">No attachments.</p>
       </section>
-    </div>
+
+      <section class="modal-section">
+        <div class="section-row">
+          <h3>Activity</h3>
+        </div>
+        <ul class="event-list">
+          <li v-for="event in selectedRequest.events" :key="event.id" class="event-item">
+            <div class="event-header">
+              <strong>{{ event.event_type }}</strong>
+              <span class="muted">{{ formatDate(event.created_at) }}</span>
+            </div>
+            <div class="muted small" data-session-replay-mask>{{ event.actor_email || "System" }}</div>
+            <pre v-if="event.metadata" class="event-metadata" data-session-replay-mask>{{
+              formatEventMetadata(event.metadata)
+            }}</pre>
+          </li>
+          <li v-if="!selectedRequest.events.length" class="muted">No events yet.</li>
+        </ul>
+      </section>
+
+      <p v-if="modalError" class="sa-error" v-app-toast-error>{{ modalError }}</p>
+      <p v-if="success" class="sa-notice" v-app-toast-message>{{ success }}</p>
+
+      <div class="panel-actions">
+        <button class="sa-btn primary" type="button" :disabled="isSaving" @click="saveRequest">
+          {{ isSaving ? "Saving..." : "Save changes" }}
+        </button>
+        <button
+          class="sa-btn"
+          type="button"
+          :disabled="isSaving || selectedRequest.assigned_to_email !== null"
+          @click="assignToMe"
+        >
+          Assign to me
+        </button>
+        <button
+          class="sa-btn"
+          type="button"
+          :disabled="isSaving || selectedRequest.assigned_to_email === null"
+          @click="clearAssignment"
+        >
+          Clear assignment
+        </button>
+        <button class="sa-btn" type="button" @click="copyEmail(selectedRequest.reply_email)">Copy email</button>
+        <button class="sa-btn" type="button" @click="closeRequest">Close</button>
+      </div>
+    </PlatformDialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { onMounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 import {
   getSupportRequest,
@@ -400,7 +418,7 @@ const assignToMe = async () => {
       assign_to_me: true,
     });
     selectedRequest.value = response.request;
-    syncDrafts(response.request);
+
     await loadRequests();
     success.value = "Support request assigned.";
   } catch (err) {
@@ -421,7 +439,7 @@ const clearAssignment = async () => {
       clear_assignment: true,
     });
     selectedRequest.value = response.request;
-    syncDrafts(response.request);
+
     await loadRequests();
     success.value = "Support request unassigned.";
   } catch (err) {
@@ -441,6 +459,8 @@ const copyEmail = async (value: string) => {
 };
 
 onMounted(() => {
+  const request = new URLSearchParams(window.location.search).get("request");
+  if (request) void openRequest(request);
   void loadRequests();
 });
 </script>

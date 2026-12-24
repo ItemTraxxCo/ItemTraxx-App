@@ -1,13 +1,12 @@
 const MTA_STS_HOST = "mta-sts.itemtraxx.com";
 const MTA_STS_PATH = "/.well-known/mta-sts.txt";
 
-// Cloudflare Email Service owns inbound delivery for itemtraxx.com. Keep this
-// aligned with Cloudflare's supported MTA-STS policy so enforcing senders do
-// not reject the live Cloudflare MX hosts before a message reaches routing.
+// Google Workspace owns inbound delivery for itemtraxx.com. Use testing mode
+// while validating MTA-STS against the Google Workspace MX host.
 const MTA_STS_POLICY = [
   "version: STSv1",
-  "mode: enforce",
-  "mx: *.mx.cloudflare.net",
+  "mode: testing",
+  "mx: smtp.google.com",
   "max_age: 86400",
 ].join("\n") + "\n";
 

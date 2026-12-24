@@ -197,6 +197,7 @@ import { clearAdminVerification, getAuthState } from "../store/authState";
 import { safeExternalUrl } from "../utils/safeUrl";
 import { authClient } from "../auth/client";
 import { clearReplaySessionHandoff } from "../services/sessionReplayHandoff";
+import { PasswordSignInRateLimitError } from "../services/auth/passwordSignInError";
 import { buildWorkspaceAppUrl, resolveWorkspaceHost } from "../services/workspaceService";
 import { addLoginContext, sanitizeReturnTo } from "../router/returnTo";
 
@@ -452,6 +453,13 @@ const handleLogin = async () => {
       workspaceSlug: session.workspaceSlug,
     });
   } catch (err) {
+    if (err instanceof PasswordSignInRateLimitError) {
+      showToast("Sign in temporarily limited", err.message);
+      void runPostHog(({ capturePostHogEvent }) =>
+        capturePostHogEvent("login_failed", { error_code: "rate_limit" })
+      );
+      return;
+    }
     if (err instanceof Error && err.message === "LIMITER_UNAVAILABLE") {
       showToast(
         "Rate Limit reached. Please try again later.",

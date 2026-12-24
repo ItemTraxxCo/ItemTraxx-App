@@ -9,6 +9,7 @@ export type StatusTrackedItem = {
   name: string;
   barcode: string;
   serial_number: string | null;
+  access_mode?: string;
   status: string;
   notes: string | null;
   updated_at: string;

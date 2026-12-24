@@ -1,7 +1,5 @@
 <template>
-  <div v-if="visible" class="stepup-overlay" @click.self="$emit('cancel')">
-    <div class="stepup-modal">
-      <h3>{{ title }}</h3>
+  <PlatformDialog class="stepup-modal" v-if="visible" :title="title" @close="!busy && emit('cancel')">
       <p class="muted" data-session-replay-mask>{{ message }}</p>
       <p v-if="error" class="stepup-error" role="alert">{{ error }}</p>
       <label>
@@ -23,7 +21,7 @@
         />
       </label>
       <div class="actions">
-        <button type="button" @click="$emit('cancel')">Cancel</button>
+        <button type="button" :disabled="busy" @click="$emit('cancel')">Cancel</button>
         <button
           type="button"
           class="button-primary"
@@ -33,11 +31,11 @@
           {{ busy ? "Confirming…" : confirmLabel }}
         </button>
       </div>
-    </div>
-  </div>
+  </PlatformDialog>
 </template>
 
 <script setup lang="ts">
+import PlatformDialog from "./superadmin/PlatformDialog.vue";
 import { computed, ref, watch } from "vue";
 
 const props = defineProps<{
@@ -81,58 +79,5 @@ const submit = () => {
 </script>
 
 <style scoped>
-.stepup-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(5, 10, 20, 0.48);
-  display: grid;
-  place-items: center;
-  z-index: 60;
-  padding: 1rem;
-}
-
-.stepup-modal {
-  width: min(480px, 92vw);
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1rem;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-}
-
-.stepup-error {
-  margin: 0;
-  color: var(--danger, #b42318);
-}
-
-@media (max-width: 640px) {
-  .stepup-overlay {
-    padding: 0.75rem;
-  }
-
-  .stepup-modal {
-    box-sizing: border-box;
-    width: calc(100vw - 1.5rem);
-    max-width: 480px;
-    max-height: calc(100dvh - 1.5rem);
-    overflow-x: hidden;
-  }
-
-  .actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .actions > * {
-    width: 100%;
-  }
-}
+.stepup-error {color:var(--danger)}
 </style>

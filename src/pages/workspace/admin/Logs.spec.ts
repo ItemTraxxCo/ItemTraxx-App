@@ -24,3 +24,5 @@ it('clears decrypted history on sign-out and rejects an in-flight old-session re
   expect(wrapper.text()).not.toContain('Private Name');
   wrapper.unmount();
 });
+
+vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({}),RouterLink:{template:'<a><slot/></a>'}}))

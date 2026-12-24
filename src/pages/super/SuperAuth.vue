@@ -6,18 +6,18 @@
     </RouterLink>
     <div class="super-auth-panel">
       <div class="super-auth-copy">
-        <p class="super-auth-kicker">Restricted Access</p>
-        <h1>Super Admin Verification</h1>
+
+        <h1>Super admin verification</h1>
         <p class="super-auth-subtitle">
-          Enter your super admin credentials to start verification.
+          {{ $route.query.reason === "verification-required" ? "Your verification expired. Sign in again to continue." : "Enter your super admin credentials to start verification." }}
         </p>
       </div>
 
       <form class="form super-auth-form" @submit.prevent="handleCredentialSubmit">
-        <label>
+        <label>Email
           <input v-model="email" type="email" placeholder="Enter email" autocomplete="username" />
         </label>
-        <label class="super-password-field">
+        <label class="super-password-field">Password
           <span class="super-password-input-wrap">
             <input
               v-model="password"
@@ -91,6 +91,7 @@ import {
 } from "../../services/authService";
 import { useTurnstile } from "../../composables/useTurnstile";
 import { getAuthState } from "../../store/authState";
+import { PasswordSignInRateLimitError } from "../../services/auth/passwordSignInError";
 
 const router = useRouter();
 const auth = getAuthState();
@@ -203,7 +204,10 @@ const handleCredentialSubmit = async () => {
     await router.push(result.requiresTwoFactor ? "/login/two-factor" : "/super-admin");
   } catch (err) {
     const message = err instanceof Error ? err.message : "Sign in failed.";
-    if (message === "Invalid credentials.") {
+    if (err instanceof PasswordSignInRateLimitError) {
+      error.value = message;
+      showToast("Sign in temporarily limited", message);
+    } else if (message === "Invalid credentials.") {
       error.value = "Invalid email or password.";
       showToast("Verification failed", "Invalid email or password.");
     } else if (message === "Access denied.") {
@@ -280,6 +284,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* The shared 100vh minimum can exceed the visible height with mobile browser bars. */
+:global(body.auth-route-active:has(.super-auth-shell)),
+:global(body.auth-route-active #app:has(.super-auth-shell)) {
+  min-height: 100dvh;
+}
+
 .super-auth-shell {
   --super-auth-page-bg: #101010;
   --super-auth-panel-bg: #151515;
@@ -290,14 +300,14 @@ onUnmounted(() => {
   --super-auth-button-bg: #f3f3f0;
   --super-auth-button-text: #101010;
   --super-auth-button-border: #f3f3f0;
-  min-height: 100vh;
-  min-height: 100dvh;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem;
-  overflow-y: auto;
-  background: var(--super-auth-page-bg);
+  padding: 14px;
+  background: color-mix(in srgb, var(--super-auth-page-bg) 72%, #08090b);
   color: var(--super-auth-text);
 }
 
@@ -315,6 +325,9 @@ onUnmounted(() => {
 
 .super-auth-panel {
   width: min(100%, 34rem);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.8rem 1.9rem 2rem;
   border: 0;
   background: transparent;
@@ -464,9 +477,31 @@ onUnmounted(() => {
   font-size: 0.82rem;
 }
 
-@media (max-width: 640px) {
+/* Keep the logo clear of the centered panel on narrow screens. */
+@media (max-width: 720px) {
+  .super-auth-shell {
+    padding-block: 60px;
+  }
+
+  .super-auth-logo-link {
+    top: 10px;
+    left: 14px;
+  }
+
   .super-auth-logo {
-    height: 54px;
+    height: 40px;
   }
 }
+/* Keep the real passkey, Turnstile and two-factor flow in the verification panel. */
+
+.super-auth-panel{box-sizing:border-box;max-width:462px;background:var(--super-auth-panel-bg);border-radius:15px;border:1px solid var(--super-auth-border);padding:22px 24px;box-shadow:0 18px 72px #0002;font-size:13px}
+.super-auth-copy h1{font-size:16px;font-weight:600;letter-spacing:-.025em}
+.super-auth-subtitle{margin:16px 0}
+.super-auth-form{display:grid;gap:15px}
+.super-auth-form label{font-size:12px;font-weight:500;margin:0}
+.super-auth-form input{min-height:36px;font-size:13px;border-radius:7px;padding-block:6px;margin:0}
+.super-auth-form .form-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:0}
+.super-auth-form .form-actions button{border-radius:7px;font-size:13px;min-height:34px;padding:6px 10px;margin:0}
+.super-auth-form .passkey-button{order:-1;border:1px solid var(--super-auth-border);text-decoration:none;color:var(--super-auth-text)}
+@media(max-width:600px){.super-auth-form input{font-size:16px}.super-auth-panel{padding:17px}}
 </style>

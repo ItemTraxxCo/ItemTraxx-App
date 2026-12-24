@@ -1,5 +1,6 @@
 import {
   DEFAULT_ALLOWED_ORIGINS,
+  RATE_LIMIT_RETRY_AFTER_SECONDS,
 } from "./constants.ts";
 import { isLocalhostOrigin, parseCsv, withCorsHeaders } from "./cors.ts";
 import { proxyFunctionRequest } from "./functionProxy.ts";
@@ -370,6 +371,9 @@ export default {
                   : "Too many sign-in attempts",
                 headers,
                 requestId,
+                admitted.unavailable
+                  ? undefined
+                  : new Headers({ "Retry-After": String(RATE_LIMIT_RETRY_AFTER_SECONDS) }),
               );
             }
           }

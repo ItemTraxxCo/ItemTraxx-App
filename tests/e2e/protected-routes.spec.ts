@@ -3,6 +3,7 @@ import {
   mockAdminOps,
   mockBorrowerEncryptionMode,
   navigateApp,
+  seedCookieConsent,
   mockSuperDashboard,
   mockSystemStatus,
   mockUnauthenticatedSession,
@@ -26,11 +27,11 @@ test.describe("Protected route smoke tests", () => {
     await setWorkspaceAdminSession(page);
 
     await navigateApp(page, "/admin");
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Item status",exact:true })).toBeVisible();
 
     await navigateApp(page, "/admin/item-status");
-    await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Item status", exact: true })).toBeVisible();
   });
 
   test("Item Status Tracking shows loading until its initial settings and history requests finish", async ({ page }, testInfo) => {
@@ -64,10 +65,15 @@ test.describe("Protected route smoke tests", () => {
     await page.goto("/");
     await setWorkspaceAdminSession(page);
     await navigateApp(page, "/admin/item-status");
-    await expect(page.getByRole("heading", { name: "Item Status Tracking" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Item status", exact: true })).toBeVisible();
     await settingsRequested;
-    await expect(page.getByText("Loading status tracking...")).toBeVisible();
+    await expect(page.getByRole("status",{name:"Loading status tracking"})).toBeVisible();
     await expect(page.getByText("Loading status history...")).toBeVisible();
+    const bone = page.locator("tbody[aria-busy] .mgr-bone").first();
+    await expect(bone).toHaveCSS("animation-duration", "1.25s");
+    await expect(bone).toHaveCSS("animation-direction", "alternate");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(bone).toHaveCSS("animation-name", "none");
     await expect(page.getByText("No status history found.")).toHaveCount(0);
     await testInfo.attach("item-status-tracking-loading", {
       body: await page.screenshot(),
@@ -81,6 +87,7 @@ test.describe("Protected route smoke tests", () => {
 
   test("Individual account lands on checkout and opens its private manager from My Account", async ({ page }) => {
     await page.goto("/");
+    await page.evaluate(()=>localStorage.setItem("itemtraxx:onboarding:v1:individual_account",new Date().toISOString()))
     await setIndividualAccountSession(page);
 
     await navigateApp(page, "/checkout");
@@ -88,11 +95,15 @@ test.describe("Protected route smoke tests", () => {
     await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("menuitem", { name: "My Account" }).click();
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByRole("heading", { name: "My Inventory", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Item Management/ })).toHaveAttribute("href", "/account/items");
+    await expect(page.getByRole("heading", { name: "My inventory", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name:"Items",exact:true })).toHaveAttribute("href", "/account/items");
     await expect(page.getByRole("link", { name: /Tenant Accounts/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Admin Access" })).toHaveCount(0);
 
+    await page.getByRole("link",{name:"Checkout & return",exact:true}).click()
+    await expect(page).toHaveURL(/\/checkout$/)
+    await expect(page.locator(".checkout-page")).toBeVisible()
+    await expect(page.locator(".mgr-side")).toHaveCount(0)
     await navigateApp(page, "/admin");
     await expect(page).toHaveURL(/\/access-denied\?redirect=\/admin$/);
   });
@@ -234,7 +245,8 @@ test.describe("Protected route smoke tests", () => {
     await expect(itemPagination.getByRole("button", { name: "Next 20 ›" })).toBeDisabled();
   });
 
-  test("onboarding completion survives reload", async ({ page }) => {
+  test("onboarding completion survives reload", async ({ page, baseURL }) => {
+    await seedCookieConsent(page, baseURL);
     await page.goto("/");
     await page.evaluate(() => {
       localStorage.removeItem("itemtraxx:onboarding:v1:tenant_account");
@@ -244,8 +256,15 @@ test.describe("Protected route smoke tests", () => {
 
     const dialog = page.getByRole("dialog", { name: /ItemTraxx onboarding step/ });
     await expect(dialog).toBeVisible();
+    const offer = page.getByRole("alertdialog", { name: "Download offline pack?" });
+    await expect(offer).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close onboarding" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(offer).toBeVisible();
+    await expect(offer).toHaveCSS("position", "fixed");
+    await expect(offer).toHaveCSS("bottom", "24px");
+    await expect(offer).toHaveCSS("right", "24px");
+    await expect(page.locator("html")).toHaveCSS("zoom", "0.9");
     await expect.poll(() =>
       page.evaluate(() => localStorage.getItem("itemtraxx:onboarding:v1:tenant_account")),
     ).not.toBeNull();
@@ -330,8 +349,9 @@ test.describe("Protected route smoke tests", () => {
     await setSuperAdminSession(page);
 
     await navigateApp(page, "/super-admin");
-    await expect(page.getByRole("heading", { name: "Super Admin" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Control Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+    await page.getByRole("link", {name:"Control center",exact:true}).click();
+    await expect(page.getByRole("heading", { name: "Control center" })).toBeVisible();
   });
 
   test("Workspace Admin remains signed in after the verification timestamp is old", async ({ page }) => {
@@ -348,7 +368,7 @@ test.describe("Protected route smoke tests", () => {
     await navigateApp(page, "/admin");
 
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
   });
 
   test("Workspace Admin verification survives a same-session bootstrap", async ({ page }) => {
@@ -375,7 +395,7 @@ test.describe("Protected route smoke tests", () => {
     await navigateApp(page, "/admin");
 
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole("heading", { name: "Workspace Overview", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Workspace overview", exact: true })).toBeVisible();
   });
 
   test("super-admin session remains available after the verification timestamp is old", async ({ page }) => {
@@ -393,6 +413,6 @@ test.describe("Protected route smoke tests", () => {
     await navigateApp(page, "/super-admin");
 
     await expect(page).toHaveURL(/\/super-admin$/);
-    await expect(page.getByRole("heading", { name: "Super Admin" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
   });
 });

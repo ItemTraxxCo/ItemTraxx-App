@@ -1,45 +1,54 @@
 <template>
   <main class="page">
-    <div class="sa-toolbar">
-      <div>
-        <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
-        <h1 class="sa-toolbar-title">Super Admin Settings</h1>
-        <p class="sa-toolbar-sub">
-          Review account security, passkeys, and active sessions for your super admin access.
-        </p>
-        <p class="links-row"><RouterLink to="/account/security" class="sa-back-link">Account Security</RouterLink> · <RouterLink to="/super-admin/settings/sso" class="sa-back-link">Enterprise SSO oversight</RouterLink></p>
-      </div>
+    <div class="section-title">
+      <h1>Settings</h1>
+      <RouterLink class="sa-btn" to="/super-admin/settings/sso">Enterprise SSO oversight ›</RouterLink>
     </div>
-
-    <div class="sa-stat-strip" aria-label="Settings summary">
-      <div class="sa-stat"><div class="n">{{ isPasskeyLoading ? "…" : passkeys.length }}</div><div class="l">Registered passkeys</div></div>
-      <div class="sa-stat"><div class="n">{{ isSessionLoading ? "…" : sessions.length }}</div><div class="l">Active sessions</div></div>
+    <p class="muted" data-session-replay-mask>{{ auth.email }}</p>
+    <div class="stats" style="--n: 2" aria-label="Settings summary">
+      <button class="stat" @click="keySection?.scrollIntoView()">
+        Registered passkeys<b>{{ isPasskeyLoading ? "…" : passkeyError ? "—" : passkeys.length }}</b>
+      </button>
+      <button class="stat" @click="sessionSection?.scrollIntoView()">
+        Active sessions<b>{{ isSessionLoading ? "…" : sessionError ? "—" : sessions.length }}</b>
+      </button>
     </div>
-
-    <section class="sa-panel">
-      <h2>Password reset</h2>
-      <p class="sa-toolbar-sub">Send yourself a reset link if you want to rotate your password.</p>
-      <p class="muted">Reset links are sent to <strong data-session-replay-mask>{{ auth.email || "your account email" }}</strong>.</p>
-      <div class="panel-actions">
-        <button type="button" class="sa-btn primary" :disabled="isPasswordResetSending" @click="sendPasswordReset">
-          Send reset password email
+    <section class="sa-panel reset-panel">
+      <div class="section-title">
+        <h2>Password reset</h2>
+        <button type="button" class="sa-btn" :disabled="isPasswordResetSending" @click="sendPasswordReset">
+          Send reset email
         </button>
       </div>
+      <p class="muted">
+        Reset links are sent to <strong data-session-replay-mask>{{ auth.email || "your account email" }}</strong
+        >.
+      </p>
       <p v-if="passwordResetMessage" class="sa-notice" v-app-toast-message>{{ passwordResetMessage }}</p>
       <p v-if="passwordResetError" class="sa-error" v-app-toast-error>{{ passwordResetError }}</p>
     </section>
 
-    <section class="sa-panel">
-      <h2>Passkeys</h2>
-      <p class="sa-toolbar-sub">
-        Passkeys registered to this account. Add, rename, or remove passkeys from Account Security.
-      </p>
-      <div class="panel-actions">
-        <RouterLink class="sa-btn" to="/account/security">Manage passkeys in Account Security</RouterLink>
-        <button type="button" class="sa-btn" :disabled="isPasskeyLoading" @click="loadPasskeys">Reload passkeys</button>
+    <section ref="keySection" class="sa-panel">
+      <div class="section-title">
+        <h2>Passkeys</h2>
+        <p class="sa-toolbar-sub">
+          Passkeys registered to this account. Add, rename, or remove passkeys from Account Security.
+        </p>
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="quiet"
+            aria-label="Reload passkeys"
+            :disabled="isPasskeyLoading"
+            @click="loadPasskeys"
+          >
+            Reload
+          </button>
+        </div>
       </div>
       <div class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [40, 30, 30]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Name</th>
@@ -47,15 +56,14 @@
               <th>Last used</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isPasskeyLoading" :columns="3" :rows="2" />
+          <tbody v-else>
             <tr v-for="passkey in passkeys" :key="passkey.id">
               <td>{{ passkey.name?.trim() || "Unnamed passkey" }}</td>
               <td>{{ formatDate(passkey.created_at) }}</td>
               <td>{{ formatLastUsed(passkey.last_used_at) }}</td>
             </tr>
-            <tr v-if="isPasskeyLoading" role="status">
-              <td colspan="3" class="muted">Loading passkeys...</td>
-            </tr>
+
             <tr v-if="!isPasskeyLoading && !passkeyError && !passkeys.length">
               <td colspan="3" class="muted">No passkeys registered.</td>
             </tr>
@@ -63,16 +71,24 @@
         </table>
       </div>
       <p class="muted passkey-inventory-note">
-        Last-used timestamps are recorded after a successful passkey sign-in. Existing passkeys may show “Not recorded” until they are used again. Passkey changes are intentionally limited to Account Security.
+        Last-used timestamps are recorded after a successful passkey sign-in. Existing passkeys may show “Not
+        recorded” until they are used again. Passkey changes are intentionally limited to Account Security.
       </p>
+      <div class="actions"><RouterLink class="sa-btn" to="/account/security">Account Security ↗</RouterLink></div>
       <p v-if="passkeyError" class="sa-error" v-app-toast-error>{{ passkeyError }}</p>
     </section>
 
-    <section class="sa-panel">
-      <h2>Active sessions</h2>
+    <section ref="sessionSection" class="sa-panel">
+      <div class="section-title">
+        <h2>Sessions and devices</h2>
+        <button class="quiet" :disabled="isSessionSaving || isSessionLoading" @click="loadSessions">
+          Reload sessions
+        </button>
+      </div>
       <p class="sa-toolbar-sub">Review and revoke active super admin sessions for this account.</p>
       <div class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [14, 13, 14, 21, 23, 15]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Device</th>
@@ -83,8 +99,17 @@
               <th>Status</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="session in sessions" :key="session.id">
+          <TableLoading v-if="isSessionLoading" :columns="6" :rows="2" />
+          <tbody v-else>
+            <tr
+              v-for="session in sessions"
+              :key="session.id"
+              tabindex="0"
+              aria-haspopup="dialog"
+              @click="device = session"
+              @keydown.enter.self.prevent="device = session"
+              @keydown.space.prevent="device = session"
+            >
               <td>{{ session.device_label || "Unknown device" }}</td>
               <td>{{ formatLoginMethod(session.login_method) }}</td>
               <td>{{ formatLoginLocation(session.login_location) }}</td>
@@ -92,9 +117,7 @@
               <td>{{ formatDate(session.last_seen_at) }}</td>
               <td>{{ session.is_current ? "Current" : "Active" }}</td>
             </tr>
-            <tr v-if="isSessionLoading" role="status">
-              <td colspan="6" class="muted">Loading active sessions...</td>
-            </tr>
+
             <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
               <td colspan="6" class="muted">No active sessions found.</td>
             </tr>
@@ -113,22 +136,65 @@
         </label>
       </div>
       <div class="panel-actions">
-        <button type="button" class="sa-btn" :disabled="isSessionSaving || !selectedSessionId" @click="revokeSelectedSession">
+        <button
+          type="button"
+          class="sa-btn"
+          :disabled="isSessionSaving || !selectedSessionId"
+          @click="revokeSelectedSession"
+        >
           Sign out selected session
         </button>
-        <button type="button" class="sa-btn" :disabled="isSessionSaving || !removableSessions.length" @click="revokeAllOtherSessions">
+        <button
+          type="button"
+          class="sa-btn"
+          :disabled="isSessionSaving || !removableSessions.length"
+          @click="revokeAllOtherSessions"
+        >
           Sign out all other sessions
         </button>
-        <button type="button" class="sa-btn" :disabled="isSessionSaving" @click="loadSessions">Reload sessions</button>
       </div>
       <p v-if="sessionError" class="sa-error" v-app-toast-error>{{ sessionError }}</p>
       <p v-if="sessionSuccess" class="sa-notice" v-app-toast-message>{{ sessionSuccess }}</p>
     </section>
 
+    <PlatformDialog v-if="device" :title="device.device_label || 'Unknown device'" @close="device = null">
+      <dl>
+        <dt>Method</dt>
+        <dd>{{ formatLoginMethod(device.login_method) }}</dd>
+        <dt>Location</dt>
+        <dd>{{ formatLoginLocation(device.login_location) }}</dd>
+        <dt>Region</dt>
+        <dd>{{ device.general_location || "Unknown" }}</dd>
+        <dt>Last seen</dt>
+        <dd>{{ formatDate(device.last_seen_at) }}</dd>
+        <dt>Status</dt>
+        <dd>{{ device.is_current ? "Current" : "Active" }}</dd>
+      </dl>
+      <template #actions
+        ><button @click="device = null">Close</button
+        ><button
+          class="danger"
+          v-if="!device.is_current"
+          :disabled="isSessionSaving"
+          @click="
+            selectedSessionId = device.id;
+            device = null;
+            revokeSelectedSession();
+          "
+        >
+          Sign out device
+        </button></template
+      >
+    </PlatformDialog>
   </main>
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
+const device = ref<SuperAdminSessionItem | null>(null);
+const keySection = ref<HTMLElement>(),
+  sessionSection = ref<HTMLElement>();
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { authClient } from "../../auth/client";
@@ -171,8 +237,7 @@ const formatDate = (value: string | null | undefined) => {
   return date.toLocaleString();
 };
 
-const formatLastUsed = (value: string | null | undefined) =>
-  value ? formatDate(value) : "Not recorded";
+const formatLastUsed = (value: string | null | undefined) => (value ? formatDate(value) : "Not recorded");
 
 const formatLoginMethod = (value: SuperAdminSessionItem["login_method"]) =>
   value === "password" ? "Password" : value === "passkey" ? "Passkey" : "Unknown";

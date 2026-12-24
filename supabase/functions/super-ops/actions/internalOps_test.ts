@@ -49,7 +49,7 @@ type TableConfig = Record<string, unknown> | Array<Record<string, unknown>>;
 
 const buildAdminClient = (
   tables: Record<string, TableConfig>,
-  invoke: (name: string) => Promise<unknown> = () =>
+  invoke: (name: string, options?: {method?: string}) => Promise<unknown> = () =>
     Promise.resolve({ data: null, error: null }),
 ) => {
   const counters: Record<string, number> = {};
@@ -240,7 +240,7 @@ Deno.test("get_internal_ops_snapshot returns a full snapshot with traffic, queue
       borrowers: { data: borrowerRows, error: null },
       customer_status_logs: { data: statusLogs, error: null },
     },
-    () => Promise.resolve({ data: { duration_ms: 55 }, error: null }),
+    (_name, options) => Promise.resolve({ data: options?.method === "GET" ? { duration_ms: 55 } : null, error: null }),
   );
 
   const response = await handleInternalOpsAction(
@@ -263,6 +263,8 @@ Deno.test("get_internal_ops_snapshot returns a full snapshot with traffic, queue
     "lead summary",
   );
   assert(data.lead_funnel.invoice_paid === 1, "lead funnel invoice paid");
+  assert(data.sla.median_latency_ms >= 0 && data.sla.p95_latency_ms >= data.sla.median_latency_ms, "ordered query timings");
+  assert(data.search_index.some((row: any) => row.route === "/super-admin/workspaces?workspace=" + workspaceId), "workspace deep link");
   assert(data.sla.probe_latency_ms === 55, "probe latency");
   assert(data.sla.error_rate_percent > 0, "error rate percent");
   const attentionKeys = data.needs_attention.map((entry: any) => entry.key);
@@ -290,6 +292,7 @@ Deno.test("get_internal_ops_snapshot returns a full snapshot with traffic, queue
 
 Deno.test("internal ops snapshot never queries borrowers or items tables", async () => {
   const touchedTables: string[] = [];
+  let excludesArchived = false;
   const baseClient = buildAdminClient({
     item_logs: {
       data: [{
@@ -308,13 +311,21 @@ Deno.test("internal ops snapshot never queries borrowers or items tables", async
     ...baseClient,
     from: (table: string) => {
       touchedTables.push(table);
-      return baseClient.from(table);
+      const query = baseClient.from(table);
+      if (table === "workspaces") {
+        query.is = (field: string, value: unknown) => {
+          excludesArchived = field === "archived_at" && value === null;
+          return query;
+        };
+      }
+      return query;
     },
   };
   const response = await handleInternalOpsAction(
     contextFor("get_internal_ops_snapshot", {}, trackedClient),
   );
   assert(response!.status === 200, "expected 200");
+  assert(excludesArchived, "workspace search excludes archived records");
   assert(!touchedTables.includes("borrowers"), "snapshot must not touch borrowers table");
   assert(!touchedTables.includes("items"), "snapshot must not touch items table");
   const body = await response!.json() as { data: { recent_events: Array<Record<string, unknown>> } };

@@ -4,25 +4,8 @@
       <div class="page-nav-left">
         <RouterLink class="button-link" to="/admin">Back</RouterLink>
       </div>
-      <h1>Workspace Settings</h1>
-      <p class="admin-hero-copy">Manage workspace details, accounts, and shared checkout defaults.</p>
-      <p>
-        <RouterLink class="button-link" to="/settings/account">Your Account Settings</RouterLink>
-        ·
-        <RouterLink class="button-link" to="/admin/accounts">Manage Accounts</RouterLink>
-        ·
-        <RouterLink class="button-link" to="/admin/settings/sso">Enterprise SSO</RouterLink>
-      </p>
-      <div class="admin-summary-grid">
-        <div class="admin-summary-card">
-          <strong>{{ checkoutDueHours }}</strong>
-          <span>Due window (hours)</span>
-        </div>
-        <div class="admin-summary-card">
-          <strong>{{ organizationProfile?.name || "Loading" }}</strong>
-          <span>Workspace</span>
-        </div>
-      </div>
+      <h1>Workspace settings</h1>
+      <WorkspaceTabs />
     </header>
 
     <section class="card admin-section-card">
@@ -150,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceTabs from "../../../components/manager/WorkspaceTabs.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { authClient } from "../../../auth/client";

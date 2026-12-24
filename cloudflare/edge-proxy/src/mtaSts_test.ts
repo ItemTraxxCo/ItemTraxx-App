@@ -3,7 +3,7 @@ import {
   isMtaStsRequest,
 } from "./mtaSts.ts";
 
-Deno.test("serves the Cloudflare MTA-STS policy on the exact policy host", async () => {
+Deno.test("serves the Google Workspace MTA-STS policy on the exact policy host", async () => {
   const url = new URL(
     "https://mta-sts.itemtraxx.com/.well-known/mta-sts.txt",
   );
@@ -16,15 +16,14 @@ Deno.test("serves the Cloudflare MTA-STS policy on the exact policy host", async
   if (response.headers.get("Content-Type") !== "text/plain; charset=utf-8") {
     throw new Error("Expected a text/plain policy response");
   }
-  for (const line of [
+  const expectedPolicy = [
     "version: STSv1",
-    "mode: enforce",
-    "mx: *.mx.cloudflare.net",
+    "mode: testing",
+    "mx: smtp.google.com",
     "max_age: 86400",
-  ]) {
-    if (!body.includes(line)) {
-      throw new Error(`Missing MTA-STS policy line: ${line}`);
-    }
+  ].join("\n") + "\n";
+  if (body !== expectedPolicy) {
+    throw new Error(`Unexpected MTA-STS policy: ${body}`);
   }
 });
 

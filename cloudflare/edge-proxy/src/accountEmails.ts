@@ -80,17 +80,19 @@ const buildBrandedMessage = ({
 
 export const buildWorkspaceAccountInvitationEmail = ({
   url,
-  organizationName,
+  organizationName, recipientName,
 }: {
   url: string;
   organizationName: string;
+  recipientName?: string;
 }) => {
+  const greeting=recipientName ? `Hello ${recipientName}, ` : "";
   const safeOrganizationName = organizationName.trim();
   return buildBrandedMessage({
     preheader: "You have an ItemTraxx account invitation.",
     title: "You’re invited to ItemTraxx",
-    body: `You have been invited to join ${escapeHtml(safeOrganizationName)} on ItemTraxx. Use the link below to review the invitation and complete your account setup.`,
-    textBody: `You have been invited to join ${safeOrganizationName} on ItemTraxx. Use the link below to review the invitation and complete your account setup.`,
+    body: `${escapeHtml(greeting)}You have been invited to join ${escapeHtml(safeOrganizationName)} on ItemTraxx. Use the link below to review the invitation and complete your account setup.`,
+    textBody: `${greeting}You have been invited to join ${safeOrganizationName} on ItemTraxx. Use the link below to review the invitation and complete your account setup.`,
     buttonLabel: "Review invitation",
     url,
     expiration: "This single-use invitation expires in 72 hours.",

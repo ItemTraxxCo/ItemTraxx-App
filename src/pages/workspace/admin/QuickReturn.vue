@@ -4,61 +4,53 @@
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
-      <h1>Quick Return</h1>
+      <h1>Quick return</h1>
       <p class="admin-hero-copy">Return items by barcode without needing a borrower ID.</p>
     </div>
 
     <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Return Queue</h2>
-          <p class="admin-section-copy">Scan or enter barcodes, review the queue, then complete the return.</p>
-        </div>
-      </div>
-      <label>
-        Item barcode
+      <div class="barcode-control">
+        <span>Item barcode</span>
         <div class="input-row">
-          <input
-            ref="barcodeField"
-            v-model="barcodeInput"
-            type="text"
-            placeholder="Scan or enter barcode"
-            @keyup.enter="addBarcode"
-          />
-          <button type="button" class="link" :disabled="isBarcodeLoading" @click="addBarcode">
-            Add item
+          <CheckoutScanField data-queue-undo ref="barcodeField" v-model="barcodeInput" label="Item barcode" placeholder="Scan or enter barcode"
+            :invalid="false" :disabled="isBarcodeLoading||isSubmitting" @scan="addBarcode"/>
+          <button type="button" class="button-primary" :disabled="isBarcodeLoading || isSubmitting" aria-keyshortcuts="Enter" @click="addBarcode">
+            Add barcode <span aria-hidden="true">↵</span>
           </button>
         </div>
         <button
           type="button"
-          class="button-secondary quick-return-camera-button"
-          :disabled="isBarcodeLoading"
+          class="quiet quick-return-camera-button"
+          :disabled="isBarcodeLoading || isSubmitting"
           @click="scannerOpen = true"
         >
-          Use device camera to scan barcode
+          <Glyph name="camera" /> Use device camera
         </button>
-      </label>
-      <p class="muted">Press Enter or click “Add item” to add.</p>
+      </div>
+      <h2>Return queue</h2>
+      <p v-if="!barcodes.length && !isBarcodeLoading" class="muted">No items added yet.</p>
       <div v-if="barcodes.length" class="list">
-        <p class="checkout-subheading">Items</p>
         <ul>
           <li v-for="item in barcodes" :key="item.barcode">
             {{ item.name }}
             <span class="muted">({{ item.barcode }})</span>
-            <button type="button" class="link" @click="removeBarcode(item.barcode)">
+            <button type="button" class="link" :disabled="isSubmitting || isBarcodeLoading" @click="removeBarcode(item.barcode)">
               Remove
             </button>
           </li>
         </ul>
       </div>
+      <div v-if="isBarcodeLoading" role="status" aria-label="Looking up item" class="mgr-bone pending-item"></div>
       <div class="actions">
         <button
           type="button"
           class="button-primary"
           :disabled="isSubmitting || isBarcodeLoading || (!barcodes.length && !barcodeInput.trim())"
+          aria-label="Complete quick return"
+          :aria-keyshortcuts="mac ? 'Meta+Enter' : 'Control+Enter'"
           @click="submitReturn"
         >
-          Complete Quick Return
+          Complete quick return <kbd aria-hidden="true">{{ mac ? "⌘ ↵" : "Ctrl ↵" }}</kbd>
         </button>
       </div>
 
@@ -82,7 +74,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import Glyph from "../../../components/manager/Glyph.vue";
 import { RouterLink } from "vue-router";
 import CameraBarcodeScannerModal from "../../../components/CameraBarcodeScannerModal.vue";
 import {
@@ -100,9 +93,13 @@ import { useManagerContext } from "../../../composables/useManagerContext";
 const { managerRoot } = useManagerContext();
 import { capturePostHogEvent } from "../../../services/posthogService";
 
+import { useUndoToast } from "../../../composables/useUndoToast";
+const { offerUndo, clearUndo } = useUndoToast();
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const barcodeInput = ref("");
 const barcodes = ref<ItemSummary[]>([]);
-const barcodeField = ref<HTMLInputElement | null>(null);
+import CheckoutScanField from "../../../components/checkout/CheckoutScanField.vue"
+const barcodeField = ref<InstanceType<typeof CheckoutScanField> | null>(null);
 
 const isBarcodeLoading = ref(false);
 const isSubmitting = ref(false);
@@ -110,6 +107,7 @@ const error = ref("");
 const success = ref("");
 const lastSummary = ref("");
 const scannerOpen = ref(false);
+let removedCode = "";
 
 const scannerHistory = computed<ScannerHistoryItem[]>(() =>
   barcodes.value.map((item) => ({
@@ -136,6 +134,7 @@ const addBarcode = async () => {
   isBarcodeLoading.value = true;
   try {
     const item = await fetchItemByBarcode(value);
+    if (item.barcode === removedCode) clearUndo();
     barcodes.value = [...barcodes.value, item];
     barcodeInput.value = "";
   } catch (err) {
@@ -146,7 +145,15 @@ const addBarcode = async () => {
 };
 
 const removeBarcode = (code: string) => {
-  barcodes.value = barcodes.value.filter((item) => item.barcode !== code);
+  const index = barcodes.value.findIndex(item => item.barcode === code);
+  if (index < 0 || isSubmitting.value) return;
+  const [item] = barcodes.value.splice(index, 1);
+  removedCode = code;
+  offerUndo("Item removed.", `${item.name} · ${item.barcode}`, () => {
+    if (!isSubmitting.value && !barcodes.value.some(row => row.barcode === code)) {
+      barcodes.value.splice(index, 0, item);
+    }
+  });
 };
 
 const handleScannerScan = async (event: ScannerScanEvent) => {
@@ -155,16 +162,19 @@ const handleScannerScan = async (event: ScannerScanEvent) => {
 };
 
 const submitReturn = async () => {
+  if (isSubmitting.value || isBarcodeLoading.value) return;
   error.value = "";
   success.value = "";
   if (barcodeInput.value.trim()) {
     await addBarcode();
+    if (error.value) return;
   }
   if (barcodes.value.length === 0) {
     error.value = "Enter at least one barcode.";
     return;
   }
 
+  clearUndo();
   isSubmitting.value = true;
   try {
     const submitResult = await submitCheckoutReturn(
@@ -218,13 +228,38 @@ const submitReturn = async () => {
   }
 };
 
+function completeShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey ||
+      event.key !== "Enter" || event.metaKey !== mac || event.ctrlKey === mac ||
+      scannerOpen.value || isSubmitting.value || isBarcodeLoading.value ||
+      (!barcodes.value.length && !barcodeInput.value.trim()) ||
+      document.querySelector('dialog[open], [aria-modal="true"]')) return;
+  if (event.target instanceof Element && event.target !== document.body &&
+      !event.target.closest(".barcode-control, .admin-section-card")) return;
+  event.preventDefault();
+  void submitReturn();
+}
+
+onUnmounted(() => window.removeEventListener("keydown", completeShortcut));
 onMounted(() => {
+  window.addEventListener("keydown", completeShortcut);
   barcodeField.value?.focus();
 });
 </script>
 
 <style scoped>
-.quick-return-camera-button {
-  margin-top: 0.7rem;
-}
+.admin-section-card { max-width: 740px; }
+.barcode-control { font-size: 12px; font-weight: 500; }
+.input-row { margin-top: 6px; }
+.input-row .scan-field { flex: 1; min-width: 0; }
+.input-row button { white-space: nowrap; min-height: 36px; }
+.barcode-control .quick-return-camera-button { margin: 16px 0; padding: 0; color: var(--muted); }
+h2 { border-top: 1px solid var(--border); padding-top: 24px; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
+li button { margin-left: auto; }
+.muted { margin: 0; color: var(--muted); }
+.pending-item { width: 16ch; margin-block: 6px; }
+.actions kbd { margin-left: 5px; padding: 2px 4px; border: 1px solid currentColor; border-radius: 4px; font: 500 11px/1.2 Inter, sans-serif; }
+.actions { display: flex; justify-content: flex-end; margin-top: 72px; }
 </style>

@@ -96,7 +96,7 @@ const {
   token: turnstileToken,
   loadError: turnstileLoadError,
   reset: resetTurnstile,
-} = useTurnstile(turnstileSiteKey, themeMode);
+} = useTurnstile(turnstileSiteKey, themeMode, "auth");
 let themeObserver: MutationObserver | null = null;
 
 const setTurnstileContainerRef = (

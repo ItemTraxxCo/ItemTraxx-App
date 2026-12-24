@@ -1298,6 +1298,7 @@
   text-overflow: ellipsis;
 }
 .manager.sa-shell .mgr-side .mgr-row.mgr-profile {
+  padding-left: 10px;
   min-height: 61px;
 }
 .manager.sa-shell .mgr-side .mgr-row.mgr-profile span {

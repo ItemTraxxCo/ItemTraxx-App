@@ -181,6 +181,32 @@ test.describe("Super admin flows and export actions", () => {
     await expect(tabs.locator(".on")).toHaveCSS("border-radius", "6px");
   });
 
+  test("hovering the collapsed rail keeps every navigation icon in place", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/control");
+    const side = page.locator(".sa-side");
+    const icons = side.locator(".mgr-row > svg:first-child");
+    const positions = () => icons.evaluateAll(nodes => nodes.map(node => {
+      const { x, y } = node.getBoundingClientRect();
+      return [x, y];
+    }));
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.mouse.move(700, 400);
+    await expect(side).toHaveCSS("width", "64px");
+    const before = await positions();
+    const overview = side.getByRole("link", { name: "Overview", exact: true });
+    await overview.hover();
+    await expect(side).toHaveCSS("width", "242px");
+    expect(await positions()).toEqual(before);
+    expect(await overview.evaluate(el => el.matches(":hover"))).toBe(true);
+    await page.mouse.move(700, 400);
+    await expect(side).toHaveCSS("width", "64px");
+    expect(await positions()).toEqual(before);
+  });
+
   test("collapsed navigation searches workspaces and returns to the rail", async ({ page }) => {
     await page.goto("/");
     await setSuperAdminSession(page);

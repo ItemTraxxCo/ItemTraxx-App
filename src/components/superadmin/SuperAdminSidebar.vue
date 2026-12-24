@@ -10,7 +10,7 @@ const route = useRoute();
 <template>
   <nav class="mgr-scroll sa-nav" aria-label="Super admin navigation">
     <template v-for="group in groups" :key="group.label">
-      <small class="mgr-category" aria-hidden="true" v-if="!collapsed">{{ group.label }}</small>
+      <small class="mgr-category" :aria-hidden="collapsed">{{ group.label }}</small>
       <RouterLink
         v-for="[key, label, icon] in group.items"
         :key="key"

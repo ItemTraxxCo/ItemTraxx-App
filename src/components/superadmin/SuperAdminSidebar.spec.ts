@@ -38,9 +38,11 @@ describe("SuperAdminSidebar", () => {
     expect(wrapper.text()).toContain("Platform");
   });
 
-  it("hides group labels when collapsed", async () => {
+  it("keeps group labels mounted but hidden when collapsed", async () => {
     const wrapper = await mountSidebar("super-admin-home", true);
-    expect(wrapper.text()).not.toContain("Accounts");
+    const labels = wrapper.findAll(".mgr-category");
+    expect(labels.map(label => label.text())).toEqual(["Platform", "Accounts", "Inventory", "Operations"]);
+    expect(labels.every(label => label.attributes("aria-hidden") === "true")).toBe(true);
   });
 
   it("marks the current route's item active", async () => {

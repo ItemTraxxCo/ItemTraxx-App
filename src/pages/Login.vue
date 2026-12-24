@@ -371,10 +371,10 @@ const getDefaultDestination = (role: "workspace_admin" | "individual_account" | 
     ? { path: "/checkout", loginContext: "admin_login" as const }
     : { path: "/checkout", loginContext: "regular_login" as const };
 
-const completePasswordLoginNavigation = async (session: {
+const completeLoginNavigation = async (session: {
   role: "workspace_admin" | "individual_account" | "tenant_account";
   workspaceSlug: string | null;
-}) => {
+}, method: "password" | "passkey") => {
   const destination = getDefaultDestination(session.role);
   const requested = requestedReturnTo.value;
   const currentWorkspace = resolveWorkspaceHost(window.location.hostname);
@@ -389,7 +389,10 @@ const completePasswordLoginNavigation = async (session: {
   }
 
   const targetPath = requested || destination.path;
-  const targetWithLoginContext = addLoginContext(targetPath, destination.loginContext);
+  // login_ctx records a password login in the session lifecycle.
+  const targetWithLoginContext = method === "password"
+    ? addLoginContext(targetPath, destination.loginContext)
+    : targetPath;
 
   if (session.role !== "individual_account" && session.workspaceSlug && !currentWorkspace.isWorkspaceHost) {
     window.location.replace(buildWorkspaceAppUrl(session.workspaceSlug, targetWithLoginContext));
@@ -448,10 +451,10 @@ const handleLogin = async () => {
       throw new Error("This account cannot sign in here.");
     }
 
-    await completePasswordLoginNavigation({
+    await completeLoginNavigation({
       role: sessionRole,
       workspaceSlug: session.workspaceSlug,
-    });
+    }, "password");
   } catch (err) {
     if (err instanceof PasswordSignInRateLimitError) {
       showToast("Sign in temporarily limited", err.message);
@@ -514,7 +517,17 @@ const handlePasskeyLogin = async () => {
   try {
     const result = await authClient.signIn.passkey();
     if (result.error) throw new Error(result.error.message ?? "Passkey sign-in failed.");
-    window.location.assign(requestedReturnTo.value || "/");
+    const { refreshAuthFromSession, resolveWorkspaceSlug } = await import("../services/auth/sessionBootstrap");
+    await refreshAuthFromSession();
+    const { isAuthenticated, role, workspaceContextId } = getAuthState();
+    if (!isAuthenticated || !workspaceContextId ||
+        (role !== "workspace_admin" && role !== "tenant_account" && role !== "individual_account")) {
+      throw new Error("Unable to open a workspace for this account.");
+    }
+    await completeLoginNavigation({
+      role,
+      workspaceSlug: role === "individual_account" ? null : await resolveWorkspaceSlug(workspaceContextId),
+    }, "passkey");
   } catch (cause) {
     showToast(
       "Passkey sign-in failed",

@@ -333,6 +333,10 @@ test("mixed checkout keeps scanner focus and retries only unprocessed items", as
   const menu = page.getByRole("button", { name: "Open menu" });
   await menu.click();
   await expect(page.getByRole("menu")).toBeVisible();
+  const account = page.getByRole("menuitem", { name: "My Account" });
+  await account.hover();
+  const theme = page.getByRole("menuitem", { name: /mode/i });
+  await expect.poll(async () => (await account.boundingBox())?.width).toBe((await theme.boundingBox())?.width);
   await page.mouse.click(8, 200);
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(barcode).not.toBeFocused();

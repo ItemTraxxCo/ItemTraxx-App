@@ -663,6 +663,8 @@ body.super-admin-route-active #app {
 }
 
 .menu-item {
+  box-sizing: border-box;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 0.65rem;

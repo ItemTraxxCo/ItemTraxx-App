@@ -1,4 +1,5 @@
 import { sha256Hex } from "./sha256.ts";
+import { parseAllowedOrigins } from "./cors.ts";
 
 type RateLimitResult = {
   allowed: boolean;
@@ -12,6 +13,8 @@ type RateLimitError = {
 type TurnstileVerifyResult = {
   success: boolean;
   "error-codes"?: string[];
+  action?: string;
+  hostname?: string;
 };
 
 export const hashString = sha256Hex;
@@ -201,10 +204,11 @@ export const verifyTurnstileToken = async (
   token: string,
   remoteIp: string,
   logContext: string,
+  expectedAction: string,
 ) => {
   const normalizedToken = token.trim();
-  if (!normalizedToken) {
-    console.error(`${logContext} turnstile token is empty`);
+  if (!normalizedToken || normalizedToken.length > 2048) {
+    console.error(`${logContext} turnstile token has an invalid length`);
     return false;
   }
 
@@ -214,6 +218,40 @@ export const verifyTurnstileToken = async (
     console.error(`${logContext} turnstile secret is not configured`);
     return false;
   }
+  const allowedHostnames = new Set(
+    parseAllowedOrigins(Deno.env.get("ITX_ALLOWED_ORIGINS"))
+      .flatMap((origin) => {
+        try {
+          const url = new URL(origin);
+          return url.protocol === "https:" || url.protocol === "http:"
+            ? [url.hostname]
+            : [];
+        } catch {
+          return [];
+        }
+      }),
+  );
+  if (!expectedAction.trim() || allowedHostnames.size === 0) {
+    console.error(`${logContext} turnstile hostname or action allowlist is not configured`);
+    return false;
+  }
+
+  const isExpectedVerification = (result: TurnstileVerifyResult) => {
+    if (!result.success) return false;
+    const actionMatches = result.action === expectedAction;
+    const hostnameMatches = Boolean(
+      result.hostname && allowedHostnames.has(result.hostname.toLowerCase()),
+    );
+    if (!actionMatches || !hostnameMatches) {
+      console.error(`${logContext} turnstile verification context mismatch`, {
+        expectedAction,
+        actualAction: result.action ?? null,
+        actualHostname: result.hostname ?? null,
+      });
+      return false;
+    }
+    return true;
+  };
   const submitVerification = async (ip?: string) => {
     const params = new URLSearchParams();
     params.set("secret", secret);
@@ -243,18 +281,17 @@ export const verifyTurnstileToken = async (
   };
 
   const initialResult = await submitVerification(remoteIp || undefined);
-  if (initialResult?.success) {
-    return true;
-  }
+  if (initialResult?.success) return isExpectedVerification(initialResult);
 
   if (remoteIp) {
     const fallbackResult = await submitVerification();
-    if (fallbackResult?.success) {
+    if (fallbackResult?.success && isExpectedVerification(fallbackResult)) {
       console.warn(
         `${logContext} turnstile verification succeeded after retry without remote IP`,
       );
       return true;
     }
+    if (fallbackResult?.success) return false;
     if (fallbackResult) {
       console.error(`${logContext} turnstile verification failed`, {
         errorCodes: fallbackResult["error-codes"] ?? [],
@@ -283,8 +320,14 @@ export const verifyAndConsumeTurnstileToken = async (
   token: string,
   remoteIp: string,
   logContext: string,
+  expectedAction: string,
 ) => {
-  const verified = await verifyTurnstileToken(token, remoteIp, logContext);
+  const verified = await verifyTurnstileToken(
+    token,
+    remoteIp,
+    logContext,
+    expectedAction,
+  );
   if (!verified) return false;
 
   const tokenHash = await sha256Hex(token.trim());

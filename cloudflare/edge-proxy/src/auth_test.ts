@@ -822,6 +822,37 @@ Deno.test("production password reset fails closed when Turnstile verification is
   });
 });
 
+Deno.test("production password sign-in fails closed when Turnstile verification is unconfigured", async () => {
+  const response = await handleBetterAuthRequest(
+    new Request("https://edge.itemtraxx.com/api/auth/sign-in/email", {
+      method: "POST",
+    }),
+    { ITX_ENVIRONMENT: "production" } as Env,
+  );
+
+  assertEquals(response.status, 503);
+  assertEquals(await response.json(), {
+    message: "Password sign-in verification is unavailable",
+  });
+});
+
+Deno.test("production password sign-in fails closed when Turnstile hostnames are unconfigured", async () => {
+  const response = await handleBetterAuthRequest(
+    new Request("https://edge.itemtraxx.com/api/auth/sign-in/email", {
+      method: "POST",
+    }),
+    {
+      ITX_ENVIRONMENT: "production",
+      BETTER_AUTH_TURNSTILE_SECRET_KEY: "configured-secret-placeholder",
+    } as Env,
+  );
+
+  assertEquals(response.status, 503);
+  assertEquals(await response.json(), {
+    message: "Password sign-in verification is unavailable",
+  });
+});
+
 Deno.test("sanitizes SSO provider configuration before returning it to the browser", () => {
   const sanitized = sanitizeSsoProvider({
     providerId: "acme",

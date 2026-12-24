@@ -322,6 +322,7 @@ serve(async (req) => {
       turnstileToken,
       clientIp,
       "contact-support-submit",
+      "contact_support",
     );
     if (!verified) {
       return jsonResponse(403, { error: "Security check failed." });

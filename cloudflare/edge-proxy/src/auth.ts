@@ -95,6 +95,25 @@ let cachedKey = "";
 let cachedAuth: any = null;
 let cachedDataClient: ReturnType<typeof createBetterAuthDataClient> | null = null;
 
+const getTurnstileConfig = (env: BetterAuthEnv) => {
+  const secret = env.BETTER_AUTH_TURNSTILE_SECRET_KEY?.trim();
+  if (!secret) return null;
+
+  const allowedHostnames = parseCsv(env.BETTER_AUTH_TRUSTED_ORIGINS).flatMap(
+    (origin) => {
+      try {
+        const url = new URL(origin);
+        return url.protocol === "https:" || url.protocol === "http:"
+          ? [url.hostname]
+          : [];
+      } catch {
+        return [];
+      }
+    },
+  );
+  return allowedHostnames.length ? { secret, allowedHostnames } : null;
+};
+
 type BetterAuthSessionLike = {
   user?: { id?: string };
   session?: { id?: string; createdAt?: Date | string };
@@ -570,12 +589,13 @@ export const getBetterAuth = (rawEnv: Env) => {
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const supabaseUrl = env.SUPABASE_URL?.trim();
   if (!serviceRoleKey || !supabaseUrl) throw new Error("Better Auth Data API configuration is missing");
+  const turnstile = getTurnstileConfig(env);
   const signingKeyId = parseJwk(
     env.BETTER_AUTH_JWT_PRIVATE_JWK,
     "BETTER_AUTH_JWT_PRIVATE_JWK",
   ).kid;
   if (!signingKeyId) throw new Error("BETTER_AUTH_JWT_PRIVATE_JWK must include kid");
-  const cacheKey = `${supabaseUrl}|${serviceRoleKey.slice(-8)}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}`;
+  const cacheKey = `${supabaseUrl}|${serviceRoleKey.slice(-8)}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}|${JSON.stringify(turnstile)}`;
   if (cachedAuth && cachedKey === cacheKey) return cachedAuth;
 
   const dataClient = createBetterAuthDataClient(supabaseUrl, serviceRoleKey);
@@ -978,10 +998,12 @@ export const getBetterAuth = (rawEnv: Env) => {
           sign: (payload, header) => signSupabaseJwt(env, payload, header),
         },
       }),
-      ...(env.BETTER_AUTH_TURNSTILE_SECRET_KEY ? [captcha({
+      ...(turnstile ? [captcha({
         provider: "cloudflare-turnstile",
-        secretKey: env.BETTER_AUTH_TURNSTILE_SECRET_KEY,
+        secretKey: turnstile.secret,
         endpoints: ["/sign-in/email", "/request-password-reset"],
+        expectedAction: "auth",
+        allowedHostnames: turnstile.allowedHostnames,
       })] : []),
       ...(env.BETTER_AUTH_API_KEY ? [dash({ apiKey: env.BETTER_AUTH_API_KEY })] : []),
     ],
@@ -1636,15 +1658,21 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
 export const handleBetterAuthRequest = async (request: Request, rawEnv: Env) => {
   const env = rawEnv as BetterAuthEnv;
   const url = new URL(request.url);
+  const authPath = normalizeBetterAuthPathname(url.pathname);
   if (
     request.method === "POST" &&
-    normalizeBetterAuthPathname(url.pathname) ===
-      "/api/auth/request-password-reset" &&
+    (authPath === "/api/auth/sign-in/email" ||
+      authPath === "/api/auth/request-password-reset") &&
     env.ITX_ENVIRONMENT?.trim().toLowerCase() === "production" &&
-    !env.BETTER_AUTH_TURNSTILE_SECRET_KEY?.trim()
+    !getTurnstileConfig(env)
   ) {
+    const isReset = authPath === "/api/auth/request-password-reset";
     return Response.json(
-      { message: "Password reset verification is unavailable" },
+      {
+        message: isReset
+          ? "Password reset verification is unavailable"
+          : "Password sign-in verification is unavailable",
+      },
       { status: 503 },
     );
   }

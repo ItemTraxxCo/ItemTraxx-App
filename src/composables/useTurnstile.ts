@@ -2,6 +2,7 @@ import { onMounted, onUnmounted, ref, watch, type Ref } from "vue";
 
 type RenderOptions = {
   sitekey: string;
+  action?: string;
   callback?: (token: string) => void;
   "error-callback"?: () => void;
   "expired-callback"?: () => void;
@@ -56,7 +57,8 @@ const ensureTurnstileScript = () => {
 
 export const useTurnstile = (
   siteKey?: string,
-  theme?: Readonly<Ref<TurnstileTheme>>
+  theme?: Readonly<Ref<TurnstileTheme>>,
+  action?: string,
 ) => {
   const containerRef = ref<HTMLElement | null>(null);
   const token = ref("");
@@ -85,6 +87,7 @@ export const useTurnstile = (
     try {
       widgetId = api.render(containerRef.value, {
         sitekey: siteKey,
+        ...(action ? { action } : {}),
         theme: theme?.value ?? "auto",
         callback: (nextToken) => {
           token.value = nextToken;

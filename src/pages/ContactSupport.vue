@@ -186,7 +186,7 @@ const {
   containerRef: turnstileContainerRef,
   token: turnstileToken,
   reset: resetTurnstile,
-} = useTurnstile(turnstileSiteKey);
+} = useTurnstile(turnstileSiteKey, undefined, "contact_support");
 let themeObserver: MutationObserver | null = null;
 
 const setTurnstileContainerRef = (

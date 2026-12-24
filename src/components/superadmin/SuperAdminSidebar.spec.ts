@@ -31,16 +31,16 @@ const mountSidebar = async (initialRouteName: string, collapsed = false) => {
 describe("SuperAdminSidebar", () => {
   it("renders every group label when expanded", async () => {
     const wrapper = await mountSidebar("super-admin-home");
-    expect(wrapper.text()).toContain("Organizations");
-    expect(wrapper.text()).toContain("Inventory Data");
-    expect(wrapper.text()).toContain("Monitoring");
+    expect(wrapper.text()).toContain("Accounts");
+    expect(wrapper.text()).toContain("Inventory");
+    expect(wrapper.text()).toContain("Operations");
     expect(wrapper.text()).toContain("Customers");
     expect(wrapper.text()).toContain("Platform");
   });
 
   it("hides group labels when collapsed", async () => {
     const wrapper = await mountSidebar("super-admin-home", true);
-    expect(wrapper.text()).not.toContain("Organizations");
+    expect(wrapper.text()).not.toContain("Accounts");
   });
 
   it("marks the current route's item active", async () => {
@@ -49,9 +49,9 @@ describe("SuperAdminSidebar", () => {
     expect(active.text()).toContain("Workspaces");
   });
 
-  it("links Internal Ops to the internal-ops route", async () => {
+  it("links Internal Ops inside the protected shell", async () => {
     const wrapper = await mountSidebar("super-admin-home");
     const link = wrapper.findAll("a").find((a) => a.text().includes("Internal Ops"));
-    expect(link?.attributes("href")).toBe("/internal");
+    expect(link?.attributes("href")).toBe("/super-admin/ops");
   });
 });

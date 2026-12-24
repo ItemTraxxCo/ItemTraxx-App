@@ -162,8 +162,10 @@ describe("session replay sensitive-text coverage", () => {
     const template = descriptor.template?.content;
     expect(template, `${path} is missing a template`).toBeDefined();
 
+    // Attribute indentation can change when the surrounding dialog is restructured.
+    const normalizeIndent = (value: string) => value.replace(/\n[ \t]+/g, "\n");
     for (const snippet of snippets) {
-      expect(template, `${path} is missing replay masking for ${snippet}`).toContain(snippet);
+      expect(normalizeIndent(template!), `${path} is missing replay masking for ${snippet}`).toContain(normalizeIndent(snippet));
     }
   });
 });

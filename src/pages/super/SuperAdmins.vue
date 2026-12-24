@@ -2,36 +2,52 @@
   <div class="page">
     <div class="sa-toolbar">
       <div>
-        <nav class="page-nav-left">
-          <RouterLink class="sa-btn" to="/super-admin">Control Center</RouterLink>
-          <RouterLink class="sa-btn" to="/super-admin/support-requests">Support Requests</RouterLink>
-          <RouterLink class="sa-btn" to="/super-admin/admins">Tenant Admins</RouterLink>
-        </nav>
-        <h1 class="sa-toolbar-title">Super Admins</h1>
-        <p class="sa-toolbar-sub">Manage privileged operator accounts with step-up enforcement and last-admin safeguards.</p>
+        <h1 class="sa-toolbar-title">Super admins</h1>
+        <p class="sa-toolbar-sub">
+          Manage privileged operator accounts with step-up enforcement and last-admin safeguards.
+        </p>
       </div>
+      <button class="sa-btn primary" @click="creating = true"><Glyph name="plus" />New super admin</button>
     </div>
 
     <div class="sa-stat-strip" aria-label="Super admin summary">
-      <div class="sa-stat"><div class="n">{{ admins.length }}</div><div class="l">Total super admins</div></div>
-      <div class="sa-stat"><div class="n">{{ activeAdminCount }}</div><div class="l">Active</div></div>
-      <div class="sa-stat"><div class="n">{{ disabledAdminCount }}</div><div class="l">Disabled</div></div>
+      <div class="sa-stat">
+        <div class="n">{{ admins.length }}</div>
+        <div class="l">Total super admins</div>
+      </div>
+      <div class="sa-stat">
+        <div class="n">{{ activeAdminCount }}</div>
+        <div class="l">Active</div>
+      </div>
+      <div class="sa-stat">
+        <div class="n">{{ disabledAdminCount }}</div>
+        <div class="l">Disabled</div>
+      </div>
     </div>
 
     <div class="section-grid">
-      <section class="sa-panel section-card">
-        <div class="section-heading">
-          <h2>Create Super Admin</h2>
-          <p class="muted">Creates a new privileged operator account with immediate access after super auth.</p>
-        </div>
-        <form class="form" @submit.prevent="handleCreate">
+      <PlatformDialog
+        v-if="creating"
+        form
+        title="New super admin"
+        @close="
+          creating = false;
+          currentPassword = createPassword = createEmail = '';
+        "
+      >
+        <form class="new-operator" @submit.prevent="handleCreate">
           <label>
             Email
             <input v-model="createEmail" type="email" placeholder="superadmin@itemtraxx.com" />
           </label>
           <label>
             Temporary password
-            <input v-model="createPassword" type="password" autocomplete="new-password" placeholder="Temporary password" />
+            <input
+              v-model="createPassword"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Temporary password"
+            />
           </label>
           <label>
             Confirm with your current password
@@ -42,24 +58,33 @@
               data-session-replay-mask
             />
           </label>
-          <p class="muted">This confirms the action on your current session; it does not sign you in again.</p>
+          <p class="muted">Your current password confirms this change. The new super admin will have platform-wide access.</p>
           <div class="panel-actions">
+            <button
+              type="button"
+              @click="
+                creating = false;
+                currentPassword = createPassword = createEmail = '';
+              "
+            >
+              Cancel <kbd>Esc</kbd>
+            </button>
             <button type="submit" class="sa-btn primary" :disabled="isSaving">Create Super Admin</button>
           </div>
         </form>
-      </section>
+      </PlatformDialog>
 
       <section class="sa-panel section-card">
-        <div class="section-heading">
-          <h2>Super Admin List</h2>
-          <p class="muted">Every change here is audited and guarded against self-disable and last-admin lockout.</p>
-        </div>
-        <div class="sa-filters">
-          <label>Search <input v-model="search" type="text" placeholder="Search by email" /></label>
-          <button type="button" class="sa-btn" @click="loadAdmins">Search</button>
+        <div class="sa-filters compact-filters">
+          <label>Search <input v-model="search" type="text" placeholder="Search super admins" /></label>
+          <select aria-label="Account status" v-model="statusChoice">
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Disabled</option></select
+          ><button type="button" class="sa-btn" @click="loadAdmins">Search</button>
         </div>
 
-        <p v-if="isLoading" class="muted">Loading super admins...</p>
+        <LoadingRows v-if="isLoading" />
         <p v-else-if="error" class="sa-error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
         <div v-else class="sa-table-wrap">
           <table class="sa-table">
@@ -68,22 +93,30 @@
                 <th>Email</th>
                 <th>Status</th>
                 <th>Created</th>
-                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="admin in admins" :key="admin.id">
-                <td><span data-session-replay-mask>{{ admin.auth_email }}</span></td>
-                <td><span class="sa-tag" :class="admin.is_active ? 'ok' : 'critical'">{{ admin.is_active ? "active" : "disabled" }}</span></td>
-                <td>{{ formatDate(admin.created_at) }}</td>
+              <tr
+                v-for="admin in filteredAccounts"
+                :key="admin.id"
+                tabindex="0"
+                aria-haspopup="dialog"
+                @click="openEditModal(admin)"
+                @keydown.enter.self.prevent="openEditModal(admin)"
+                @keydown.space.self.prevent="openEditModal(admin)"
+              >
                 <td>
-                  <div class="sa-table-row-actions">
-                    <button type="button" class="sa-btn" @click="openEditModal(admin)">Edit</button>
-                  </div>
+                  <span data-session-replay-mask>{{ admin.auth_email }}</span>
                 </td>
+                <td>
+                  <span class="sa-tag" :class="admin.is_active ? 'ok' : 'critical'">{{
+                    admin.is_active ? "active" : "disabled"
+                  }}</span>
+                </td>
+                <td>{{ formatDate(admin.created_at) }}</td>
               </tr>
-              <tr v-if="admins.length === 0">
-                <td colspan="4" class="muted">No super admins found.</td>
+              <tr v-if="filteredAccounts.length === 0">
+                <td colspan="3" class="muted">No super admins found.</td>
               </tr>
             </tbody>
           </table>
@@ -91,25 +124,24 @@
       </section>
     </div>
 
-    <div v-if="editModalVisible" class="sa-modal-backdrop" @click.self="closeEditModal">
-      <section class="sa-modal">
-        <h2>Edit Super Admin</h2>
-        <form class="form" @submit.prevent="saveEditEmail">
-          <label>
-            Email
-            <input v-model="editEmail" type="email" placeholder="superadmin@itemtraxx.com" />
-          </label>
-          <div class="panel-actions">
-            <button type="submit" class="sa-btn primary" :disabled="isSaving || stepUpSubmitting">Save Email</button>
-            <button type="button" class="sa-btn" :disabled="isSaving || stepUpSubmitting" @click="sendEditReset">Send Reset Link</button>
-            <button type="button" class="sa-btn" :disabled="isSaving || stepUpSubmitting" @click="toggleEditStatus">
-              {{ editTarget?.is_active ? "Disable" : "Enable" }}
-            </button>
-            <button type="button" class="sa-btn" @click="closeEditModal">Cancel</button>
-          </div>
-        </form>
-      </section>
-    </div>
+    <PlatformDialog wide v-if="editModalVisible" @close="closeEditModal" title="Edit Super Admin">
+      <form class="form" @submit.prevent="saveEditEmail">
+        <label>
+          Email
+          <input v-model="editEmail" type="email" placeholder="superadmin@itemtraxx.com" />
+        </label>
+        <div class="panel-actions">
+          <button type="submit" class="sa-btn primary" :disabled="isSaving || stepUpSubmitting">Save Email</button>
+          <button type="button" class="sa-btn" :disabled="isSaving || stepUpSubmitting" @click="sendEditReset">
+            Send Reset Link
+          </button>
+          <button type="button" class="sa-btn" :disabled="isSaving || stepUpSubmitting" @click="toggleEditStatus">
+            {{ editTarget?.is_active ? "Disable" : "Enable" }}
+          </button>
+          <button type="button" class="sa-btn" @click="closeEditModal">Cancel</button>
+        </div>
+      </form>
+    </PlatformDialog>
 
     <div v-if="toastMessage" class="toast">
       <div class="toast-title">{{ toastTitle }}</div>
@@ -130,14 +162,15 @@
 </template>
 
 <script setup lang="ts">
+import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import Glyph from "../../components/manager/Glyph.vue";
+const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import StepUpModal from "../../components/StepUpModal.vue";
 import { useSuperAdminStepUp } from "../../composables/useSuperAdminStepUp";
-import {
-  handleSuperAdminUnauthorized,
-  isUnauthorizedError,
-} from "../../services/authErrorHandling";
+import { handleSuperAdminUnauthorized, isUnauthorizedError } from "../../services/authErrorHandling";
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 import {
   createSuperAdmin,
@@ -155,6 +188,12 @@ const isLoading = ref(false);
 const isSaving = ref(false);
 const error = ref("");
 const search = ref("");
+const statusChoice = ref("all");
+const filteredAccounts = computed(() =>
+  admins.value.filter(
+    (entry) => statusChoice.value === "all" || (statusChoice.value === "active") === entry.is_active,
+  ),
+);
 const createEmail = ref("");
 const createPassword = ref("");
 const currentPassword = ref("");
@@ -191,7 +230,10 @@ const {
   cancel: cancelStepUp,
   confirm: confirmStepUp,
 } = useSuperAdminStepUp((cause) => {
-  showToast("Action failed", toUserFacingErrorMessage(cause, "Unable to verify or complete this Super Admin action."));
+  showToast(
+    "Action failed",
+    toUserFacingErrorMessage(cause, "Unable to verify or complete this Super Admin action."),
+  );
 });
 
 const formatDate = (value: string) => {
@@ -233,6 +275,7 @@ const handleCreate = async () => {
       password: createPassword.value,
     });
     admins.value = [created, ...admins.value];
+    creating.value = false;
     createEmail.value = "";
     createPassword.value = "";
     showToast("Super admin created", `${created.auth_email} was created.`);
@@ -259,36 +302,42 @@ const toggleEditStatus = () => {
   if (!editTarget.value) return;
   const current = editTarget.value;
   const nextStatus = !current.is_active;
-  requestStepUp({
-    title: `${nextStatus ? "Enable" : "Disable"} Super Admin`,
-    message: `Type CONFIRM and enter your super admin password to ${nextStatus ? "enable" : "disable"} ${current.auth_email}.`,
-    confirmLabel: nextStatus ? "Enable" : "Disable",
-  }, async () => {
-    const updated = await setSuperAdminStatus({
-      id: current.id,
-      is_active: nextStatus,
-    });
-    admins.value = admins.value.map((item) => (item.id === updated.id ? updated : item));
-    editTarget.value = updated;
-    editEmail.value = updated.auth_email;
-    showToast(
-      nextStatus ? "Super admin enabled" : "Super admin disabled",
-      `${updated.auth_email} is now ${nextStatus ? "active" : "disabled"}.`
-    );
-  });
+  requestStepUp(
+    {
+      title: `${nextStatus ? "Enable" : "Disable"} Super Admin`,
+      message: `Type CONFIRM and enter your super admin password to ${nextStatus ? "enable" : "disable"} ${current.auth_email}.`,
+      confirmLabel: nextStatus ? "Enable" : "Disable",
+    },
+    async () => {
+      const updated = await setSuperAdminStatus({
+        id: current.id,
+        is_active: nextStatus,
+      });
+      admins.value = admins.value.map((item) => (item.id === updated.id ? updated : item));
+      editTarget.value = updated;
+      editEmail.value = updated.auth_email;
+      showToast(
+        nextStatus ? "Super admin enabled" : "Super admin disabled",
+        `${updated.auth_email} is now ${nextStatus ? "active" : "disabled"}.`,
+      );
+    },
+  );
 };
 
 const sendEditReset = () => {
   if (!editTarget.value) return;
   const current = editTarget.value;
-  requestStepUp({
-    title: "Send Super Admin Reset",
-    message: `Type CONFIRM and enter your super admin password to send a password reset to ${current.auth_email}.`,
-    confirmLabel: "Send Reset",
-  }, async () => {
-    await sendSuperAdminReset({ auth_email: current.auth_email });
-    showToast("Reset sent", `Password reset flow triggered for ${current.auth_email}.`);
-  });
+  requestStepUp(
+    {
+      title: "Send Super Admin Reset",
+      message: `Type CONFIRM and enter your super admin password to send a password reset to ${current.auth_email}.`,
+      confirmLabel: "Send Reset",
+    },
+    async () => {
+      await sendSuperAdminReset({ auth_email: current.auth_email });
+      showToast("Reset sent", `Password reset flow triggered for ${current.auth_email}.`);
+    },
+  );
 };
 
 const saveEditEmail = () => {
@@ -299,20 +348,23 @@ const saveEditEmail = () => {
     return;
   }
   const current = editTarget.value;
-  requestStepUp({
-    title: "Update Super Admin Email",
-    message: `Type CONFIRM and enter your super admin password to change ${current.auth_email} to ${nextEmail}.`,
-    confirmLabel: "Save Email",
-  }, async () => {
-    const updated = await updateSuperAdminEmail({
-      id: current.id,
-      auth_email: nextEmail,
-    });
-    admins.value = admins.value.map((item) => (item.id === updated.id ? updated : item));
-    editTarget.value = updated;
-    editEmail.value = updated.auth_email;
-    showToast("Super admin updated", "Super admin email was updated.");
-  });
+  requestStepUp(
+    {
+      title: "Update Super Admin Email",
+      message: `Type CONFIRM and enter your super admin password to change ${current.auth_email} to ${nextEmail}.`,
+      confirmLabel: "Save Email",
+    },
+    async () => {
+      const updated = await updateSuperAdminEmail({
+        id: current.id,
+        auth_email: nextEmail,
+      });
+      admins.value = admins.value.map((item) => (item.id === updated.id ? updated : item));
+      editTarget.value = updated;
+      editEmail.value = updated.auth_email;
+      showToast("Super admin updated", "Super admin email was updated.");
+    },
+  );
 };
 
 onMounted(() => {

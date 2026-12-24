@@ -205,7 +205,8 @@ test.describe("workspace model role surfaces", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/tenant-accounts");
 
-    await expect(page.getByRole("heading", { name: "Tenant Accounts" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tenant accounts" })).toBeVisible();
+    await page.getByRole("row").filter({hasText:"desk@demo.test"}).click();
     const emailInput = page.getByRole("textbox", { name: "Email for Demo Tenant" });
     const saveEmail = page.getByRole("button", { name: "Save email" });
     await expect(emailInput).toHaveValue("desk@demo.test");

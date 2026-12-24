@@ -2,12 +2,31 @@
   <main class="page">
     <div class="sa-toolbar">
       <div>
-        <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Super Admin</RouterLink>
-        <h1 class="sa-toolbar-title">All Logs</h1>
+        <h1 class="sa-toolbar-title">Item logs</h1>
         <p class="sa-toolbar-sub">Read-only, immutable cross-tenant logs.</p>
       </div>
     </div>
 
+    <PlatformDialog v-if="record" title="Item log" @close="recordId = ''"
+      ><dl>
+        <dt>Time</dt>
+        <dd>{{ formatDateTime(record.action_time) }}</dd>
+        <dt>Workspace</dt>
+        <dd>{{ record.workspace?.name || record.workspace_id }}</dd>
+        <dt>Action</dt>
+        <dd>{{ formatActionLabel(record.action_type) }}</dd>
+        <dt>Item</dt>
+        <dd>{{ record.item ? `${record.item.name} (${record.item.barcode})` : "Redacted (JIT required)" }}</dd>
+        <dt>Borrower</dt>
+        <dd>
+          {{
+            record.borrower
+              ? `${record.borrower.username} (${record.borrower.borrower_id})`
+              : "Redacted (JIT required)"
+          }}
+        </dd>
+      </dl></PlatformDialog
+    >
     <SuperJitAccessBar
       :workspaces="workspaces"
       :default-workspace-id="workspaceFilter"
@@ -15,35 +34,41 @@
       @ticket-cleared="handleJitCleared"
     />
 
-    <section class="sa-panel sa-filters">
-      <label>Workspace
-        <select v-model="workspaceFilter"><option value="all">all workspaces</option><option v-for="t in workspaces" :key="t.id" :value="t.id">{{ t.name }}</option></select>
+    <section class="sa-panel sa-filters log-filters">
+      <label
+        >Workspace
+        <select :disabled="!!props.scope" aria-label="Workspace" v-model="workspaceFilter">
+          <option value="all">All workspaces</option>
+          <option v-for="t in workspaces" :key="t.id" :value="t.id">{{ t.name }}</option>
+        </select>
       </label>
-      <label>Action
+      <label
+        >Search
+        <input v-model="search" @keyup.enter="loadLogs" type="search" placeholder="Search logs" />
+      </label>
+      <label
+        >Action
         <select v-model="actionFilter">
           <option value="all">All actions</option>
-          <option
-            v-for="option in ITEM_LOG_ACTION_OPTIONS"
-            :key="option.value"
-            :value="option.value"
-          >
+          <option v-for="option in ITEM_LOG_ACTION_OPTIONS" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>
       </label>
-      <label>From
+      <label
+        >From
         <input v-model="startAt" type="datetime-local" />
       </label>
-      <label>To
+      <label
+        >To
         <input v-model="endAt" type="datetime-local" />
       </label>
-      <label>Search
-        <input v-model="search" type="text" placeholder="Search logs" />
-      </label>
       <button class="sa-btn" @click="loadLogs">Search</button>
+    </section>
+    <div class="form-actions inventory-actions"><span class="muted">{{ visibleRows.length }} {{ visibleRows.length === 1 ? "record" : "records" }}</span>
       <button class="sa-btn" @click="exportCsv">Export CSV</button>
       <button class="sa-btn" @click="exportPdf">Export PDF</button>
-    </section>
+    </div>
 
     <BoneyardSkeleton
       name="super-admin-logs-table"
@@ -64,14 +89,39 @@
         <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
         <div v-else class="sa-table-wrap">
           <table class="sa-table">
-            <thead><tr><th>Time</th><th>Workspace</th><th>Action</th><th>Item</th><th>Borrower</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Workspace</th>
+                <th>Action</th>
+                <th>Item</th>
+                <th>Borrower</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.id">
+              <tr
+                v-for="row in visibleRows"
+                :key="row.id"
+                tabindex="0"
+                aria-haspopup="dialog"
+                @click="recordId = row.id"
+                @keydown.enter.self.prevent="recordId = row.id"
+                @keydown.space.prevent="recordId = row.id"
+              >
                 <td>{{ formatDateTime(row.action_time) }}</td>
                 <td>{{ row.workspace?.name || row.workspace_id }}</td>
                 <td>{{ formatActionLabel(row.action_type) }}</td>
                 <td>{{ row.item ? `${row.item.name} (${row.item.barcode})` : "Redacted (JIT required)" }}</td>
-                <td data-session-replay-mask>{{ row.borrower ? `${row.borrower.username} (${row.borrower.borrower_id})` : "Redacted (JIT required)" }}</td>
+                <td data-session-replay-mask>
+                  {{
+                    row.borrower
+                      ? `${row.borrower.username} (${row.borrower.borrower_id})`
+                      : "Redacted (JIT required)"
+                  }}
+                </td>
+              </tr>
+              <tr v-if="!visibleRows.length">
+                <td colspan="5" class="muted">No matching records.</td>
               </tr>
             </tbody>
           </table>
@@ -85,32 +135,42 @@
       <button class="sa-btn" @click="nextPage" :disabled="isLoading">Next</button>
     </div>
 
-    <div v-if="toastMessage" class="toast"><div class="toast-title">{{ toastTitle }}</div><div class="toast-body">{{ toastMessage }}</div></div>
+    <div v-if="toastMessage" class="toast">
+      <div class="toast-title">{{ toastTitle }}</div>
+      <div class="toast-body">{{ toastMessage }}</div>
+    </div>
   </main>
 </template>
 
 <script setup lang="ts">
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
+const props = defineProps<{ scope?: string }>();
+
 import { computed, onMounted, ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import BoneyardSkeleton from "../../components/BoneyardSkeleton.vue";
 import BoneyardTableFixture from "../../components/BoneyardTableFixture.vue";
 import SuperJitAccessBar from "../../components/SuperJitAccessBar.vue";
-import {
-  handleSuperAdminUnauthorized,
-  isUnauthorizedError,
-} from "../../services/authErrorHandling";
+import { handleSuperAdminUnauthorized, isUnauthorizedError } from "../../services/authErrorHandling";
 import { listSuperLogs, type SuperLogEntry } from "../../services/superLogsService";
-import { listWorkspaces as listWorkspaces, type SuperWorkspace as SuperWorkspace } from "../../services/superWorkspaceService";
+import {
+  listWorkspaces as listWorkspaces,
+  type SuperWorkspace as SuperWorkspace,
+} from "../../services/superWorkspaceService";
 import { exportRowsToCsv, exportRowsToPdf } from "../../services/exportService";
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 import { formatActionLabel, ITEM_LOG_ACTION_OPTIONS } from "../../utils/actionLabel";
-import { getActiveJitTokenForWorkspace, useActiveJitSession, type JitTicketScope } from "../../store/jitAccessState";
+import {
+  getActiveJitTokenForWorkspace,
+  useActiveJitSession,
+  type JitTicketScope,
+} from "../../store/jitAccessState";
 
 const router = useRouter();
 const { activeJitSession } = useActiveJitSession();
 const workspaces = ref<SuperWorkspace[]>([]);
 const rows = ref<SuperLogEntry[]>([]);
-const workspaceFilter = ref("all");
+const workspaceFilter = ref(props.scope || "all");
 const actionFilter = ref("all");
 const search = ref("");
 const page = ref(1);
@@ -123,8 +183,7 @@ const toastTitle = ref("");
 const toastMessage = ref("");
 const logFixtureHeaders = ["Time", "Workspace", "Action", "Item", "Borrower"];
 const isBoneyardCapture =
-  import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
-  new URLSearchParams(window.location.search).has("boneyard");
+  import.meta.env.VITE_E2E_TEST_UTILS === "true" && new URLSearchParams(window.location.search).has("boneyard");
 let toastTimer: number | null = null;
 
 const showToast = (title: string, message: string) => {
@@ -146,7 +205,7 @@ const formatDateTime = (value: string) => {
 
 const loadTenants = async () => {
   try {
-    workspaces.value = await listWorkspaces("", "all");
+    workspaces.value = (await listWorkspaces("", "all")).filter((w) => !props.scope || w.id === props.scope);
   } catch (err) {
     if (isUnauthorizedError(err)) {
       error.value = "Your session expired. Sign in again.";
@@ -159,15 +218,28 @@ const loadTenants = async () => {
 
 const hasJitReadForFilter = computed(() => {
   void activeJitSession.value;
-  return workspaceFilter.value !== "all" && Boolean(getActiveJitTokenForWorkspace(workspaceFilter.value, "read_only"));
+  return (
+    workspaceFilter.value !== "all" && Boolean(getActiveJitTokenForWorkspace(workspaceFilter.value, "read_only"))
+  );
 });
 
+const visibleRows = computed(() =>
+  rows.value.map((row) =>
+    hasJitReadForFilter.value && row.workspace_id === workspaceFilter.value
+      ? row
+      : { ...row, item: null, borrower: null },
+  ),
+);
+const recordId = ref("");
+const record = computed(() => visibleRows.value.find((row) => row.id === recordId.value));
 const handleJitGranted = async (payload: { workspaceId: string; scope: JitTicketScope }) => {
+  if (props.scope && payload.workspaceId !== props.scope) return;
   workspaceFilter.value = payload.workspaceId;
   await loadLogs();
 };
 
 const handleJitCleared = async () => {
+  recordId.value = "";
   rows.value = [];
   await loadLogs();
 };
@@ -215,14 +287,18 @@ const exportCsv = () => {
     showToast("Export", "No rows to export.");
     return;
   }
-  exportRowsToCsv(`super-logs-page-${page.value}.csv`, ["time", "workspace", "action", "item_name", "item_barcode", "borrower"], rows.value.map((row) => ({
-    time: formatDateTime(row.action_time),
-    workspace: row.workspace?.name ?? row.workspace_id,
-    action: formatActionLabel(row.action_type),
-    item_name: row.item?.name ?? "",
-    item_barcode: row.item?.barcode ?? "",
-    borrower: row.borrower ? `${row.borrower.username} (${row.borrower.borrower_id})` : "",
-  })));
+  exportRowsToCsv(
+    `super-logs-page-${page.value}.csv`,
+    ["time", "workspace", "action", "item_name", "item_barcode", "borrower"],
+    visibleRows.value.map((row) => ({
+      time: formatDateTime(row.action_time),
+      workspace: row.workspace?.name ?? row.workspace_id,
+      action: formatActionLabel(row.action_type),
+      item_name: row.item?.name ?? "",
+      item_barcode: row.item?.barcode ?? "",
+      borrower: row.borrower ? `${row.borrower.username} (${row.borrower.borrower_id})` : "",
+    })),
+  );
 };
 
 const exportPdf = async () => {
@@ -230,14 +306,19 @@ const exportPdf = async () => {
     showToast("Export", "No rows to export.");
     return;
   }
-  await exportRowsToPdf(`super-logs-page-${page.value}.pdf`, "Super Logs Export", ["time", "workspace", "action", "item_name", "item_barcode", "borrower"], rows.value.map((row) => ({
-    time: formatDateTime(row.action_time),
-    workspace: row.workspace?.name ?? row.workspace_id,
-    action: formatActionLabel(row.action_type),
-    item_name: row.item?.name ?? "",
-    item_barcode: row.item?.barcode ?? "",
-    borrower: row.borrower ? `${row.borrower.username} (${row.borrower.borrower_id})` : "",
-  })));
+  await exportRowsToPdf(
+    `super-logs-page-${page.value}.pdf`,
+    "Super Logs Export",
+    ["time", "workspace", "action", "item_name", "item_barcode", "borrower"],
+    visibleRows.value.map((row) => ({
+      time: formatDateTime(row.action_time),
+      workspace: row.workspace?.name ?? row.workspace_id,
+      action: formatActionLabel(row.action_type),
+      item_name: row.item?.name ?? "",
+      item_barcode: row.item?.barcode ?? "",
+      borrower: row.borrower ? `${row.borrower.username} (${row.borrower.borrower_id})` : "",
+    })),
+  );
 };
 
 onMounted(() => {

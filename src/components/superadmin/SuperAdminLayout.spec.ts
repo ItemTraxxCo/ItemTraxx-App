@@ -45,9 +45,12 @@ describe("SuperAdminLayout", () => {
     expect(wrapper.text()).toContain("Home content");
   });
 
-  it("starts collapsed and expands while the pointer is over the sidebar, collapsing again on mouseleave", async () => {
+  it("collapses on request and expands while the pointer is over the sidebar, collapsing again on mouseleave", async () => {
     const wrapper = await mountAt("super-admin-home");
     const side = wrapper.find(".sa-side");
+    expect(side.classes()).not.toContain("collapsed");
+    await wrapper.get('[aria-label="Collapse sidebar"]').trigger("click");
+    expect(localStorage.getItem("itemtraxx:super:rail")).toBe("1");
     expect(side.classes()).toContain("collapsed");
 
     await side.trigger("mouseenter");

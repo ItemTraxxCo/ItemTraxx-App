@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   mockSuperAdminMutate,
   mockSuperDashboard,
+  seedCookieConsent,
   mockSuperItemMutate,
   mockSuperLogsQuery,
   mockSuperBorrowerMutate,
@@ -64,7 +65,8 @@ const captureSuperOpsRequests = async (page: Page) => {
 };
 
 test.describe("Super admin flows and export actions", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await seedCookieConsent(page, baseURL, { analytics: false, diagnostics: false });
     await mockSystemStatus(page);
     await mockUnauthenticatedSession(page);
     await mockSuperDashboard(page);
@@ -75,26 +77,221 @@ test.describe("Super admin flows and export actions", () => {
     await mockSuperLogsQuery(page);
   });
 
+  for (const width of [390, 1440]) {
+    test("platform pages and dialogs fit at " + width + "px", async ({ page }, info) => {
+      test.setTimeout(60000);
+      const exceptions: string[] = [];
+      page.on("pageerror", (e) => exceptions.push(e.message));
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/");
+      await setSuperAdminSession(page);
+      const check = async (name: string) => {
+        await expect.soft
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: name, timeout: 800 })
+          .toBeLessThanOrEqual(width);
+        await expect
+          .soft(page.getByText("Unexpected error", { exact: true }), name)
+          .toHaveCount(0, { timeout: 300 });
+        if (process.env.CAPTURE_PLATFORM)
+          await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
+      };
+      for (const key of [
+        "",
+        "review",
+        "control",
+        "workspaces",
+        "individual-accounts",
+        "admins",
+        "tenant-accounts",
+        "super-admins",
+        "items",
+        "borrowers",
+        "logs",
+        "broadcasts",
+        "support-requests",
+        "sales-leads",
+        "customers",
+        "ops",
+        "settings",
+        "settings/sso",
+      ]) {
+        await navigateApp(page, "/super-admin" + (key ? "/" + key : ""));
+        await expect(page.locator(".sa-content h1").first()).toBeVisible();
+        await page.locator(".sa-loading").first().waitFor({ state: "hidden" });
+        const name = key.replace("/", "-") || "overview";
+        await check(name);
+        const create = page
+          .locator(".sa-content")
+          .getByRole("button", {
+            name: /^New (workspace|workspace admin|individual account|tenant account|item|borrower|rule|super admin|broadcast)$/i,
+          })
+          .first();
+        if (await create.isVisible()) {
+          await create.click();
+          const modal = page.locator(".platform-dialog");
+          await expect(modal).toBeVisible();
+          await expect.soft
+            .poll(() => modal.evaluate((el) => el.scrollWidth - el.clientWidth))
+            .toBeLessThanOrEqual(1);
+          await check(name + "-new");
+          await page.keyboard.press("Escape");
+          await expect(modal).toHaveCount(0);
+        }
+      }
+      expect(exceptions).toEqual([]);
+    });
+  }
+
+  test("directory geometry, profile hover and create dialog match the desktop layout", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/admins");
+    const profile = page.locator(".mgr-profile");
+    const divider = await profile.evaluate(el => getComputedStyle(el).borderTopColor);
+    await profile.hover();
+    await expect(profile).toHaveCSS("border-top-color", divider);
+    await expect(page.locator(".compact-filters input")).toHaveCSS("width", "340px");
+    const create = page.getByRole("button", { name: "New workspace admin" });
+    await expect(create).toHaveCSS("height", "35px");
+    await expect(page.locator(".sa-table th").first()).toHaveCSS("height", "36px");
+    await create.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveCSS("width", "462px");
+    await expect(dialog.getByLabel("Email")).toHaveCSS("height", "36px");
+    await dialog.getByRole("button", { name: /Cancel/ }).click();
+    await expect(create).toBeFocused();
+  });
+
+  test("collapsed navigation searches workspaces and returns to the rail", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin");
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.mouse.move(740, 400);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("searchbox").fill("Demo");
+    const result = page.getByRole("link", { name: "Demo Tenant" });
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(page.locator(".reader h1")).toHaveText("Demo Tenant");
+    await expect(page.locator(".sa-side")).toHaveClass(/collapsed/);
+    await page.getByRole("button", { name: "Items", exact: true }).click();
+    await expect(page.locator(".reader .sa-filters select").first()).toHaveValue("tenant-1");
+    await expect(page.locator(".reader .sa-filters select").first()).toBeDisabled();
+  });
+
+  test("quick access persists and workspace forms keep compact checkboxes", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin");
+    const shortcut = page.locator(".shortcuts button").first();
+    await expect(shortcut).toHaveCSS("border-radius", "9px");
+    const border = await shortcut.evaluate(el => getComputedStyle(el).borderTopColor);
+    await shortcut.hover();
+    await expect(shortcut).toHaveCSS("border-top-color", border);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const popup = page.getByRole("dialog", { name: "Edit quick access" });
+    await popup.getByLabel("View logs").uncheck();
+    await popup.getByLabel("New admin").check();
+    await popup.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "New workspace", exact: true }).click();
+    const checkbox = page.getByRole("checkbox", { name: "Notifications" });
+    await expect(checkbox).toHaveCSS("width", "16px");
+    await checkbox.uncheck();
+    await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+    await expect(page.getByLabel("Workspace name", { exact: true })).toBeFocused();
+    await expect(page.locator("#workspace-policy.attempted input:invalid")).toHaveCount(4);
+    await page.keyboard.press("Escape");
+    await expect(checkbox).toHaveCount(0);
+    await page.getByRole("link", { name: "Overview" }).click();
+    await expect(page.locator(".shortcuts")).toContainText("New admin");
+    await expect(page.locator(".shortcuts")).not.toContainText("View logs");
+  });
+
+  test("review inbox keyboard selection and approval cancellation", async ({ page }) => {
+    await page.route(/\/functions(?:\/v1)?\/super-dashboard(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            alert_events: [
+              {
+                id: "one",
+                name: "Overdue limit",
+                metric_key: "overdue_items",
+                current: 3,
+                threshold: 2,
+                severity: "warn",
+              },
+            ],
+            pending_approvals: [
+              {
+                id: "two",
+                status: "pending",
+                action_type: "update_workspace",
+                requested_by: "Operator",
+                created_at: "2026-01-01",
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/review");
+    await expect(page.locator(".reader h1")).toHaveText("Overdue limit");
+    await page.keyboard.press("j");
+    await expect(page.locator(".reader")).toContainText("Operator");
+    await page
+      .locator(".reader")
+      .getByRole("button", { name: /Approve/ })
+      .click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.keyboard.press("k");
+    await expect(page.locator(".reader h1")).toHaveText("Overdue limit");
+  });
+
+  test("JIT forms, metadata and log details stay scoped without a ticket", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/items");
+    await page.getByRole("button", { name: /Request JIT access/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Target Workspace")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.locator(".sa-table tbody tr").first().press("Enter");
+    await expect(dialog).toContainText("item-1");
+    await page.keyboard.press("Escape");
+    await navigateApp(page, "/super-admin/logs");
+    await page.locator(".sa-table tbody tr").first().click();
+    await expect(dialog.getByText("Redacted (JIT required)", { exact: true })).toHaveCount(2);
+    await expect(dialog).not.toContainText("Camera");
+  });
+
   test("can navigate super pages and sees export actions", async ({ page }) => {
     await page.goto("/");
     await setSuperAdminSession(page);
 
     await navigateApp(page, "/super-admin/workspaces");
     await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "New workspace", exact: true }).click();
     await expect(page.getByLabel("Account category").first()).toBeVisible();
     await expect(page.getByLabel("Checkout due limit (hours)").first()).toBeVisible();
     await expect(page.getByLabel("Billing status").first()).toBeVisible();
     await expect(page.getByRole("group", { name: "Feature flags" }).first()).toBeVisible();
 
     await navigateApp(page, "/super-admin/individual-accounts");
-    await expect(page.getByRole("heading", { name: "Individual Accounts", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Individual accounts", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "New individual account", exact: true }).click();
     await expect(page.getByLabel("Account name").first()).toBeVisible();
     await expect(page.getByLabel("Sign-in email").first()).toBeVisible();
     await expect(page.getByText("Workspace slug", { exact: true })).toHaveCount(0);
 
     await navigateApp(page, "/super-admin/admins");
     await expect(page.getByRole("heading", { name: "Workspace Admins" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Create Workspace Admin" })).toBeVisible();
+    await page.getByRole("button", { name: "New workspace admin", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "New workspace admin" })).toBeVisible();
 
     await navigateApp(page, "/super-admin/items");
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
@@ -126,18 +323,21 @@ test.describe("Super admin flows and export actions", () => {
   test("super-admin settings displays a recorded passkey last-used timestamp", async ({ page }) => {
     await page.route(/\/functions(?:\/v1)?\/super-ops(?:\?.*)?$/, async (route) => {
       const request = route.request().postDataJSON() as SuperOpsRequest;
-      const data = request.action === "list_passkeys"
-        ? {
-            passkeys: [{
-              id: "passkey-e2e",
-              name: "MacBook",
-              created_at: "2026-07-22T00:00:00.000Z",
-              last_used_at: "2026-09-12T12:00:00.000Z",
-            }],
-          }
-        : request.action === "list_sessions"
-        ? { sessions: [] }
-        : { ok: true };
+      const data =
+        request.action === "list_passkeys"
+          ? {
+              passkeys: [
+                {
+                  id: "passkey-e2e",
+                  name: "MacBook",
+                  created_at: "2026-07-22T00:00:00.000Z",
+                  last_used_at: "2026-09-12T12:00:00.000Z",
+                },
+              ],
+            }
+          : request.action === "list_sessions"
+            ? { sessions: [] }
+            : { ok: true };
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -149,13 +349,15 @@ test.describe("Super admin flows and export actions", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/settings");
 
-    await expect(page.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     const passkeyRow = page.getByRole("row").filter({ hasText: "MacBook" });
     await expect(passkeyRow).toContainText("2026");
     await expect(passkeyRow).not.toContainText("Not recorded");
   });
 
-  test("super-admin account security signs out other devices without losing the current session", async ({ page }) => {
+  test("super-admin account security signs out other devices without losing the current session", async ({
+    page,
+  }) => {
     const requests = await captureSuperOpsRequests(page);
     let genericRevokeCalls = 0;
     await page.route("**/api/auth/revoke-other-sessions", async (route) => {
@@ -196,40 +398,43 @@ test.describe("Super admin flows and export actions", () => {
     await page.route(/\/functions(?:\/v1)?\/super-ops(?:\?.*)?$/, async (route) => {
       const request = route.request().postDataJSON() as SuperOpsRequest;
       requests.push(request);
-      const data = request.action === "list_sessions"
-        ? {
-            sessions: [
-              {
-                id: "session-current",
-                device_id: "device-current",
-                device_label: "Current device",
-                user_agent: "Playwright",
-                login_method: "password",
-                login_location: "super_settings",
-                general_location: "Test Lab",
-                created_at: "2026-07-13T00:00:00.000Z",
-                last_seen_at: "2026-07-13T00:01:00.000Z",
-                is_current: true,
-              },
-              ...(remoteRevoked
-                ? []
-                : [{
-                    id: "session-remote",
-                    device_id: "device-remote",
-                    device_label: "Remote device",
-                    user_agent: "Playwright",
-                    login_method: "passkey",
-                    login_location: "super_auth",
-                    general_location: "Test Lab",
-                    created_at: "2026-07-12T00:00:00.000Z",
-                    last_seen_at: "2026-07-12T00:01:00.000Z",
-                    is_current: false,
-                  }]),
-            ],
-          }
-        : request.action === "revoke_all_sessions"
-        ? (remoteRevoked = true, { revoked: 1 })
-        : {};
+      const data =
+        request.action === "list_sessions"
+          ? {
+              sessions: [
+                {
+                  id: "session-current",
+                  device_id: "device-current",
+                  device_label: "Current device",
+                  user_agent: "Playwright",
+                  login_method: "password",
+                  login_location: "super_settings",
+                  general_location: "Test Lab",
+                  created_at: "2026-07-13T00:00:00.000Z",
+                  last_seen_at: "2026-07-13T00:01:00.000Z",
+                  is_current: true,
+                },
+                ...(remoteRevoked
+                  ? []
+                  : [
+                      {
+                        id: "session-remote",
+                        device_id: "device-remote",
+                        device_label: "Remote device",
+                        user_agent: "Playwright",
+                        login_method: "passkey",
+                        login_location: "super_auth",
+                        general_location: "Test Lab",
+                        created_at: "2026-07-12T00:00:00.000Z",
+                        last_seen_at: "2026-07-12T00:01:00.000Z",
+                        is_current: false,
+                      },
+                    ]),
+              ],
+            }
+          : request.action === "revoke_all_sessions"
+            ? ((remoteRevoked = true), { revoked: 1 })
+            : {};
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -241,7 +446,7 @@ test.describe("Super admin flows and export actions", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/settings");
 
-    await expect(page.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: "Remote device" })).toBeVisible();
     await page.getByRole("button", { name: "Sign out all other sessions" }).click();
     const statusToast = page.locator(".app-toast-outlet[role=status]");

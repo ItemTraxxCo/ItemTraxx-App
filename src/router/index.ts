@@ -567,6 +567,24 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: "review",
+        name: "super-admin-review",
+        component: () => import("../pages/super/SuperAdminHome.vue"),
+        meta: { requiresSession: true, requiresRole: "super_admin", requiresSuperAuth: true, title: "Review inbox | ItemTraxx" },
+      },
+      {
+        path: "control",
+        name: "super-admin-control",
+        component: () => import("../pages/super/SuperAdminHome.vue"),
+        meta: { requiresSession: true, requiresRole: "super_admin", requiresSuperAuth: true, title: "Control center | ItemTraxx" },
+      },
+      {
+        path: "ops",
+        name: "super-admin-ops",
+        component: () => import("../pages/internal/InternalOps.vue"),
+        meta: { requiresSession: true, requiresRole: "super_admin", requiresSuperAuth: true, title: "Internal Ops | ItemTraxx" },
+      },
+      {
         path: "settings",
         name: "super-admin-settings",
         component: () => import("../pages/super/Settings.vue"),

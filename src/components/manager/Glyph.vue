@@ -37,5 +37,11 @@ const icons: Record<string, string> = {
   tools: "M5 12h.1M12 12h.1M19 12h.1",
   check: "M4 12l5 5 11-11",
   plus: "M5 12h14M12 5v14",
+  inbox:'M2 13l4-9h12l4 9v7H2zM2 13h6l2 3h4l2-3h6',
+  chat:'M4 4h16v13H9l-5 4zM8 9h8M8 12h5',
+  news:'M3 10l16-6v15L3 14zM6 15l2 6h3l-2-5',
+  shield:'M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM9 12l2 2 4-5',
+  sales:'M4 18l6-7 4 3 7-9M14 5h7v7',
+  card:'M3 5h18v14H3zM3 10h18M7 15h3',
 };
 </script>

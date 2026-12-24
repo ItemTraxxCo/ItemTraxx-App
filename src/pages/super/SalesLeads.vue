@@ -2,8 +2,7 @@
   <div class="page">
     <div class="sa-toolbar">
       <div>
-        <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
-        <h1 class="sa-toolbar-title">Sales Leads</h1>
+        <h1 class="sa-toolbar-title">Sales leads</h1>
         <p class="sa-toolbar-sub">Requests submitted from the public pricing contact form.</p>
       </div>
     </div>
@@ -15,7 +14,7 @@
       </div>
     </div>
 
-    <section class="sa-panel sa-filters">
+    <section class="sa-panel sa-filters compact-filters">
       <input v-model.trim="search" type="text" placeholder="Search name, organization, or email" />
       <select v-model="leadStateFilter">
         <option value="open">Open leads</option>
@@ -33,7 +32,7 @@
     </section>
 
     <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
-    <p v-else-if="isLoading" class="muted">Loading leads...</p>
+    <LoadingRows v-else-if="isLoading" />
 
     <div v-else class="sa-table-wrap">
       <table class="sa-table">
@@ -43,20 +42,30 @@
             <th>Name</th>
             <th>Organization</th>
             <th>Reply Email</th>
-            <th>Open</th>
+            <th>Stage</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="lead in filteredLeads" :key="lead.id">
+          <tr
+            v-for="lead in filteredLeads"
+            :key="lead.id"
+            tabindex="0"
+            aria-haspopup="dialog"
+            @click="openLead(lead.id)"
+            @keydown.enter.self.prevent="openLead(lead.id)"
+            @keydown.space.self.prevent="openLead(lead.id)"
+          >
             <td>{{ planLabel(lead.plan) }}</td>
-            <td><span data-session-replay-mask>{{ lead.name }}</span></td>
-            <td><span data-session-replay-mask>{{ lead.organization }}</span></td>
-            <td class="email-cell"><span data-session-replay-mask>{{ lead.reply_email }}</span></td>
             <td>
-              <div class="sa-table-row-actions">
-                <button type="button" class="sa-btn" @click="openLead(lead.id)">Details</button>
-              </div>
+              <span data-session-replay-mask>{{ lead.name }}</span>
             </td>
+            <td>
+              <span data-session-replay-mask>{{ lead.organization }}</span>
+            </td>
+            <td class="email-cell">
+              <span data-session-replay-mask>{{ lead.reply_email }}</span>
+            </td>
+            <td>{{ stageOptions.find((o) => o.value === lead.stage)?.label || lead.stage }}</td>
           </tr>
           <tr v-if="!filteredLeads.length">
             <td colspan="5" class="muted">No leads found.</td>
@@ -67,74 +76,95 @@
 
     <p v-if="success" class="sa-notice" v-app-toast-message>{{ success }}</p>
 
-    <div v-if="selectedLead" class="sa-modal-backdrop" @click.self="closeLeadModal">
-      <section class="sa-modal" role="dialog" aria-modal="true" aria-labelledby="lead-details-title">
-        <h2 id="lead-details-title">Lead Details</h2>
-        <div class="modal-body">
-          <div class="kv-row"><span>Created</span><strong>{{ formatDate(selectedLead.created_at) }}</strong></div>
-          <div class="kv-row"><span>Plan</span><strong>{{ planLabel(selectedLead.plan) }}</strong></div>
-          <div class="kv-row"><span>Schools</span><strong>{{ selectedLead.schools_count ?? "-" }}</strong></div>
-          <div class="kv-row"><span>Name</span><strong data-session-replay-mask>{{ selectedLead.name }}</strong></div>
-          <div class="kv-row"><span>Organization</span><strong data-session-replay-mask>{{ selectedLead.organization }}</strong></div>
-          <div class="kv-row"><span>Reply Email</span><strong data-session-replay-mask>{{ selectedLead.reply_email }}</strong></div>
-          <div class="kv-row"><span>Lead State</span><strong>{{ leadStateLabel(selectedLead.lead_state) }}</strong></div>
-          <div class="kv-row kv-row-stage">
-            <span>Stage</span>
-            <select
-              v-model="stageDrafts[selectedLead.id]"
-              :disabled="isSavingStageId === selectedLead.id"
-            >
-              <option
-                v-for="option in stageOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </select>
-          </div>
-          <div class="kv-row kv-row-details">
-            <span>Details</span>
-            <p data-session-replay-mask>{{ selectedLead.details || "-" }}</p>
-          </div>
+    <PlatformDialog wide v-if="selectedLead" @close="closeLeadModal" title="Lead Details">
+      <div class="modal-body">
+        <div class="kv-row">
+          <span>Created</span><strong>{{ formatDate(selectedLead.created_at) }}</strong>
         </div>
+        <div class="kv-row">
+          <span>Plan</span><strong>{{ planLabel(selectedLead.plan) }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Schools</span><strong>{{ selectedLead.schools_count ?? "-" }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Name</span><strong data-session-replay-mask>{{ selectedLead.name }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Organization</span><strong data-session-replay-mask>{{ selectedLead.organization }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Reply Email</span><strong data-session-replay-mask>{{ selectedLead.reply_email }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>Lead State</span><strong>{{ leadStateLabel(selectedLead.lead_state) }}</strong>
+        </div>
+        <div class="kv-row kv-row-stage">
+          <span>Stage</span>
+          <select v-model="stageDrafts[selectedLead.id]" :disabled="isSavingStageId === selectedLead.id">
+            <option v-for="option in stageOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
+        <div class="kv-row kv-row-details">
+          <span>Details</span>
+          <p data-session-replay-mask>{{ selectedLead.details || "-" }}</p>
+        </div>
+      </div>
 
-        <div class="panel-actions">
-          <button
-            type="button"
-            class="sa-btn primary"
-            :disabled="isSavingStageId === selectedLead.id || stageDrafts[selectedLead.id] === selectedLead.stage"
-            @click="saveStage(selectedLead.id)"
-          >
-            {{ isSavingStageId === selectedLead.id ? "Saving..." : "Save stage" }}
-          </button>
-          <button type="button" class="sa-btn" @click="copyEmail(selectedLead.reply_email)">Copy email</button>
-          <button
-            type="button"
-            class="sa-btn danger"
-            :disabled="isSavingStageId === selectedLead.id || selectedLead.lead_state === 'closed'"
-            @click="closeLead(selectedLead.id)"
-          >
-            Close lead
-          </button>
-          <button
-            type="button"
-            class="sa-btn"
-            :disabled="isSavingStageId === selectedLead.id || selectedLead.lead_state === 'converted_to_customer'"
-            @click="moveToCustomers(selectedLead.id)"
-          >
-            Move to customers
-          </button>
-          <button type="button" class="sa-btn" @click="closeLeadModal">Close</button>
-        </div>
-      </section>
-    </div>
+      <div class="panel-actions">
+        <button
+          type="button"
+          class="sa-btn primary"
+          :disabled="isSavingStageId === selectedLead.id || stageDrafts[selectedLead.id] === selectedLead.stage"
+          @click="saveStage(selectedLead.id)"
+        >
+          {{ isSavingStageId === selectedLead.id ? "Saving..." : "Save stage" }}
+        </button>
+        <button type="button" class="sa-btn" @click="copyEmail(selectedLead.reply_email)">Copy email</button>
+        <button
+          type="button"
+          class="sa-btn danger"
+          :disabled="isSavingStageId === selectedLead.id || selectedLead.lead_state === 'closed'"
+          @click="decision = 'close'"
+        >
+          Close lead
+        </button>
+        <button
+          type="button"
+          class="sa-btn"
+          :disabled="isSavingStageId === selectedLead.id || selectedLead.lead_state === 'converted_to_customer'"
+          @click="decision = 'move'"
+        >
+          Move to customers
+        </button>
+        <button type="button" class="sa-btn" @click="closeLeadModal">Close</button>
+      </div>
+    </PlatformDialog>
+    <PlatformDialog
+      v-if="decision && selectedLead"
+      :title="decision === 'move' ? 'Move this lead to customers?' : 'Close this lead?'"
+      @close="decision = null"
+    >
+      <template #actions
+        ><button @click="decision = null">Cancel</button
+        ><button
+          class="button-primary"
+          @click="decision === 'move' ? moveToCustomers(selectedLead.id) : closeLead(selectedLead.id)"
+        >
+          Confirm
+        </button></template
+      >
+    </PlatformDialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 import {
   closeSalesLead,
@@ -169,14 +199,11 @@ const filteredLeads = computed(() =>
     if (leadStateFilter.value && lead.lead_state !== leadStateFilter.value) return false;
     if (stageFilter.value && lead.stage !== stageFilter.value) return false;
     return true;
-  })
+  }),
 );
-const selectedLead = computed(() =>
-  leads.value.find((lead) => lead.id === selectedLeadId.value) ?? null
-);
+const selectedLead = computed(() => leads.value.find((lead) => lead.id === selectedLeadId.value) ?? null);
 
-const countByStage = (stage: string) =>
-  leads.value.filter((item) => item.stage === stage).length;
+const countByStage = (stage: string) => leads.value.filter((item) => item.stage === stage).length;
 
 const formatDate = (value: string) => {
   const date = new Date(value);
@@ -203,9 +230,10 @@ const loadLeads = async () => {
   try {
     const response = await listSalesLeads({ search: search.value, limit: 200 });
     leads.value = response.leads ?? [];
-    stageDrafts.value = Object.fromEntries(
-      leads.value.map((lead) => [lead.id, lead.stage])
-    ) as Record<string, SalesLead["stage"]>;
+    stageDrafts.value = Object.fromEntries(leads.value.map((lead) => [lead.id, lead.stage])) as Record<
+      string,
+      SalesLead["stage"]
+    >;
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to load sales leads.";
   } finally {
@@ -243,17 +271,15 @@ const saveStage = async (leadId: string) => {
   }
 };
 
+const decision = ref<"close" | "move" | null>(null);
 const closeLead = async (leadId: string) => {
-  const confirmed = window.confirm("Close this lead?");
-  if (!confirmed) return;
+  decision.value = null;
   isSavingStageId.value = leadId;
   error.value = "";
   success.value = "";
   try {
     const response = await closeSalesLead({ lead_id: leadId });
-    leads.value = leads.value.map((lead) =>
-      lead.id === leadId ? response.lead : lead
-    );
+    leads.value = leads.value.map((lead) => (lead.id === leadId ? response.lead : lead));
     stageDrafts.value[leadId] = response.lead.stage;
     success.value = "Lead closed.";
   } catch (err) {
@@ -264,16 +290,13 @@ const closeLead = async (leadId: string) => {
 };
 
 const moveToCustomers = async (leadId: string) => {
-  const confirmed = window.confirm("Move this lead to the customers page?");
-  if (!confirmed) return;
+  decision.value = null;
   isSavingStageId.value = leadId;
   error.value = "";
   success.value = "";
   try {
     const response = await moveSalesLeadToCustomer({ lead_id: leadId });
-    leads.value = leads.value.map((lead) =>
-      lead.id === leadId ? response.lead : lead
-    );
+    leads.value = leads.value.map((lead) => (lead.id === leadId ? response.lead : lead));
     stageDrafts.value[leadId] = response.lead.stage;
     success.value = "Lead moved to customers.";
   } catch (err) {

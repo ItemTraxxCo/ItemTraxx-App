@@ -3,6 +3,7 @@ import {
   mockAdminOps,
   mockSuperDashboard,
   mockSuperItemMutate,
+  mockSuperLogsQuery,
   mockSuperWorkspaceMutate,
   mockSystemStatus,
   mockUnauthenticatedSession,
@@ -19,6 +20,7 @@ test.describe("global CSS ownership contracts", () => {
     await mockSuperDashboard(page);
     await mockSuperWorkspaceMutate(page);
     await mockSuperItemMutate(page);
+    await mockSuperLogsQuery(page);
   });
 
   test("authenticated CSS is absent from public startup and resolves before protected UI", async ({
@@ -51,7 +53,7 @@ test.describe("global CSS ownership contracts", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await setSuperAdminSession(page);
-    await navigateApp(page, "/super-admin/workspaces");
+    await navigateApp(page, "/super-admin/logs");
 
     const tableWrap = page.locator(".sa-table-wrap");
     await expect(tableWrap).toBeVisible();
@@ -74,6 +76,8 @@ test.describe("global CSS ownership contracts", () => {
     // routes (App.vue's showTopMenu) — the sidebar's own profile menu is the
     // equivalent protected-area nav control here, and carries the same
     // role="menu" popover contract the old dropdown did.
+    const menuButton = page.getByRole("button", {name:"Open navigation"});
+    if (await menuButton.isVisible()) await menuButton.click();
     const sidebar = page.locator(".sa-side");
     await expect(sidebar).toBeVisible();
     expect(await sidebar.evaluate((element) => getComputedStyle(element).position)).toBe("fixed");

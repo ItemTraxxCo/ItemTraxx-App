@@ -349,8 +349,9 @@ test.describe("Protected route smoke tests", () => {
     await setSuperAdminSession(page);
 
     await navigateApp(page, "/super-admin");
-    await expect(page.getByRole("heading", { name: "Super Admin" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Control Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+    await page.getByRole("link", {name:"Control center",exact:true}).click();
+    await expect(page.getByRole("heading", { name: "Control center" })).toBeVisible();
   });
 
   test("Workspace Admin remains signed in after the verification timestamp is old", async ({ page }) => {
@@ -412,6 +413,6 @@ test.describe("Protected route smoke tests", () => {
     await navigateApp(page, "/super-admin");
 
     await expect(page).toHaveURL(/\/super-admin$/);
-    await expect(page.getByRole("heading", { name: "Super Admin" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
   });
 });

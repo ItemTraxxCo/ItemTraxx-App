@@ -73,3 +73,24 @@ The SQL assertions in `supabase/tests/sgw_key_lifecycle_assertions.sql` require 
    - Before restoring any DB backup, set `SGW_RESTORE_HOLD=true` and `SGW_PROVISIONING_ENABLED=false` on the SGW Worker.
    - Restore only active (non-tombstoned) wrapped keys from `itemtraxx-kms-backups/kms/v1/` into KV; **never** restore or reprovision any workspace listed under `kms/revoked/`.
    - Automated drill coverage: `node --test cloudflare/sgw/shredding-drill.test.mjs`.
+
+## Item status discussions
+
+Before releasing, provision private R2 buckets `itemtraxx-item-updates-staging` and
+`itemtraxx-item-updates` in their respective environments. Bind each as
+`ITEM_UPDATES` on SGW only. Keep public access disabled. Apply the admin_layouts
+migration for account preferences. Release SGW before the updated crypto-broker
+and client. The existing crypto-broker allowlist and SGW internal secret are reused.
+
+The broker authorizes an active manager and item in the session workspace.
+The authenticated SGW operation `/v1/crypto/item-updates` seals the comment, author,
+timestamp and JPEG payloads together under the active workspace key. The object
+path contains workspace and item IDs, an ordering timestamp and a random ID.
+These are visible to storage and authenticated as additional data. Never log
+request or response bodies. Missing keys, restore hold or unavailable storage
+fail the request. There is no offline queue or unencrypted persistence fallback
+for discussions. Existing status notes retain their existing storage behavior.
+
+Revocation removes the workspace prefix in bounded batches before completing.
+Retry incomplete revocations as described above. Confirm the workspace prefix
+is empty following revocation. Archiving an item retains its discussion for restore.

@@ -5,44 +5,42 @@
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
 
-      <h1>Bulk Item Import Wizard</h1>
+      <div class="spread">
+        <h1>Bulk item import</h1>
+        <button v-if="featureEnabled" @click="downloadTemplate">Download template CSV</button>
+      </div>
       <p v-if="!featureEnabled" class="error">Bulk item import is disabled.</p>
       <p v-else class="admin-hero-copy">Paste CSV rows, preview parsed entries, then import items in one click.</p>
     </div>
 
-    <div v-if="featureEnabled" class="card admin-section-card">
+    <div v-if="featureEnabled" class="tool-split" :aria-busy="checkingFeature" :inert="checkingFeature">
+    <div class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Step 1: Paste CSV</h2>
-          <p class="admin-section-copy">Format: <code>name,barcode,serial_number,notes</code>. Header row is optional. Newly imported items start as Available.</p>
+          <h2>1. Paste or choose CSV</h2>
+          <p class="muted">Name and barcode are required. Serial number and notes are optional.</p>
         </div>
       </div>
-      <div class="form-actions import-template-actions">
-        <button type="button" @click="downloadTemplate">Download Template CSV</button>
-      </div>
       <label>
-        Import CSV file
+        <span class="visually-hidden">Import CSV file</span>
         <input class="ph-no-capture" type="file" accept=".csv,text/csv" @change="handleCsvFileSelect" />
       </label>
-      <p class="muted">Selecting a CSV file will auto-fill the text box below.</p>
+      <label for="csv-rows">CSV rows</label>
       <textarea
         v-model="rawInput"
-        rows="10"
+        id="csv-rows" aria-label="CSV rows" data-session-replay-mask rows="7"
         placeholder="name,barcode,serial_number,notes&#10;Camera A,ITX-001,SN1001,Main checkout camera"
         @input="invalidatePreview"
       ></textarea>
       <div class="form-actions">
-        <button type="button" class="button-primary" @click="parseRows">Parse rows</button>
+        <button type="button" @click="parseRows">Parse rows</button>
       </div>
     </div>
 
-    <div class="card admin-section-card" v-if="featureEnabled && parsedRows.length">
-      <div class="admin-section-header">
-        <div>
-          <h2>Step 2: Preview</h2>
-          <p class="admin-section-copy">Ready: {{ parsedRows.length }} rows | Skipped in parse: {{ parseSkipped.length }}</p>
-        </div>
-      </div>
+    <div class="card admin-section-card">
+      <h2>2. Import preview</h2>
+      <p class="muted">{{ parsedRows.length }} ready · {{ parseSkipped.length }} skipped</p>
+      <template v-if="parsedRows.length">
       <div class="table-wrap">
       <table class="table">
         <thead>
@@ -69,6 +67,8 @@
           {{ isImporting ? "Importing..." : "Step 3: Import rows" }}
         </button>
       </div>
+      </template>
+    </div>
     </div>
 
     <div class="card admin-section-card" v-if="featureEnabled && parseSkipped.length">
@@ -148,6 +148,7 @@ const isImporting = ref(false);
 const error = ref("");
 const success = ref("");
 const featureEnabled = ref(true);
+const checkingFeature = ref(true);
 const importResult = ref<{
   inserted: number;
   skipped: number;
@@ -362,12 +363,8 @@ onMounted(async () => {
     featureEnabled.value = settings.feature_flags.enable_bulk_item_import;
   } catch {
     featureEnabled.value = true;
+  } finally {
+    checkingFeature.value = false;
   }
 });
 </script>
-
-<style scoped>
-.import-template-actions {
-  margin-bottom: 0.8rem;
-}
-</style>

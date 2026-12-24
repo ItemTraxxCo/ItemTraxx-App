@@ -2,62 +2,123 @@
   <main class="page">
     <div class="sa-toolbar">
       <div>
-        <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
-        <h1 class="sa-toolbar-title">Workspace Admins</h1>
-        <p class="sa-toolbar-sub">Manage admin roles, reset credentials, and assign primary admins (workspaces).</p>
+        <h1 class="sa-toolbar-title">Workspace admins</h1>
+        <p class="sa-toolbar-sub">
+          Manage admin roles, reset credentials, and assign primary admins (workspaces).
+        </p>
       </div>
+      <button class="sa-btn primary" @click="creating = true"><Glyph name="plus" />New workspace admin</button>
     </div>
 
-    <section class="sa-panel sa-filters">
-      <label>Search <input v-model="search" placeholder="Email address" @keyup.enter="load" /></label>
-      <label>Workspace
-        <select v-model="workspaceId" @change="load">
+    <section class="sa-panel sa-filters compact-filters">
+      <label>Search <input v-model="search" placeholder="Search workspace admins" @keyup.enter="load" /></label>
+      <label
+        >Workspace
+        <select :disabled="!!props.scope" v-model="workspaceId" @change="load">
           <option value="all">All workspaces</option>
           <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
       </label>
-      <button class="sa-btn" :disabled="loading || saving || stepUpSubmitting" @click="load">Search</button>
+      <select aria-label="Account status" v-model="statusChoice">
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="inactive">Suspended</option></select
+      ><button class="sa-btn" :disabled="loading || saving || stepUpSubmitting" @click="load">Search</button>
     </section>
 
-    <section class="sa-panel">
-      <h2>Create Workspace Admin</h2>
+    <PlatformDialog v-if="creating" form title="New workspace admin" @close="creating = false">
       <form @submit.prevent="create">
         <div class="form-fields">
-          <label>Workspace
-            <select v-model="createWorkspaceId" required>
+          <label
+            >Workspace
+            <select :disabled="!!props.scope" v-model="createWorkspaceId" required>
               <option value="" disabled>Select workspace</option>
               <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
             </select>
           </label>
-          <label>Email
+          <label
+            >Email
             <input v-model="email" type="email" required />
           </label>
         </div>
         <div class="panel-actions">
-          <button type="submit" class="sa-btn primary" :disabled="saving || stepUpSubmitting">Create and send setup</button>
+          <button type="button" @click="creating = false">Cancel <kbd>Esc</kbd></button>
+          <button type="submit" class="sa-btn primary" :disabled="saving || stepUpSubmitting">
+            Create and send setup
+          </button>
         </div>
       </form>
-    </section>
+    </PlatformDialog>
 
     <p v-if="message" class="sa-notice" role="status" v-app-toast-message>{{ message }}</p>
     <p v-if="error" class="sa-error" role="alert" v-app-toast-error>{{ error }}</p>
 
+    <PlatformDialog v-if="selectedAccount" :title="selectedAccount.auth_email" @close="selectedAccount = null">
+      <dl>
+        <dt>Workspace</dt>
+        <dd>{{ selectedAccount.workspace_name }}</dd>
+        <dt>Status</dt>
+        <dd>{{ selectedAccount.is_active ? "Active" : "Suspended" }}</dd>
+        <dt>Role</dt>
+        <dd>{{ selectedAccount.is_primary_admin ? "Primary" : "Admin" }}</dd>
+        <dt>Profile ID</dt>
+        <dd>{{ selectedAccount.id }}</dd>
+      </dl>
+      <div class="actions">
+        <button
+          class="sa-btn"
+          :disabled="saving || stepUpSubmitting || selectedAccount.is_primary_admin"
+          @click="toggle(selectedAccount)"
+        >
+          {{ selectedAccount.is_active ? "Suspend" : "Restore" }}
+        </button>
+        <button class="sa-btn" :disabled="saving || stepUpSubmitting" @click="reset(selectedAccount)">
+          Reset password
+        </button>
+        <button class="sa-btn" :disabled="saving || stepUpSubmitting" @click="primary(selectedAccount)">
+          Make primary
+        </button>
+      </div>
+    </PlatformDialog>
     <div class="sa-table-wrap">
       <table class="sa-table">
-        <thead><tr><th>Email</th><th>Workspace</th><th>Primary</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>
-          <tr v-for="a in admins" :key="a.id">
-            <td><span data-session-replay-mask>{{ a.auth_email }}</span></td>
-            <td>{{ a.workspace_name }}</td>
-            <td><span class="sa-tag" :class="a.is_primary_admin ? 'ok' : 'info'">{{ a.is_primary_admin ? 'Yes' : 'No' }}</span></td>
-            <td><span class="sa-tag" :class="a.is_active ? 'ok' : 'warn'">{{ a.is_active ? 'Active' : 'Suspended' }}</span></td>
+        <colgroup><col v-for="(width, index) in [43, 29, 13, 15]" :key="index" :style="{ width: width + '%' }" /></colgroup>
+        <thead>
+          <tr>
+            <th>Email</th>
+            <th>Workspace</th>
+            <th>Primary</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <TableLoading v-if="loading" :columns="4" />
+        <tbody v-else>
+          <tr
+            v-for="a in filteredAccounts"
+            :key="a.id"
+            tabindex="0"
+            aria-haspopup="dialog"
+            @click="inspect(a)"
+            @keydown.enter.self.prevent="inspect(a)"
+            @keydown.space.self.prevent="inspect(a)"
+          >
             <td>
-              <div class="sa-table-row-actions">
-                <button class="sa-btn" :disabled="saving || stepUpSubmitting || a.is_primary_admin" @click="toggle(a)">{{ a.is_active ? 'Suspend' : 'Restore' }}</button>
-                <button class="sa-btn" :disabled="saving || stepUpSubmitting" @click="reset(a)">Reset password</button>
-                <button class="sa-btn" :disabled="saving || stepUpSubmitting" @click="primary(a)">Make primary</button>
-              </div>
+              <span data-session-replay-mask>{{ a.auth_email }}</span>
             </td>
+            <td>{{ a.workspace_name }}</td>
+            <td>
+              <span class="sa-tag" :class="a.is_primary_admin ? 'ok' : 'info'">{{
+                a.is_primary_admin ? "Yes" : "No"
+              }}</span>
+            </td>
+            <td>
+              <span class="sa-tag" :class="a.is_active ? 'ok' : 'warn'">{{
+                a.is_active ? "Active" : "Suspended"
+              }}</span>
+            </td>
+          </tr>
+          <tr v-if="!filteredAccounts.length">
+            <td colspan="4" class="muted">No workspace admins found.</td>
           </tr>
         </tbody>
       </table>
@@ -77,8 +138,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
+import Glyph from "../../components/manager/Glyph.vue";
+const props = defineProps<{ scope?: string }>();
+const creating = ref(!props.scope && new URLSearchParams(window.location.search).get("create") === "1");
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
+import { computed, onMounted, ref } from "vue";
+
 import StepUpModal from "../../components/StepUpModal.vue";
 import { useSuperAdminStepUp } from "../../composables/useSuperAdminStepUp";
 import {
@@ -97,8 +163,14 @@ import {
 const admins = ref<SuperWorkspaceAdmin[]>([]);
 const workspaces = ref<SuperWorkspace[]>([]);
 const search = ref("");
-const workspaceId = ref("all");
-const createWorkspaceId = ref("");
+const statusChoice = ref("all");
+const filteredAccounts = computed(() =>
+  admins.value.filter(
+    (entry) => statusChoice.value === "all" || (statusChoice.value === "active") === entry.is_active,
+  ),
+);
+const workspaceId = ref(props.scope || "all");
+const createWorkspaceId = ref(props.scope || "");
 const email = ref("");
 const loading = ref(false);
 const saving = ref(false);
@@ -133,7 +205,13 @@ const run = async (operation: () => Promise<void>, success: string) => {
   }
 };
 
+type AccountRow = (typeof admins.value)[number];
+const selectedAccount = ref<AccountRow | null>(null);
+function inspect(entry: AccountRow) {
+  selectedAccount.value = { ...entry };
+}
 const load = async () => {
+  selectedAccount.value = null;
   loading.value = true;
   error.value = "";
   try {
@@ -145,42 +223,62 @@ const load = async () => {
   }
 };
 
-const create = () => requestStepUp({
-  title: "Create Workspace Admin",
-  message: `Type CONFIRM and enter your super admin password to create an admin for ${workspaces.value.find((workspace) => workspace.id === createWorkspaceId.value)?.name ?? "the selected workspace"} and send the setup email to ${email.value}.`,
-  confirmLabel: "Create Admin",
-}, () => run(async () => {
-  await createWorkspaceAdmin(createWorkspaceId.value, email.value);
-  email.value = "";
-  await load();
-}, "Workspace Admin created and setup email sent."));
+const create = () =>
+  requestStepUp(
+    {
+      title: "Create Workspace Admin",
+      message: `Type CONFIRM and enter your super admin password to create an admin for ${workspaces.value.find((workspace) => workspace.id === createWorkspaceId.value)?.name ?? "the selected workspace"} and send the setup email to ${email.value}.`,
+      confirmLabel: "Create Admin",
+    },
+    () =>
+      run(async () => {
+        await createWorkspaceAdmin(createWorkspaceId.value, email.value);
+        creating.value = false;
+        email.value = "";
+        await load();
+      }, "Workspace Admin created and setup email sent."),
+  );
 
-const toggle = (admin: SuperWorkspaceAdmin) => requestStepUp({
-  title: `${admin.is_active ? "Suspend" : "Restore"} Workspace Admin`,
-  message: `Type CONFIRM and enter your super admin password to ${admin.is_active ? "suspend" : "restore"} ${admin.auth_email}.`,
-  confirmLabel: admin.is_active ? "Suspend" : "Restore",
-}, () => run(async () => {
-  await setWorkspaceAdminStatus(admin.id, !admin.is_active);
-  await load();
-}, "Workspace Admin status updated."));
+const toggle = (admin: SuperWorkspaceAdmin) =>
+  requestStepUp(
+    {
+      title: `${admin.is_active ? "Suspend" : "Restore"} Workspace Admin`,
+      message: `Type CONFIRM and enter your super admin password to ${admin.is_active ? "suspend" : "restore"} ${admin.auth_email}.`,
+      confirmLabel: admin.is_active ? "Suspend" : "Restore",
+    },
+    () =>
+      run(async () => {
+        await setWorkspaceAdminStatus(admin.id, !admin.is_active);
+        await load();
+      }, "Workspace Admin status updated."),
+  );
 
-const reset = (admin: SuperWorkspaceAdmin) => requestStepUp({
-  title: "Send Workspace Admin Reset",
-  message: `Type CONFIRM and enter your super admin password to send a password reset to ${admin.auth_email}.`,
-  confirmLabel: "Send Reset",
-}, () => run(async () => {
-  await sendWorkspaceAdminReset(admin.id);
-}, "Password reset email sent."));
+const reset = (admin: SuperWorkspaceAdmin) =>
+  requestStepUp(
+    {
+      title: "Send Workspace Admin Reset",
+      message: `Type CONFIRM and enter your super admin password to send a password reset to ${admin.auth_email}.`,
+      confirmLabel: "Send Reset",
+    },
+    () =>
+      run(async () => {
+        await sendWorkspaceAdminReset(admin.id);
+      }, "Password reset email sent."),
+  );
 
 const primary = (admin: SuperWorkspaceAdmin) => {
-  requestStepUp({
-    title: "Reassign Primary Workspace Admin",
-    message: `Type CONFIRM and enter your super admin password to make ${admin.auth_email} the primary admin for ${admin.workspace_name ?? "this workspace"}.`,
-    confirmLabel: "Make Primary",
-  }, () => run(async () => {
-    await setPrimaryWorkspaceAdmin(admin.workspace_id, admin.id);
-    await load();
-  }, "Primary Workspace Admin reassigned."));
+  requestStepUp(
+    {
+      title: "Reassign Primary Workspace Admin",
+      message: `Type CONFIRM and enter your super admin password to make ${admin.auth_email} the primary admin for ${admin.workspace_name ?? "this workspace"}.`,
+      confirmLabel: "Make Primary",
+    },
+    () =>
+      run(async () => {
+        await setPrimaryWorkspaceAdmin(admin.workspace_id, admin.id);
+        await load();
+      }, "Primary Workspace Admin reassigned."),
+  );
 };
 
 onMounted(async () => {

@@ -1,0 +1,2395 @@
+.sa-shell * {
+  box-sizing: border-box;
+}
+.sa-shell [data-theme="dark"] {
+  color-scheme: dark;
+}
+.manager.sa-shell {
+  --green: var(--return-color);
+  --gold: #ab7226;
+  --red: #bb5351;
+  --blue: #567ac2;
+  --violet: #8971b0;
+}
+[data-theme="dark"] .manager.sa-shell {
+  --gold: #e4ad62;
+  --red: #ed9590;
+  --blue: #94aee1;
+  --violet: #bfa8eb;
+}
+.sa-shell button,
+.sa-shell input,
+.sa-shell select,
+.sa-shell textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0 10px;
+  border-radius: 7px;
+  min-height: 33px;
+  min-width: 0;
+}
+.sa-shell button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 0.14s;
+}
+.sa-shell button:hover {
+  background: var(--hover);
+}
+.sa-shell button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sa-shell button.button-primary {
+  background: var(--text);
+  color: var(--surface);
+}
+.sa-shell button.danger {
+  color: var(--red);
+}
+.sa-shell :focus-visible,
+.sa-shell input:focus,
+.sa-shell textarea:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.sa-shell svg {
+  vertical-align: middle;
+  flex: none;
+}
+.sa-shell strong,
+.sa-shell b {
+  font-weight: 600;
+}
+.sa-shell .mgr-side {
+  justify-content: flex-start;
+}
+.sa-shell .mgr-side .mgr-row,
+.manager.sa-shell .quiet {
+  justify-content: flex-start;
+}
+.manager.sa-shell .mgr-row {
+  height: 37px;
+}
+.manager.sa-shell .mgr-profile {
+  height: auto;
+}
+.manager.sa-shell .mgr-header {
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  justify-content: flex-start;
+}
+.manager.sa-shell .mgr-header > button:first-child {
+  display: none;
+}
+.sa-shell .crumb,
+.sa-shell .row,
+.sa-shell .actions,
+.sa-shell .section-title,
+.sa-shell .modes,
+.sa-shell .inline,
+.sa-shell .group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sa-shell .crumb {
+  white-space: nowrap;
+}
+.sa-shell .modes {
+  background: var(--active);
+  padding: 3px;
+  gap: 1px;
+  border-radius: 8px;
+  position: relative;
+  isolation: isolate;
+}
+.sa-shell .modes:before {
+  content: "";
+  position: absolute;
+  width: calc((100% - 8px) / 3);
+  height: calc(100% - 6px);
+  background: var(--surface);
+  box-shadow: 0 1px 3px #0002;
+  border-radius: 6px;
+  transition: transform 0.19s ease;
+  transform: translateX(calc(var(--i) * (100% + 1px)));
+  z-index: -1;
+}
+.manager.sa-shell .modes button {
+  background: none;
+  border: 0;
+  min-height: 25px;
+  font-size: 12px;
+  flex: 1;
+  white-space: nowrap;
+  color: var(--muted);
+  padding: 0 9px;
+}
+.manager.sa-shell .modes button[aria-pressed="true"],
+.manager.sa-shell .modes button:hover {
+  color: var(--text);
+}
+.sa-shell .modes button span {
+  font-size: 11px;
+}
+.sa-shell .mgr-header .modes {
+  width: 315px;
+}
+.sa-shell .push {
+  margin-left: auto;
+}
+.sa-shell .muted,
+.sa-shell .secondary,
+.sa-shell dt,
+.sa-shell .micro,
+.sa-shell .suffix,
+.sa-shell .mgr-header .crumb svg {
+  color: var(--muted);
+}
+.sa-shell .micro,
+.sa-shell .secondary,
+.manager.sa-shell .micro,
+.sa-shell .suffix {
+  font-size: 12px;
+}
+.sa-shell .micro svg {
+  width: 14px;
+  height: 14px;
+}
+.sa-shell .demo {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sa-shell .mgr-side .mgr-scroll {
+  scrollbar-width: none;
+}
+.manager.sa-shell .mgr-category {
+  padding-top: 18px;
+}
+.sa-shell .mgr-side .mgr-scroll .mgr-row {
+  height: 35px;
+}
+.manager.sa-shell .mgr-search {
+  margin: 1px 0 2px;
+}
+.manager.sa-shell .mgr-profile:hover,
+.manager.sa-shell .mgr-search:hover {
+  border-color: var(--border);
+}
+.sa-shell .compact .mgr-brand button {
+  right: 2px;
+}
+.sa-shell .compact .mgr-scroll {
+  overflow-x: hidden;
+}
+.manager.sa-shell .mgr-profile span,
+.sa-shell .mgr-row span {
+  text-align: left;
+}
+.sa-shell .mgr-side .mgr-brand {
+  white-space: nowrap;
+}
+.sa-shell .searchbox {
+  padding: 12px 0 4px;
+}
+.sa-shell .searchbox input {
+  width: 100%;
+  margin-top: 12px;
+}
+.manager.sa-shell .page {
+  max-width: 1190px;
+  width: 100%;
+  padding: 40px clamp(34px, 5vw, 84px) 100px;
+}
+.sa-shell .section-title {
+  justify-content: space-between;
+  min-height: 33px;
+  margin-bottom: 11px;
+}
+.sa-shell .section-title .quiet {
+  margin-right: -9px;
+}
+.manager.sa-shell .section-title .quiet,
+.manager.sa-shell .plain {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.manager.sa-shell .plain {
+  background: none;
+  border: none;
+  padding: 0;
+  min-height: 24px;
+}
+.sa-shell .plain:hover {
+  color: var(--text);
+}
+.sa-shell .stats {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 5), 1fr);
+  margin: 28px 0 0;
+  padding-bottom: 24px;
+  gap: 12px;
+}
+.manager.sa-shell .stat {
+  background: none;
+  border: none;
+  display: block;
+  color: var(--muted);
+  text-align: left;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.sa-shell .stat b {
+  display: block;
+  margin-top: 3px;
+  font-size: 29px;
+  letter-spacing: -0.05em;
+  font-weight: 500;
+  color: var(--text);
+}
+.sa-shell .stat:hover b {
+  color: var(--green);
+}
+.sa-shell .sep {
+  border-top: 1px solid var(--border);
+  padding: 22px 0 26px;
+}
+.sa-shell .shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.manager.sa-shell .shortcuts button {
+  --button-radius: 9px;
+  transition: background-color .14s, color .14s, opacity .14s;
+  justify-content: flex-start;
+  min-height: 48px;
+  padding: 0 13px;
+  border-radius: 9px;
+  text-align: left;
+}
+.sa-shell .shortcuts svg {
+  opacity: 0.78;
+}
+.sa-shell .shortcuts svg:last-child {
+  margin-left: auto;
+  width: 14px;
+  color: var(--muted);
+}
+.sa-shell .cols {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 32px;
+}
+.sa-shell .cols > div + div {
+  border-left: 1px solid var(--border);
+  padding-left: 32px;
+}
+.sa-shell .cols > div,
+.sa-shell .fill,
+.sa-shell .text {
+  min-width: 0;
+}
+.sa-shell .fill {
+  flex: 1;
+}
+.sa-shell .text {
+  display: block;
+  flex: 1;
+  text-align: left;
+}
+.sa-shell .text b,
+.sa-shell .text small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sa-shell .text b {
+  font-weight: 500;
+}
+.sa-shell .text small {
+  font-size: 12px;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.manager.sa-shell .line {
+  display: flex;
+  align-items: center;
+  width: calc(100% + 16px);
+  padding: 8px;
+  margin: 1px -8px;
+  gap: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  font-weight: 400;
+}
+.manager.sa-shell .line:hover,
+.manager.sa-shell .plain:hover,
+.manager.sa-shell .quick:hover {
+  background: var(--hover);
+}
+.manager.sa-shell .line.selected {
+  background: var(--active);
+}
+.sa-shell .mark {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  height: 29px;
+  width: 29px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.sa-shell .mark svg {
+  width: 16px;
+  height: 16px;
+}
+.sa-shell .green {
+  color: var(--green);
+}
+.sa-shell .gold {
+  color: var(--gold);
+}
+.sa-shell .red {
+  color: var(--red);
+}
+.sa-shell .blue {
+  color: var(--blue);
+}
+.sa-shell .violet {
+  color: var(--violet);
+}
+.sa-shell .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.sa-shell .status {
+  font-weight: 400;
+  font-size: 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.sa-shell .suffix {
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.sa-shell .tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+  overflow: auto;
+  scrollbar-width: none;
+  margin: 16px 0;
+}
+.manager.sa-shell .tabs button {
+  --button-radius: 0px;
+  flex: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  height: 41px;
+  border-bottom: 2px solid transparent;
+}
+.manager.sa-shell .tabs button.on,
+.manager.sa-shell .tabs button:hover {
+  color: var(--text);
+}
+.manager.sa-shell .tabs button.on {
+  border-color: currentColor;
+}
+.sa-shell .tabs small {
+  font-weight: 400;
+}
+.sa-shell .table {
+  width: 100%;
+  overflow-x: auto;
+}
+.sa-shell table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.sa-shell th,
+.sa-shell td {
+  padding: 12px 13px;
+  font-size: 12.5px;
+  font-weight: 400;
+  border-bottom: 1px solid var(--border);
+  height: 48px;
+}
+.sa-shell th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  height: 36px;
+  padding-block: 7px;
+}
+.sa-shell td:first-child {
+  font-weight: 500;
+}
+.sa-shell td:first-child,
+.sa-shell th:first-child {
+  padding-left: 8px;
+}
+.sa-shell td:last-child,
+.sa-shell th:last-child {
+  padding-right: 8px;
+}
+.sa-shell tr[data-do] {
+  cursor: pointer;
+  transition: background 0.14s;
+}
+.sa-shell tr[data-do]:hover {
+  background: var(--hover);
+}
+.sa-shell tr[data-do]:last-child td {
+  border: 0;
+}
+.sa-shell .num td:not(:first-child),
+.sa-shell .num th:not(:first-child) {
+  text-align: right;
+}
+.manager.sa-shell .filters {
+  display: flex;
+  gap: 10px;
+  margin: 24px 0 14px;
+  flex-wrap: wrap;
+}
+.sa-shell .filters input {
+  flex: 1;
+  max-width: 340px;
+}
+.sa-shell input,
+.sa-shell select,
+.sa-shell textarea {
+  min-height: 36px;
+  box-shadow: 0 1px 2px #11111107;
+}
+.sa-shell input::placeholder,
+.sa-shell textarea::placeholder {
+  color: var(--muted);
+}
+.manager.sa-shell .filters select {
+  max-width: 100%;
+}
+.manager.sa-shell .split {
+  display: grid;
+  grid-template-columns: minmax(310px, 36%) 1fr;
+  height: calc(100dvh - 56px);
+}
+.sa-shell .split > section {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 28px clamp(16px, 2vw, 32px);
+}
+.sa-shell .split > section:first-child {
+  border-right: 1px solid var(--border);
+}
+.sa-shell .split .tabs {
+  margin: 12px 0;
+  gap: 14px;
+}
+.manager.sa-shell .split h1 {
+  font-size: 21px;
+}
+.manager.sa-shell .split .line {
+  padding: 14px 11px;
+  gap: 10px;
+  margin-bottom: 3px;
+}
+.sa-shell .split .line small {
+  margin-top: 5px;
+}
+.sa-shell .split .line .suffix {
+  align-self: flex-start;
+}
+.sa-shell .split .line .dot {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.manager.sa-shell .split .reader {
+  padding: 30px clamp(25px, 4vw, 76px) 80px;
+}
+.sa-shell .reader > article {
+  max-width: 760px;
+  margin: 30px auto;
+}
+.sa-shell .reader h1 {
+  margin: 14px 0 24px !important;
+  font-size: 24px !important;
+  overflow-wrap: anywhere;
+}
+.sa-shell .reader h2 {
+  margin: 22px 0 10px;
+}
+.sa-shell .reader .description {
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 60ch;
+}
+.sa-shell .reader dl {
+  margin: 18px 0 28px;
+}
+.sa-shell .reader .actions {
+  margin-top: 24px;
+}
+.manager.sa-shell .split.directory {
+  grid-template-columns: 290px 1fr;
+}
+.sa-shell .directory > section:first-child > input {
+  width: 100%;
+  margin: 18px 0 10px;
+}
+.sa-shell .directory .line .mark {
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--soft);
+}
+.manager.sa-shell .directory .line {
+  padding: 10px;
+  gap: 11px;
+}
+.manager.sa-shell .directory .reader {
+  padding: 32px clamp(24px, 3vw, 48px);
+}
+.sa-shell .directory .reader > article {
+  margin: 25px auto;
+  max-width: 980px;
+}
+.sa-shell .directory .reader h1 {
+  margin: 0 !important;
+}
+.sa-shell .directory .stats {
+  margin-top: 22px;
+  padding: 0;
+}
+.sa-shell .directory .stat b {
+  font-size: 24px;
+}
+.sa-shell .directory .tabs {
+  margin: 23px 0 15px;
+}
+.sa-shell .group {
+  justify-content: space-between;
+  margin: 10px 0 20px;
+}
+.sa-shell .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.manager.sa-shell .platform-dialog {
+  background: var(--surface);
+  color: var(--text);
+  width: min(462px, calc(100vw - 28px));
+  max-height: calc(100dvh - 50px);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 18px 72px #0002;
+  padding: 22px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sa-shell .platform-dialog::backdrop {
+  background: #08090b55;
+}
+.sa-shell .platform-dialog[open] {
+  animation: platformFade 0.13s ease;
+}
+@keyframes platformFade {
+  from {
+    opacity: 0;
+  }
+}
+.sa-shell .platform-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .square {
+  padding: 0;
+  min-width: 31px;
+  justify-content: center;
+}
+.sa-shell .platform-dialog .actions {
+  margin-top: 23px;
+}
+.sa-shell .platform-dialog .section-title {
+  margin-bottom: 17px;
+}
+.sa-shell dl {
+  margin: 12px 0 20px;
+}
+.sa-shell dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 12.5px;
+}
+.sa-shell dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.sa-shell dt {
+  flex: none;
+}
+.sa-shell label {
+  font-size: 12px;
+  font-weight: 500;
+  display: block;
+}
+.sa-shell label input,
+.sa-shell label textarea,
+.sa-shell label select {
+  font-size: 13px;
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  font-weight: 400;
+}
+.sa-shell textarea {
+  padding: 10px;
+  min-height: 98px;
+  resize: vertical;
+}
+.sa-shell form,
+.sa-shell .stack {
+  display: grid;
+  gap: 15px;
+}
+.sa-shell .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sa-shell .pair > * {
+  min-width: 0;
+}
+.sa-shell input[type="checkbox"] {
+  flex: 0 0 17px;
+  padding: 0;
+  box-shadow: none;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  accent-color: var(--green);
+  margin: 0;
+}
+.sa-shell label:has([type="checkbox"]) {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 29px;
+}
+.sa-shell [aria-invalid="true"] {
+  border-color: var(--red);
+  outline-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+.sa-shell kbd {
+  font:
+    500 11px Inter,
+    sans-serif;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, currentColor 21%, transparent);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+@keyframes platformAppear {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@keyframes platformPulse {
+  50% {
+    opacity: 0.52;
+  }
+}
+@keyframes platformFlash {
+  0%,
+  100% {
+    background: transparent;
+  }
+  20%,
+  65% {
+    background: var(--active);
+  }
+}
+.sa-shell .hit {
+  animation: platformFlash 1.9s ease;
+}
+.sa-shell .bone {
+  background: var(--bone);
+  height: 12px;
+  border-radius: 5px;
+  animation: platformPulse 1.35s ease infinite;
+  display: inline-block;
+  max-width: 100%;
+}
+.sa-shell .blank {
+  color: var(--muted);
+  padding: 38px 0;
+  text-align: center;
+}
+.sa-shell [hidden] {
+  display: none !important;
+}
+@media (max-width: 1120px) {
+  .sa-shell .demo {
+    display: none;
+  }
+  .sa-shell .cols {
+    gap: 20px;
+  }
+  .sa-shell .cols > div + div {
+    padding-left: 20px;
+  }
+  .sa-shell .shortcuts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .page {
+    padding: 30px 30px 70px;
+  }
+  .manager.sa-shell .split.directory {
+    grid-template-columns: 254px 1fr;
+  }
+  .manager.sa-shell .split .reader {
+    padding: 24px;
+  }
+}
+@media (max-width: 800px) {
+  .manager.sa-shell .mgr-main {
+    margin: 0;
+  }
+  .manager.sa-shell .mgr-side {
+    transform: translateX(-102%);
+    width: min(287px, 88vw);
+    transition: transform 0.18s ease;
+  }
+  .manager.sa-shell.mobile .mgr-side {
+    transform: none;
+  }
+  .sa-shell #shade {
+    position: fixed;
+    inset: 0;
+    z-index: 56;
+    background: #0005;
+  }
+  .manager.sa-shell .mgr-header > button:first-child {
+    display: flex;
+  }
+  .manager.sa-shell .mgr-header {
+    padding: 0 12px;
+  }
+  .manager.sa-shell .mgr-header .crumb,
+  .sa-shell .mgr-header > strong,
+  .manager.sa-shell .mgr-header > span {
+    display: none;
+  }
+  .sa-shell .modes button span {
+    display: none;
+  }
+  .sa-shell input,
+  .sa-shell textarea,
+  .sa-shell select,
+  .sa-shell label input,
+  .sa-shell label select,
+  .sa-shell label textarea {
+    font-size: 16px;
+  }
+  .manager.sa-shell .split,
+  .manager.sa-shell .split.directory {
+    display: block;
+    height: auto;
+  }
+  .sa-shell .split > section:first-child {
+    border: 0;
+    padding: 22px;
+  }
+  .sa-shell .split:not(.reading) .reader,
+  .sa-shell .split.reading > section:first-child {
+    display: none;
+  }
+  .manager.sa-shell .page {
+    padding: 25px 20px 64px;
+  }
+  .manager.sa-shell .stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .sa-shell .cols {
+    display: block;
+  }
+  .sa-shell .cols > div + div {
+    border: 0;
+    padding: 20px 0 0;
+  }
+  .manager.sa-shell .split .reader {
+    padding: 20px;
+  }
+}
+@media (min-width: 801px) {
+  .sa-shell .mobileback {
+    display: none !important;
+  }
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .mgr-header {
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  .sa-shell .mgr-header .modes {
+    width: auto;
+    flex: 1;
+  }
+  .manager.sa-shell .modes button {
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .manager.sa-shell .stat {
+    font-size: 11px;
+  }
+  .sa-shell .stat b {
+    font-size: 23px;
+  }
+  .manager.sa-shell .shortcuts button {
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .sa-shell .shortcuts svg:last-child {
+    display: none;
+  }
+  .sa-shell .section-title {
+    flex-wrap: wrap;
+  }
+  .manager.sa-shell .section-title h1 {
+    font-size: 21px;
+  }
+  .manager.sa-shell .directory .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .reader h1 {
+    font-size: 20px !important;
+  }
+  .manager.sa-shell .platform-dialog {
+    padding: 17px;
+  }
+  .manager.sa-shell .mgr-profile {
+    margin-top: 4px;
+  }
+  .sa-shell .pair {
+    grid-template-columns: 1fr;
+  }
+  .manager.sa-shell .filters input {
+    max-width: none;
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sa-shell *,
+  .sa-shell *:before {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+.manager.sa-shell.compact .mgr-brand button {
+  right: 180px;
+}
+.manager.sa-shell .searchbox + nav button {
+  height: auto !important;
+  min-height: 38px;
+  padding-block: 6px;
+}
+.manager.sa-shell .searchbox + nav span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.manager.sa-shell .split.directory .line {
+  padding: 10px 8px;
+}
+.manager.sa-shell .split.directory .line .suffix {
+  align-self: center;
+}
+.manager.sa-shell .reader h1 {
+  margin-top: 55px;
+  font-size: 25px;
+}
+.manager.sa-shell button:active {
+  opacity: 0.8;
+}
+.manager.sa-shell .mgr-category {
+  display: block;
+}
+.manager.sa-shell .mgr-row span {
+  min-width: 0;
+}
+.manager.sa-shell .mgr-profile {
+  padding-bottom: 7px;
+}
+.manager.sa-shell .mgr-brand img {
+  height: 23px;
+}
+.manager.sa-shell .actions button {
+  font-weight: 500;
+}
+.manager.sa-shell .split .reader article {
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .manager.sa-shell .mgr-header > button:first-child {
+    display: flex;
+  }
+  .manager.sa-shell .mgr-header {
+    gap: 5px;
+  }
+  .manager.sa-shell .mgr-side {
+    inset-block: 0;
+  }
+  .manager.sa-shell .mgr-header > button {
+    padding: 0 6px;
+  }
+}
+@media (min-width: 801px) {
+  .sa-shell .mgr-side:has(.searchbox) {
+    transition: box-shadow 0.18s;
+  }
+  .sa-shell .mgr-side .searchbox,
+  .sa-shell .mgr-side .searchbox + nav {
+    width: 215px;
+  }
+  .sa-shell .mgr-side .searchbox + nav .mgr-row {
+    transition: background-color 0.14s;
+  }
+}
+.manager.sa-shell .mgr-side:has(.searchbox) .mgr-scroll {
+  overflow-x: hidden;
+}
+.manager.sa-shell .mgr-side .searchbox .quiet {
+  justify-content: space-between;
+  width: 100%;
+}
+.manager.sa-shell .mgr-side .searchbox .quiet kbd {
+  margin-left: auto;
+}
+.manager.sa-shell .mgr-side .searchbox input {
+  width: calc(100% - 4px);
+  margin-inline: 2px;
+}
+.manager.sa-shell .mgr-side .searchbox + nav .mgr-row {
+  height: auto;
+  min-height: 39px;
+}
+.manager.sa-shell .platform-dialog:focus {
+  outline: 0;
+}
+.manager.sa-shell .split .reader article > h1 {
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .directory article > .muted {
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell button {
+  font-weight: 500;
+}
+.manager.sa-shell .modes button {
+  font-weight: 500;
+}
+.manager.sa-shell .line {
+  font-weight: 400;
+}
+.manager.sa-shell .stat {
+  font-weight: 400;
+}
+.manager.sa-shell .mgr-header {
+  overflow: hidden;
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .reader .row kbd {
+    display: none;
+  }
+  .manager.sa-shell .reader .row {
+    gap: 4px;
+  }
+  .manager.sa-shell .reader .row button {
+    padding-inline: 7px;
+  }
+  .manager.sa-shell .reader .row .mobileback {
+    margin-left: -7px;
+  }
+  .manager.sa-shell .reader .row .status {
+    font-size: 11px;
+  }
+  .manager.sa-shell .stats {
+    align-items: end;
+  }
+}
+.manager.sa-shell .platform-dialog.wide {
+  width: min(605px, calc(100vw - 24px));
+}
+.manager.sa-shell .menu button {
+  width: 100%;
+  min-height: 37px;
+}
+.manager.sa-shell .menu {
+  display: grid;
+  gap: 3px;
+}
+.manager.sa-shell .filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.manager.sa-shell .filters label input,
+.manager.sa-shell .filters label select {
+  margin: 0;
+}
+.manager.sa-shell .filters label input {
+  width: 145px;
+}
+.manager.sa-shell .mgr-side .mgr-category {
+  padding: 13px 10px 5px;
+}
+.manager.sa-shell .mgr-scroll .mgr-row {
+  height: 34px;
+}
+.manager.sa-shell .mgr-side .mgr-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.manager.sa-shell .mgr-side .mgr-scroll {
+  overflow-x: hidden;
+}
+.manager.sa-shell .mgr-scroll .mgr-row {
+  max-width: 100%;
+}
+.manager.sa-shell .directory > section:first-child > input {
+  margin: 7px 0;
+}
+.manager.sa-shell .group,
+.manager.sa-shell .access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.manager.sa-shell .access {
+  border-block: 1px solid var(--border);
+  padding: 17px 0;
+  margin: 22px 0;
+}
+.manager.sa-shell .access .fill {
+  min-width: min(250px, 100%);
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .error {
+  color: var(--red);
+  font-size: 12px;
+}
+.manager.sa-shell .error:empty {
+  display: none;
+}
+.manager.sa-shell .review {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.manager.sa-shell .wizard,
+.manager.sa-shell .platform-dialog p,
+.manager.sa-shell .review,
+.manager.sa-shell .muted {
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .wizard {
+  min-width: 0;
+}
+.manager.sa-shell form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.manager.sa-shell summary {
+  cursor: pointer;
+}
+.manager.sa-shell details {
+  margin: 14px 0;
+}
+.manager.sa-shell progress {
+  accent-color: var(--green);
+  height: 6px;
+  width: 100%;
+  margin: 10px 0 18px;
+}
+.manager.sa-shell [readonly] {
+  background: var(--soft);
+  color: var(--muted);
+}
+.manager.sa-shell .two:before {
+  width: calc((100% - 7px) / 2);
+}
+.manager.sa-shell .names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  transition: grid-template-columns 0.2s ease;
+}
+.manager.sa-shell .names label {
+  min-width: 0;
+  white-space: nowrap;
+  transition: opacity 0.16s ease;
+}
+.manager.sa-shell .names.free {
+  grid-template-columns: 1fr 0fr;
+}
+.manager.sa-shell .names.free label:last-child {
+  opacity: 0;
+  pointer-events: none;
+}
+.manager.sa-shell .directory .reader .tabs {
+  margin-top: 16px;
+}
+.manager.sa-shell .directory .reader article {
+  margin: 23px auto;
+}
+.manager.sa-shell .reader .sep {
+  padding: 18px 0;
+}
+.manager.sa-shell .reader .sep dl {
+  margin: 0;
+}
+.manager.sa-shell .actions select {
+  width: auto;
+  margin: 0;
+}
+.manager.sa-shell .table td {
+  max-width: 310px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.manager.sa-shell tr[data-do="none"] {
+  cursor: default;
+}
+.manager.sa-shell .directory .reader .filters {
+  margin-block: 12px;
+}
+.manager.sa-shell .directory .reader .filters input {
+  max-width: 100%;
+}
+.manager.sa-shell th,
+.manager.sa-shell td {
+  font-variant-numeric: tabular-nums;
+}
+.manager.sa-shell .page .stats {
+  row-gap: 15px;
+}
+.manager.sa-shell .stat {
+  white-space: normal;
+  min-width: 0;
+}
+.manager.sa-shell .stats:has(.stat:nth-child(7)) {
+  grid-template-columns: repeat(4, 1fr);
+}
+.manager.sa-shell .mgr-row span small {
+  line-height: 1.4;
+}
+.manager.sa-shell #jump {
+  width: 100%;
+  margin: 12px 0;
+}
+@media (max-width: 1050px) {
+  .manager.sa-shell .stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .manager.sa-shell .mgr-header > strong {
+    display: block;
+  }
+  .manager.sa-shell .directory .reader .row {
+    flex-wrap: wrap;
+  }
+  .manager.sa-shell .filters select {
+    max-width: 100%;
+  }
+  .manager.sa-shell .stats:has(.stat:nth-child(7)) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .filters label {
+    flex-wrap: wrap;
+  }
+  .manager.sa-shell .filters input {
+    min-width: 0;
+  }
+  .manager.sa-shell .group {
+    align-items: start;
+  }
+  .manager.sa-shell .reader dl > div {
+    flex-wrap: wrap;
+  }
+  .manager.sa-shell .reader dd {
+    margin-left: auto;
+  }
+  .manager.sa-shell .access {
+    gap: 6px;
+  }
+  .manager.sa-shell .access button {
+    font-size: 12px;
+  }
+  .manager.sa-shell .stat {
+    overflow-wrap: anywhere;
+  }
+  .manager.sa-shell .platform-dialog dl > div {
+    flex-wrap: wrap;
+  }
+  .manager.sa-shell .platform-dialog dd {
+    margin-left: auto;
+  }
+}
+.manager.sa-shell .platform-dialog .stack,
+.manager.sa-shell .platform-dialog form {
+  min-width: 0;
+}
+.manager.sa-shell .platform-dialog .pair input {
+  min-width: 0;
+}
+.manager.sa-shell .platform-dialog .stack input:not([type="checkbox"]) {
+  width: 100%;
+}
+.manager.sa-shell .mgr-side .mgr-scroll {
+  scrollbar-width: none;
+  scroll-padding-block: 12px;
+}
+.manager.sa-shell .mgr-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.manager.sa-shell .mgr-side .mgr-row.mgr-profile {
+  padding-left: 10px;
+  min-height: 61px;
+}
+.manager.sa-shell .mgr-side .mgr-row.mgr-profile span {
+  display: block;
+}
+.manager.sa-shell .platform-dialog {
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 80px;
+}
+.manager.sa-shell .directory .reader {
+  container-type: inline-size;
+}
+@container (max-width:490px) {
+  .manager.sa-shell .directory article .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin-block: 14px;
+  }
+  .manager.sa-shell .directory article .tabs button {
+    font-size: 12px;
+    white-space: normal;
+    line-height: 1.2;
+    padding: 0 3px;
+  }
+  .manager.sa-shell .directory article .tabs button.on {
+    --button-radius: 6px;
+    border: 0;
+    background: var(--active);
+    border-radius: 6px;
+  }
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .filters select {
+    min-width: 0;
+  }
+  .manager.sa-shell .filters label {
+    min-width: 0;
+  }
+  .manager.sa-shell .reader article .tabs button {
+    min-width: 0;
+  }
+  .manager.sa-shell .mgr-header > strong {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.sa-shell #jumpList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 24px;
+  padding-top: 8px;
+}
+.sa-shell #jumpList button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.manager.sa-shell .traffic {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  margin: 12px 0 18px;
+  gap: 5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.sa-shell .traffic > div > div {
+  height: 92px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--border);
+}
+.sa-shell .traffic i {
+  background: var(--blue);
+  width: min(39%, 16px);
+  border-radius: 3px 3px 0 0;
+}
+.sa-shell .traffic i + i,
+.sa-shell .meter i {
+  background: var(--green);
+}
+.manager.sa-shell .funnel {
+  display: grid;
+  grid-template-columns: minmax(120px, 210px) 1fr 24px;
+  width: 100%;
+  text-align: left;
+}
+.sa-shell .meter,
+.sa-shell .meter i {
+  display: block;
+  height: 6px;
+  border-radius: 5px;
+}
+.sa-shell .meter {
+  background: var(--active);
+}
+.manager.sa-shell .section-title > .status {
+  font-size: 11px;
+}
+.manager.sa-shell .section-title > .status + .status {
+  margin-left: 0;
+}
+.manager.sa-shell .section-title:has(.status + .status) {
+  flex-wrap: wrap;
+}
+.manager.sa-shell .section-title:has(.status + .status) h2 {
+  margin-right: auto;
+}
+.manager.sa-shell .section-title h2 {
+  min-width: 0;
+}
+.manager.sa-shell .actions:has(#preset) {
+  flex-wrap: wrap;
+}
+.manager.sa-shell .actions #preset {
+  max-width: 160px;
+}
+@media (max-width: 600px) {
+  .sa-shell #jumpList {
+    grid-template-columns: 1fr;
+  }
+  .manager.sa-shell .funnel {
+    grid-template-columns: 130px 1fr 24px;
+  }
+  .sa-shell .traffic small {
+    font-size: 10px;
+  }
+}
+
+.manager.sa-shell .actions:has(#preset) {
+  align-items: flex-end;
+}
+.manager.sa-shell .actions:has(#preset) button {
+  margin-bottom: 0;
+}
+.manager.sa-shell .actions #preset {
+  margin-bottom: 0;
+}
+.manager.sa-shell #jump {
+  width: 100%;
+  margin-bottom: 0;
+}
+.manager.sa-shell .platform-dialog .error:not(:empty) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .manager.sa-shell .actions:has(#preset) button {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 1200px) {
+}
+
+/* Keep the action row outside the scrollable part of long forms. */
+.manager.sa-shell .form-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  margin: -4px -7px;
+  padding: 4px 7px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding: 10px;
+}
+.manager.sa-shell .form-scroll > dl,
+.manager.sa-shell .form-scroll > .actions,
+.manager.sa-shell .form-scroll > p,
+.manager.sa-shell .form-scroll > .section-title {
+  margin: 0;
+}
+.manager.sa-shell .form-scroll > .section-title {
+  min-height: 22px;
+}
+.manager.sa-shell .form-scroll > .line {
+  width: 100%;
+  margin-inline: 0;
+}
+.manager.sa-shell .platform-dialog > .section-title {
+  flex-wrap: nowrap;
+}
+.manager.sa-shell .platform-dialog > .section-title .square {
+  flex: none;
+}
+.manager.sa-shell .platform-dialog .line .text :is(b, small),
+.manager.sa-shell .page .line .text :is(b, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .platform-dialog .names.free {
+  gap: 0;
+}
+.manager.sa-shell .platform-dialog .names.free label:last-child {
+  overflow: clip;
+  visibility: hidden;
+}
+.manager.sa-shell .filters label:has(input[type="datetime-local"]) {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 320px;
+}
+.manager.sa-shell .filters label input[type="datetime-local"] {
+  width: 100%;
+  flex: 1 1 210px;
+  min-width: 0;
+  max-width: 100%;
+}
+.manager.sa-shell .filters:has(input[type="datetime-local"]) > input {
+  flex: 1 1 185px;
+}
+.manager.sa-shell .platform-dialog label:has(input[type="checkbox"]:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.manager.sa-shell .table tr[data-do="none"]:hover,
+.manager.sa-shell button:disabled:not(.button-primary):hover {
+  background: transparent;
+}
+.manager.sa-shell .table tr[data-do]:focus-visible,
+.manager.sa-shell .tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.manager.sa-shell .tabs button {
+  min-width: 26px;
+}
+.manager.sa-shell .stats:has(.stat:nth-child(4):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.manager.sa-shell .stats:has(.stat:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 801px) and (max-width: 980px) {
+  .manager.sa-shell .cols {
+    display: block;
+  }
+  .manager.sa-shell .cols > div + div {
+    border: 0;
+    padding: 20px 0 0;
+  }
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .stats:has(.stat:nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .manager.sa-shell .filters label:has(input[type="datetime-local"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+  }
+  .manager.sa-shell .filters:has(input[type="datetime-local"]) > input {
+    flex-basis: 100%;
+  }
+  .manager.sa-shell .platform-dialog .actions kbd {
+    display: none;
+  }
+  .manager.sa-shell .platform-dialog .actions button {
+    padding-inline: 9px;
+    min-height: 36px;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:tenant"]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .form-scroll > .actions:has([data-do^="assign"]) {
+    justify-content: flex-start;
+  }
+  .manager.sa-shell .form-scroll > .actions:has([data-do^="assign"]) button:disabled {
+    display: none;
+  }
+  .manager.sa-shell .reader .filters select {
+    max-width: 100%;
+  }
+}
+@media (max-height: 480px) {
+}
+.manager.sa-shell .reader h1,
+.manager.sa-shell .reader dd,
+.manager.sa-shell .platform-dialog dd,
+.manager.sa-shell .page .section-title h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.manager.sa-shell .platform-dialog .form-scroll > .pair:has(input[type="checkbox"]) {
+  row-gap: 4px;
+}
+.manager.sa-shell .platform-dialog .form-scroll > .pair label:has(input[type="checkbox"]) {
+  padding: 4px 0;
+}
+.manager.sa-shell .mgr-scroll button:focus-visible {
+  outline-offset: -2px;
+}
+.manager.sa-shell .mgr-side .mgr-row.mgr-profile:hover {
+  border-top-color: var(--border);
+}
+.manager.sa-shell .mgr-side .searchbox + nav button span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .mgr-side .searchbox + nav button small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .filters label {
+    min-width: 0;
+  }
+  .manager.sa-shell .filters:has(#lookup) select {
+    flex: 1 1 120px;
+  }
+  .manager.sa-shell .filters:has(#queryRecord) > select {
+    flex: 1 1 140px;
+  }
+  .manager.sa-shell .filters:has(#lookup) button {
+    min-height: 36px;
+  }
+  .manager.sa-shell .mgr-header > strong {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:work"]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:work"]) button:first-child {
+    grid-column: 1/-1;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:solo"]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .tabs button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 360px) {
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:work"]) button,
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="jumpStep"]) button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:admin"]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do^="reset:admin"]) button:first-child {
+    grid-column: 1/-1;
+  }
+  .manager.sa-shell .platform-dialog .actions:has([data-do="yes"]) button {
+    flex-grow: 1;
+  }
+}
+
+/* Native Vue pages inside the platform shell */
+body:has(.sa-shell .sa-modal-backdrop) {
+  overflow: hidden;
+}
+.manager.sa-shell .sa-modal-backdrop {
+  z-index: 101;
+  background: #08090b55;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.manager.sa-shell .sa-top {
+  align-items: start;
+  padding-top: 6dvh;
+}
+.manager.sa-shell .platform-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(88dvh, calc(100dvh - 28px));
+  animation: platformFade 0.13s ease;
+}
+.manager.sa-shell .platform-dialog > .section-title,
+.manager.sa-shell .platform-dialog > .actions {
+  flex: none;
+}
+.manager.sa-shell .stepup-overlay {
+  z-index: 120;
+}
+.manager.sa-shell .toast {
+  z-index: 140;
+}
+.manager.sa-shell .sa-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0;
+  margin: 0 0 24px;
+  border: 0;
+}
+.manager.sa-shell
+  :is(.sa-toolbar-sub, .sa-toolbar-actions, .page-nav-left, .sa-back-link[href="/super-admin"], .page-nav-quick) {
+  display: none;
+}
+.manager.sa-shell .sa-toolbar-title {
+  margin: 0;
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+.manager.sa-shell .section-grid {
+  display: block;
+}
+.manager.sa-shell .sa-panel {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  margin: 22px 0;
+  min-width: 0;
+}
+.manager.sa-shell .sa-panel + .sa-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 22px;
+}
+.manager.sa-shell .sa-panel h2 {
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: -0.025em;
+  margin: 0 0 12px;
+  color: var(--text);
+}
+.manager.sa-shell .sa-btn {
+  font-size: 13px;
+  font-weight: 500;
+  height: auto;
+  min-height: 33px;
+  line-height: 1.3;
+  border-radius: 7px;
+  box-shadow: none;
+  white-space: normal;
+  letter-spacing: -0.015em;
+  padding: 6px 10px;
+}
+.manager.sa-shell .sa-btn.primary,
+.manager.sa-shell .button-primary {
+  background: var(--text);
+  color: var(--surface);
+  border-color: transparent;
+}
+.manager.sa-shell :is(.sa-btn.primary, .button-primary):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 91%, var(--surface));
+}
+.manager.sa-shell .sa-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  gap: 12px;
+  margin: 28px 0 24px;
+  padding: 0 0 24px;
+}
+.manager.sa-shell .sa-stat {
+  padding: 4px 0;
+  min-height: 70px;
+  border: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: start;
+  gap: 3px;
+}
+.manager.sa-shell .sa-stat .n {
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  font-size: 29px;
+}
+.manager.sa-shell .sa-stat .l {
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+}
+.manager.sa-shell .sa-filters {
+  display: flex;
+  align-items: end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.manager.sa-shell .sa-filters label {
+  min-width: 0;
+  max-width: 100%;
+}
+.manager.sa-shell .sa-filters input,
+.manager.sa-shell .sa-filters select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 35px;
+}
+.manager.sa-shell .sa-filters input[type="search"],
+.manager.sa-shell .sa-filters label:first-child:has(input) {
+  flex: 1 1 180px;
+}
+.manager.sa-shell .sa-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.manager.sa-shell .sa-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 540px;
+  font-size: 13px;
+}
+.manager.sa-shell .sa-table :is(td, th) {
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.manager.sa-shell .sa-table th {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.manager.sa-shell .sa-table tbody tr:hover {
+  background: var(--hover);
+}
+.manager.sa-shell .sa-table-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.manager.sa-shell .sa-table-row-actions button {
+  min-height: 29px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.manager.sa-shell .sa-tag {
+  border: none;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-weight: 400;
+  font-size: 12px;
+}
+.manager.sa-shell .sa-tag:before {
+  content: "";
+  background: var(--muted);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.manager.sa-shell .sa-tag.ok:before {
+  background: var(--green);
+}
+.manager.sa-shell .sa-tag.warn:before {
+  background: var(--gold);
+}
+.manager.sa-shell .sa-tag.info:before {
+  background: var(--blue);
+}
+.manager.sa-shell :is(.platform-dialog form, .form-fields, .menu) {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.manager.sa-shell .menu {
+  gap: 2px;
+}
+.manager.sa-shell .menu .quiet {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  min-height: 35px;
+  color: var(--text);
+  border-radius: 7px;
+  text-decoration: none;
+}
+.manager.sa-shell .menu .quiet:hover {
+  background: var(--hover);
+}
+.manager.sa-shell :is(.panel-actions, .form-actions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  justify-content: flex-end;
+}
+.manager.sa-shell .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 10px;
+}
+.manager.sa-shell :is(.platform-dialog, .sa-filters, .sa-panel) label {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+}
+.manager.sa-shell label :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+  width: 100%;
+  font-weight: 400;
+  font-size: 13px;
+  min-height: 36px;
+  margin: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+}
+.manager.sa-shell label:has(input:is([type="checkbox"], [type="radio"])) {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+}
+.manager.sa-shell label input:is([type="checkbox"], [type="radio"]) {
+  appearance: auto;
+  min-height: 0;
+  height: 16px;
+  width: 16px;
+  flex: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.manager.sa-shell .sa-flag-fieldset {
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.manager.sa-shell .sa-flag-fieldset legend {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  padding: 0 6px 0 0;
+}
+.manager.sa-shell .directory-status {
+  width: 100%;
+  margin-bottom: 14px;
+}
+.manager.sa-shell .reader .page {
+  padding: 0;
+  min-width: 0;
+  margin: 24px 0;
+}
+.manager.sa-shell .reader .page h1 {
+  font-size: 16px !important;
+}
+.manager.sa-shell dl:has(> dt) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+}
+.manager.sa-shell dl > dt {
+  color: var(--muted);
+}
+.manager.sa-shell dl > dt:first-letter {
+  text-transform: uppercase;
+}
+.manager.sa-shell dl > dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.manager.sa-shell .sa-profile-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.manager.sa-shell .attempted :invalid {
+  border-color: var(--red);
+  outline-color: var(--red);
+}
+@media (max-width: 600px) {
+  .manager.sa-shell .fields,
+  .manager.sa-shell .sa-flag-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .manager.sa-shell label :is(input:not([type="radio"], [type="checkbox"]), select, textarea),
+  .manager.sa-shell :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .manager.sa-shell .sa-toolbar {
+    margin-bottom: 18px;
+  }
+  .manager.sa-shell .sa-stat .n {
+    font-size: 23px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manager.sa-shell * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.manager.sa-shell .sa-filters > :is(input, select) {
+  width: auto;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.manager.sa-shell .sa-filters > input {
+  flex: 1 1 160px;
+}
+.manager.sa-shell .sa-filters select {
+  width: auto;
+  max-width: 100%;
+}
+.manager.sa-shell .sa-filters > label:first-child input {
+  width: 100%;
+}
+.manager.sa-shell :is(.control-form-grid, .jit-modal .form) {
+  display: grid;
+  gap: 14px;
+}
+.manager.sa-shell .report-card {
+  padding-block: 24px;
+  border-top: 1px solid var(--border);
+  overflow: auto;
+}
+.manager.sa-shell .report-card .table {
+  display: table;
+}
+.manager.sa-shell .report-card-header p {
+  margin: 6px 0 12px;
+}
+.manager.sa-shell .platform-dialog .name-format {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  padding: 3px;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  background: var(--active);
+  border-radius: 8px;
+}
+.manager.sa-shell .name-format legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.manager.sa-shell .name-format label {
+  justify-content: center;
+  min-height: 30px;
+  flex: 1;
+  color: var(--muted);
+}
+.manager.sa-shell .name-format input {
+  position: absolute;
+  opacity: 0;
+}
+.manager.sa-shell .name-format:before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: 0 1px 3px #0002;
+  transition: transform 0.18s ease;
+  z-index: -1;
+}
+.manager.sa-shell .name-format:has(label:last-child input:checked):before {
+  transform: translateX(100%);
+}
+.manager.sa-shell .name-format label:has(:checked) {
+  color: var(--text);
+}
+.manager.sa-shell .name-format label:has(:focus-visible) {
+  outline: 2px solid var(--green);
+  border-radius: 6px;
+}
+.manager.sa-shell .jit-bar-row {
+  align-items: center;
+  gap: 14px;
+}
+.manager.sa-shell .jit-bar-row > div:first-child {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 240px;
+}
+.manager.sa-shell .jit-bar-row .muted {
+  font-size: 12px;
+}
+.manager.sa-shell .sa-tag.critical:before {
+  background: var(--red);
+}
+.manager.sa-shell .internal-toolbar label {
+  white-space: nowrap;
+}
+.manager.sa-shell .internal-toolbar :is(.toolbar-left, .toolbar-right) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.manager.sa-shell .internal-toolbar button {
+  white-space: nowrap;
+}
+.manager.sa-shell .platform-dialog .form-scroll:has(> .menu) {
+  gap: 0;
+}
+@media (max-width: 600px) {
+  .manager.sa-shell .sa-filters > label,
+  .manager.sa-shell .sa-filters > label select {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manager.sa-shell .name-format:before {
+    transition: none;
+  }
+}
+
+.manager.sa-shell .sa-table tr[tabindex] {
+  cursor: pointer;
+}
+.manager.sa-shell .sa-table tr[tabindex]:focus-visible {
+  outline-offset: -2px;
+}
+.manager.sa-shell .sa-panel {
+  scroll-margin-top: 75px;
+}
+.manager.sa-shell .reset-panel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.manager.sa-shell .reset-panel p {
+  margin: 0;
+}
+.manager.sa-shell .section-title .panel-actions {
+  margin: 0;
+}
+.manager.sa-shell .sa-modal-backdrop.stepup-modal {
+  z-index: 120;
+}
+.manager.sa-shell .sa-modal-backdrop.jit-modal {
+  max-width: none;
+}
+.manager.sa-shell .sa-table-wrap {
+  margin-top: 14px;
+}
+.manager.sa-shell .sa-btn:is(a) {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.manager.sa-shell .sa-tag.critical {
+  color: var(--red);
+}
+
+/* Compact directory controls keep their accessible labels. */
+.manager.sa-shell .sa-filters.compact-filters {
+  gap: 10px;
+  margin: 24px 0 14px;
+  align-items: center;
+}
+.manager.sa-shell .compact-filters > label {
+  font-size: 0;
+  line-height: 0;
+  gap: 0;
+  width: auto;
+}
+.manager.sa-shell .compact-filters > label:has(input),
+.manager.sa-shell .compact-filters > input {
+  flex: 1 1 180px;
+  max-width: min(100%, 340px);
+}
+.manager.sa-shell .compact-filters :is(input, select) {
+  min-height: 36px;
+  font-weight: 400;
+  line-height: normal;
+  padding-block: 0;
+}
+.manager.sa-shell .compact-filters select {
+  width: auto;
+}
+.manager.sa-shell .sa-table th {
+  height: 36px;
+  padding-block: 6px;
+}
+.manager.sa-shell .sa-btn.primary {
+  min-height: 35px;
+  padding-inline: 12px;
+}
+.manager.sa-shell .mgr-side .mgr-row.mgr-search {
+  font-weight: 400;
+}
+.manager.sa-shell .platform-dialog .shortcut-options label {
+  min-height: 29px;
+  gap: 10px;
+}
+.manager.sa-shell .shortcut-options input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+}
+.manager.sa-shell .platform-dialog .panel-actions {
+  margin: 12px 0 0;
+  gap: 8px;
+}
+.manager.sa-shell .platform-dialog .panel-actions button:not(.primary) {
+  font-weight: 500;
+}
+.manager.sa-shell .jit-bar .sa-table-row-actions button {
+  min-height: 33px;
+  font-size: 13px;
+  padding-inline: 10px;
+}
+.manager.sa-shell .jit-bar .sa-table-row-actions .primary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+.manager.sa-shell .jit-bar .sa-table-row-actions .primary:hover:not(:disabled) {
+  background: var(--hover);
+}
+.manager.sa-shell .jit-bar + .sa-panel {
+  padding-top: 0;
+}
+.manager.sa-shell .page:has(> .internal-toolbar) {
+  display: flex;
+  flex-direction: column;
+}
+.manager.sa-shell .internal-toolbar + h1 {
+  order: -1;
+  margin: 0 0 20px;
+}
+.manager.sa-shell .internal-toolbar + h1 + p {
+  display: none;
+}
+.manager.sa-shell .internal-toolbar :is(.toolbar-left, .toolbar-right) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.manager.sa-shell .internal-toolbar select {
+  width: auto;
+}
+.manager.sa-shell .metrics-grid {
+  display: block;
+}
+.manager.sa-shell .metrics-grid .metric-card {
+  padding-block: 24px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .manager.sa-shell .compact-filters > label:has(input),
+  .manager.sa-shell .compact-filters > input {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+  .manager.sa-shell .sa-stat-strip {
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    margin-top: 18px;
+  }
+}
+.manager.sa-shell .fields > h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.manager.sa-shell .sa-panel.reset-panel {
+  display: block;
+  border-top: 1px solid var(--border);
+  padding-top: 22px;
+}
+.manager.sa-shell .sa-panel .section-title h2 {
+  margin: 0;
+}
+.manager.sa-shell .jit-bar {
+  border-block: 1px solid var(--border);
+  padding-block: 14px;
+}
+.manager.sa-shell .jit-bar-row > div:first-child {
+  gap: 0;
+}
+.manager.sa-shell .jit-bar .sa-table-row-actions {
+  gap: 10px;
+}
+.manager.sa-shell .jit-bar + .sa-panel {
+  border-top: none;
+  margin-top: 24px;
+}
+.manager.sa-shell .inventory-actions > span {
+  margin-right: auto;
+  font-size: 12px;
+}
+.manager.sa-shell .inventory-actions > button:not(.primary) {
+  font-size: 12px;
+  padding-inline: 8px;
+}
+.manager.sa-shell .compact-filters select[aria-label="Workspace"],
+.manager.sa-shell .compact-filters label:has(select[aria-label="Workspace"]) {
+  min-width: min(159px, 100%);
+}
+.manager.sa-shell .platform-dialog:has(.shortcut-options) .form-scroll {
+  gap: 13px;
+}
+@media (max-width: 550px) {
+  .manager.sa-shell .inventory-actions {
+    justify-content: flex-start;
+  }
+  .manager.sa-shell .inventory-actions > span,
+  .manager.sa-shell .compact-filters select[aria-label="Workspace"],
+  .manager.sa-shell .compact-filters label:has(select[aria-label="Workspace"]) {
+    width: 100%;
+  }
+}
+.manager.sa-shell .shortcuts button:hover,
+.manager.sa-shell .sa-btn:not(.danger, .primary):hover {
+  border-color: var(--border);
+  background: var(--hover);
+}
+.manager.sa-shell .mgr-scroll a.mgr-row:focus-visible {
+  outline-offset: -2px;
+}
+.manager.sa-shell .compact-filters > label:has(select[aria-label="Workspace"]) select {
+  width: 100%;
+}
+.manager.sa-shell .jit-bar .sa-table-row-actions .danger {
+  border-color: var(--border);
+  color: var(--red);
+}
+.manager.sa-shell .inventory-actions { margin-bottom: 14px; }
+.manager.sa-shell .jit-bar { padding-block: 16px; }
+.manager.sa-shell .platform-dialog .control-form-grid { gap: 15px; }
+.manager.sa-shell .platform-dialog:has(.control-form-grid) > .actions { margin-top: 27px; }
+.manager.sa-shell .platform-dialog .new-operator > :is(label, p) { margin: 0; }
+.manager.sa-shell .platform-dialog .broadcast-editor label textarea { min-height: 98px; }
+.manager.sa-shell .log-filters {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.manager.sa-shell .log-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.manager.sa-shell .log-filters label:has(select, input[type="search"]) {
+  font-size: 0;
+  gap: 0;
+}
+.manager.sa-shell .log-filters label:has(input[type="search"]) {
+  flex: 1 1 225px;
+  max-width: 340px;
+}
+.manager.sa-shell .log-filters label select { min-height: 36px; }
+.manager.sa-shell .log-filters input[type="datetime-local"] { width: 190px; }
+@media (max-width: 600px) {
+  .manager.sa-shell .log-filters label:has(input[type="search"]) {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .manager.sa-shell .log-filters input[type="datetime-local"] { flex: 1; }
+}
+
+.manager.sa-shell table:has(> colgroup) {
+  table-layout: fixed;
+  min-width: 760px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.manager.sa-shell table:has(> colgroup) :is(td, th) {
+  white-space: normal;
+}
+.manager.sa-shell tbody.sa-loading .bone {
+  vertical-align: middle;
+}
+.manager.sa-shell tbody.sa-loading tr:hover {
+  background: transparent;
+}

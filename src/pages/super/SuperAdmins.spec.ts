@@ -62,6 +62,7 @@ describe("SuperAdmins", () => {
     const wrapper = mount(SuperAdmins);
     await settle();
 
+    await wrapper.get('.sa-toolbar button.primary').trigger('click');
     await wrapper.get('input[type="email"]').setValue("new-admin@example.test");
     await wrapper.get('input[autocomplete="new-password"]').setValue("temporary-password");
     await wrapper.get('input[autocomplete="current-password"]').setValue("current-password");
@@ -84,6 +85,7 @@ describe("SuperAdmins", () => {
     const wrapper = mount(SuperAdmins);
     await settle();
 
+    await wrapper.get('.sa-toolbar button.primary').trigger('click');
     await wrapper.get('input[type="email"]').setValue("new-admin@example.test");
     await wrapper.get('input[autocomplete="new-password"]').setValue("temporary-password");
     await wrapper.get('input[autocomplete="current-password"]').setValue("wrong-password");

@@ -1,8 +1,20 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const random = (length) => crypto.getRandomValues(new Uint8Array(length));
-const encode = (bytes) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
-const decode = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+// Avoid an intermediate array of one string per byte for photo attachments.
+function encode(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary);
+}
+function decode(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
 const aad = (...parts) => encoder.encode(JSON.stringify(parts));
 const aesKey = (raw, usages) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages);
 
@@ -67,4 +79,13 @@ export async function blindIndexes(pepper, values) {
     result[output] = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
   }
   return result;
+}
+
+// The entire private object path is authenticated, including workspace, item and event.
+export function sealItemUpdate(dek, path, update) {
+  return seal(dek, aad('itemtraxx', 'item-update', 1, path), encoder.encode(JSON.stringify(update)));
+}
+
+export async function openItemUpdate(dek, path, envelope) {
+  return JSON.parse(decoder.decode(await open(dek, aad('itemtraxx', 'item-update', 1, path), envelope)));
 }

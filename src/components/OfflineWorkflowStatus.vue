@@ -1,28 +1,29 @@
 <template>
-  <section
-    v-if="showStatus"
-    class="offline-workflow-status"
-    :class="{ 'is-retrying': isRetrying }"
-    aria-label="Checkout and offline status"
-    :aria-busy="isRetrying"
-  >
-    <div class="offline-workflow-status-content">
-      <div class="offline-workflow-status-heading">
-        <span v-if="isRetrying" class="offline-retry-spinner" aria-hidden="true"></span>
-        <strong>{{ statusTitle }}</strong>
-      </div>
-      <span>{{ statusDetail }}</span>
-    </div>
-    <button
-      v-if="!isRetrying"
-      type="button"
-      class="button-secondary offline-sync-button"
-      :disabled="syncInFlight"
-      @click="syncNow(true)"
+  <Teleport v-if="showStatus" :key="route.path" to="#checkout-offline-notice" :disabled="route.path !== '/checkout'">
+    <section
+      class="offline-workflow-status"
+      :class="{ 'is-retrying': isRetrying }"
+      aria-label="Checkout and offline status"
+      :aria-busy="isRetrying"
     >
-      {{ syncInFlight ? "Syncing…" : "Sync now" }}
-    </button>
-  </section>
+      <div class="offline-workflow-status-content">
+        <div class="offline-workflow-status-heading">
+          <span v-if="isRetrying" class="offline-retry-spinner" aria-hidden="true"></span>
+          <strong>{{ statusTitle }}</strong>
+        </div>
+        <span>{{ statusDetail }}</span>
+      </div>
+      <button
+        v-if="!isRetrying"
+        type="button"
+        class="button-secondary offline-sync-button"
+        :disabled="syncInFlight"
+        @click="syncNow(true)"
+      >
+        {{ syncInFlight ? "Syncing…" : "Sync now" }}
+      </button>
+    </section>
+  </Teleport>
 
   <div
     v-if="pendingDownloadPrompt && isOfflineWorkflowRoute"
@@ -33,7 +34,8 @@
   >
     <div class="toast-title">Prepare this device for offline use?</div>
     <div class="toast-body">
-      Download the items and borrowers visible to this account? If you do not choose, the pack will not download.
+      <template v-if="route.path === '/checkout'">Download the items and borrowers visible to this account?</template>
+      <template v-else>Download the items and borrowers visible to this account? If you do not choose, the pack will not download.</template>
     </div>
     <div class="offline-pack-prompt-actions">
       <button type="button" class="button-primary" @click="acceptDownloadPrompt">Download</button>
@@ -62,13 +64,17 @@
     </div>
   </div>
 
-  <div v-if="message && isOfflineWorkflowRoute" class="toast" :class="{ 'toast-persist': messageKind === 'error' }" role="status" aria-live="polite">
+  <div v-if="message && isOfflineWorkflowRoute" :key="messageTitle" class="toast offline-workflow-toast" :class="{ 'toast-persist': messageKind === 'error' }" role="status" aria-live="polite">
     <div class="toast-title">{{ messageTitle }}</div>
     <div class="toast-body">{{ message }}</div>
   </div>
 
-  <div
+  <component
+    :is="route.path === '/checkout' ? 'dialog' : 'div'"
     v-if="largePackWarning"
+    ref="warningOverlay"
+    @cancel.prevent="resolveLargeWarning(false)"
+    @click.self="route.path === '/checkout' && resolveLargeWarning(false)"
     class="version-update-fullscreen offline-pack-large-overlay"
     role="alertdialog"
     aria-modal="true"
@@ -88,10 +94,12 @@
       <p>You can change automatic offline downloads in Account Settings.</p>
       <div class="offline-pack-large-actions">
         <button type="button" class="button-primary" @click="resolveLargeWarning(true)">Continue download</button>
-        <button type="button" class="button-secondary" @click="resolveLargeWarning(false)">Cancel</button>
+        <button type="button" class="button-secondary" @click="resolveLargeWarning(false)">
+          Cancel <kbd v-if="route.path === '/checkout'" aria-hidden="true">Esc</kbd>
+        </button>
       </div>
     </div>
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -135,8 +143,16 @@ const message = ref("");
 const messageKind = ref<"success" | "error" | "info">("success");
 const packReadyToastDetail = ref("");
 const syncInFlight = ref(false);
+const props = defineProps<{ deferDownloadPrompt?: boolean }>();
 const pendingDownloadPrompt = ref(false);
 const largePackWarning = ref<OfflinePackSize | null>(null);
+const warningOverlay = ref<HTMLElement>();
+watch(warningOverlay, overlay => {
+  if (overlay instanceof HTMLDialogElement) {
+    overlay.showModal();
+    overlay.querySelector<HTMLButtonElement>(".button-secondary")?.focus();
+  }
+}, { flush: "post" });
 const auth = getAuthState();
 const route = useRoute();
 const retryStatus = activeCheckoutRetryStatus;
@@ -302,7 +318,12 @@ const syncNow = async (manual = false) => {
   try {
     const result = await syncCheckoutQueues({ force: manual });
     await refresh();
-    if (manual) setSyncMessage(result);
+    // Background polling also runs with an empty queue. Confirm only completed replays.
+    const synced = route.path === "/checkout" && result.processed > 0 &&
+      result.serverReachable === true && result.failed === 0 && result.remaining === 0 && result.review === 0 &&
+      !connection.value.unreachable_since && summary.value.pendingCount === 0 &&
+      summary.value.syncingCount === 0 && summary.value.reviewCount === 0;
+    if (manual || synced) setSyncMessage(result);
   } catch (error) {
     if (manual) {
       messageKind.value = "error";
@@ -359,7 +380,9 @@ const acceptDownloadPrompt = () => {
 };
 
 const promptForAutomaticDownload = () => {
-  if (!isOfflineWorkflowRoute.value) return;
+  // Only mark the offer as shown and start its timeout when it can be acted on.
+  if (!isOfflineWorkflowRoute.value || props.deferDownloadPrompt) return;
+  if (route.path === "/checkout" && !navigator.onLine) return;
   const signInKey = getOfflinePackSignInKey(getAuthState());
   if (!signInKey || hasOfflinePackPromptedForSignIn(signInKey)) return;
   markOfflinePackPromptedForSignIn(signInKey);
@@ -445,6 +468,7 @@ const handleOnline = () => {
 };
 
 const handleBrowserOffline = () => {
+  if (route.path === "/checkout" && pendingDownloadPrompt.value) dismissDownloadPrompt();
   markItemTraxxServerUnreachable();
   handleChange();
 };
@@ -477,6 +501,7 @@ const handleLargePackWarning = (event: Event) => {
 };
 
 const resolveLargeWarning = (confirmed: boolean) => {
+  if (warningOverlay.value instanceof HTMLDialogElement) warningOverlay.value.close();
   largePackWarning.value = null;
   if (largeWarningTimer !== null) window.clearTimeout(largeWarningTimer);
   largeWarningTimer = null;
@@ -497,6 +522,10 @@ const handlePreferenceChange = (event: Event) => {
   } else if (preference === "ask") promptForAutomaticDownload();
   else dismissDownloadPrompt();
 };
+
+watch(() => props.deferDownloadPrompt, deferred => {
+  if (!deferred && isOfflineWorkflowRoute.value) void handleSignedInScope();
+});
 
 watch(
   () => [auth.isAuthenticated, auth.workspaceContextId, auth.userId, auth.signedInAt, route.path] as const,
@@ -547,6 +576,13 @@ onScopeDispose(() => {
 </script>
 
 <style scoped>
+/* Give transaction feedback the bottom-right slot. Keep the offline status
+   banner visible, and reveal any still-pending notice when the toast exits. */
+:global(.manager ~ :is(.offline-pack-prompt, .offline-pack-ready-toast, .offline-workflow-toast):has(~ .app-toast-outlet)),
+:global(.checkout-page:has(> .toast) ~ .offline-workflow-toast) {
+  visibility: hidden;
+}
+
 .offline-workflow-status {
   position: relative;
   display: flex;
@@ -557,6 +593,18 @@ onScopeDispose(() => {
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
+}
+#checkout-offline-notice .offline-workflow-status {
+  box-sizing: border-box;
+  max-width: 1040px;
+  margin: 0 auto 20px;
+  padding: 10px 14px;
+  border-radius: 11px;
+}
+#checkout-offline-notice .offline-sync-button {
+  font-size: 14px;
+  border-radius: 10px;
+  min-height: 34px;
 }
 .offline-workflow-status-content { display: grid; gap: 0.15rem; min-width: 0; }
 .offline-workflow-status-heading { display: flex; align-items: center; gap: 0.5rem; }
@@ -588,9 +636,43 @@ onScopeDispose(() => {
 .offline-pack-prompt-actions,
 .offline-pack-large-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.8rem; }
 .offline-pack-large-overlay { z-index: 1400; }
+@media (max-width: 1150px) {
+  #checkout-offline-notice .offline-workflow-status { margin-top: 20px; }
+}
 @media (max-width: 640px) {
   .offline-workflow-status { align-items: flex-start; }
   .offline-sync-button { flex-shrink: 0; }
   .offline-pack-ready-toast { right: 1rem; width: calc(100vw - 2rem); }
+}
+dialog.offline-pack-large-overlay {
+  box-sizing: border-box;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+dialog.offline-pack-large-overlay::backdrop { background: rgb(16 16 16 / .34); }
+dialog .version-update-card {
+  box-sizing: border-box;
+  width: min(460px, 100%);
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #0002;
+  font-size: 14px;
+}
+dialog .version-update-eyebrow { display: none; }
+dialog .version-update-card h2 { font-size: 19px; letter-spacing: -.03em; }
+dialog .offline-pack-large-actions { margin-top: 24px; justify-content: flex-end; }
+dialog .offline-pack-large-actions button { min-height: 38px; font-size: 14px; border-radius: 11px; }
+dialog .offline-pack-large-actions kbd {
+  margin-left: 6px;
+  padding: 2px 5px;
+  font: 500 11px/1.25 Inter, sans-serif;
+  border: 1px solid var(--border);
+  border-radius: 5px;
 }
 </style>

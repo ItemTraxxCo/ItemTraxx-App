@@ -39,17 +39,17 @@
     </div>
     <div v-else class="jit-bar-row">
       <div>
-        <span class="sa-tag info">METADATA-ONLY MODE</span>
+        <strong>Metadata only</strong>
         <span class="muted">
-          No standing access to tenant records or decrypted borrower payloads. Request a scoped JIT ticket for one workspace.
+          Request temporary access to one workspace to see details.
         </span>
       </div>
       <div class="sa-table-row-actions">
         <button type="button" class="sa-btn primary" @click="openModal('read_only')">
-          Request JIT Support (Read-Only)
+          Request JIT access
         </button>
         <button type="button" class="sa-btn danger" @click="openModal('break_glass')">
-          Emergency Break-Glass
+          Emergency break-glass
         </button>
       </div>
     </div>
@@ -61,9 +61,7 @@
       </RouterLink>
     </div>
 
-    <div v-if="modalMode" class="jit-modal-backdrop" role="dialog" aria-modal="true">
-      <div class="jit-modal">
-        <h3>{{ modalMode === 'break_glass' ? 'Invoke Emergency Break-Glass Access' : 'Request Read-Only JIT Support Ticket' }}</h3>
+    <PlatformDialog form class="jit-modal" v-if="modalMode" @close="!isSubmitting && closeModal()" :title="modalMode === 'break_glass' ? 'Invoke Emergency Break-Glass Access' : 'Request Read-Only JIT Support Ticket'">
         <p class="muted">
           {{
             modalMode === 'break_glass'
@@ -131,12 +129,12 @@
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </PlatformDialog>
   </section>
 </template>
 
 <script setup lang="ts">
+import PlatformDialog from "./superadmin/PlatformDialog.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import {
@@ -315,25 +313,6 @@ onUnmounted(() => {
 }
 .jit-workspace {
   margin: 0 0.5rem;
-}
-.jit-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  padding: 1rem;
-}
-.jit-modal {
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dbe3ec);
-  border-radius: 12px;
-  max-width: 520px;
-  width: 100%;
-  padding: 1.5rem;
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.25);
 }
 .jit-error-banner {
   display: flex;

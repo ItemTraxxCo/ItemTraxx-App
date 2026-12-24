@@ -147,13 +147,14 @@ test.describe("workspace model role surfaces", () => {
     await setWorkspaceAdminSession(page);
     await navigateApp(page, "/admin/items");
 
+    await page.getByRole("button", { name: "+ Add item",exact:true }).click();
     const all = page.getByRole("button", { name: "All Tenant Accounts" });
     const restricted = page.getByRole("button", { name: "Specific Tenant Accounts" });
     await expect(all).toHaveAttribute("aria-pressed", "false");
     await expect(restricted).toHaveAttribute("aria-pressed", "false");
     await page.getByPlaceholder("Item name").fill("Explicit choice item");
     await page.getByPlaceholder("Barcode", { exact: true }).fill("EXPLICIT-1");
-    await page.getByRole("button", { name: "Add item" }).click();
+    await page.getByRole("button", { name: "Add item",exact:true }).click();
     await expect(page.getByRole("alert").getByText("Choose All Tenant Accounts or select at least one specific account.", { exact: true })).toBeVisible();
   });
 
@@ -204,7 +205,8 @@ test.describe("workspace model role surfaces", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/tenant-accounts");
 
-    await expect(page.getByRole("heading", { name: "Tenant Accounts" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tenant accounts" })).toBeVisible();
+    await page.getByRole("row").filter({hasText:"desk@demo.test"}).click();
     const emailInput = page.getByRole("textbox", { name: "Email for Demo Tenant" });
     const saveEmail = page.getByRole("button", { name: "Save email" });
     await expect(emailInput).toHaveValue("desk@demo.test");

@@ -1,14 +1,18 @@
 <template>
-  <main class="page auth-security-page">
-    <button type="button" class="back-link" @click="router.back()">Back</button>
-    <header>
+  <component :is="compact ? 'div' : 'main'" class="page auth-security-page" :class="{ 'standalone-security manager': !embedded }">
+    <button v-if="!embedded" type="button" class="back-link" @click="router.back()"><Glyph name="back" /> Back</button>
+    <header v-if="!embedded">
       <h1>Account security</h1>
       <p>Manage the security methods attached to your ItemTraxx account.</p>
     </header>
 
-    <section class="card">
-      <h2>Sign-in email</h2>
-      <p>Current email: <strong data-session-replay-mask>{{ authState.email || "Unavailable" }}</strong></p>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Sign-in email<small data-session-replay-mask>{{ authState.email || "Unavailable" }}</small></span>
+        <span>Change email</span>
+      </summary>
+      <h2 v-else>Sign-in email</h2>
+      <p v-if="!compact">Current email: <strong data-session-replay-mask>{{ authState.email || "Unavailable" }}</strong></p>
       <p>We’ll send an approval link to your current address, then a verification link to the new address. The change takes effect after both addresses approve it.</p>
       <form class="email-change-form" @submit.prevent="requestEmailChange">
         <label>
@@ -19,12 +23,16 @@
           {{ isRequestingEmailChange ? "Sending…" : "Send approval link" }}
         </button>
       </form>
-    </section>
+    </component>
 
-    <section class="card">
-      <h2>Passkeys</h2>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Passkeys<small data-session-replay-mask>{{ passkeys.length + (passkeys.length === 1 ? " passkey" : " passkeys") }}</small></span>
+        <span>Manage passkeys</span>
+      </summary>
+      <h2 v-else>Passkeys</h2>
       <p>Use Face ID, Touch ID, Windows Hello, or a hardware security key.</p>
-      <label>Passkey name <input v-model="passkeyName" maxlength="80" placeholder="iCloud Keychain" /></label>
+      <label class="passkey-label">Passkey name <input v-model="passkeyName" maxlength="80" placeholder="iCloud Keychain" /></label>
       <label v-if="authState.role === 'super_admin'">
         Current password
         <input
@@ -43,16 +51,24 @@
       >Add passkey</button>
       <ul>
         <li v-for="passkey in passkeys" :key="passkey.id">
+          <small class="muted passkey-usage">Last used
+            <time v-if="passkey.lastUsedAt" :datetime="passkey.lastUsedAt">{{ new Date(passkey.lastUsedAt).toLocaleString() }}</time>
+            <span v-else>Not recorded</span>
+          </small>
           <input v-model="passkey.name" aria-label="Passkey name" />
           <button :disabled="busy" @click="renamePasskey(passkey)">Rename</button>
           <button :disabled="busy" @click="removePasskey(passkey.id)">Delete</button>
         </li>
       </ul>
       <p v-if="!passkeys.length" class="muted">No passkeys registered.</p>
-    </section>
+    </component>
 
-    <section class="card">
-      <h2>Authenticator app (TOTP)</h2>
+    <component :is="compact ? 'details' : 'section'" :class="compact ? 'security-row' : 'card'">
+      <summary v-if="compact">
+        <span>Authenticator app (TOTP)<small data-session-replay-mask>{{ twoFactorEnabled ? "Enabled" : "Not set up" }}</small></span>
+        <span>Manage authenticator</span>
+      </summary>
+      <h2 v-else>Authenticator app (TOTP)</h2>
       <label>Current password <input v-model="password" type="password" autocomplete="current-password" /></label>
       <button v-if="!twoFactorEnabled" :disabled="busy || !password" @click="beginTwoFactor">Set up authenticator</button>
       <template v-if="totpUri">
@@ -81,10 +97,10 @@
         <p>Each code works once. Store them somewhere secure.</p>
         <code v-for="code in backupCodes" :key="code" data-session-replay-mask>{{ code }}</code>
       </div>
-    </section>
+    </component>
 
-    <section class="card">
-      <h2>Sessions</h2>
+    <section v-if="!embedded" class="card">
+      <h2>Sessions and devices</h2>
       <p>Manage your active sessions and sign out of other devices.</p>
       <p v-if="isLoadingSessions" class="muted" role="status">Checking active sessions…</p>
       <p v-else-if="sessionLoadError" class="error" role="alert">{{ sessionLoadError }}</p>
@@ -99,11 +115,14 @@
 
     <p v-if="message" class="success" v-app-toast-message>{{ message }}</p>
     <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
-  </main>
+  </component>
 </template>
 
 <script setup lang="ts">
+const props=defineProps<{embedded?:boolean; compact?:boolean}>()
 import { onMounted, ref } from "vue";
+import "../components/manager/manager.css";
+import Glyph from "../components/manager/Glyph.vue";
 import QRCode from "qrcode";
 import { useRouter } from "vue-router";
 import { authClient } from "../auth/client";
@@ -117,7 +136,12 @@ import { listAccountSessions } from "../services/adminOpsService";
 import { toUserFacingErrorMessage } from "../services/appErrors";
 import { getAuthState } from "../store/authState";
 
-type PasskeyItem = { id: string; name?: string | null };
+type PasskeyItem = { id: string; name?: string | null; lastUsedAt?: string };
+const lastUsed = (value: unknown) => {
+  if (typeof value !== "string" && !(value instanceof Date)) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+};
 const passkeys = ref<PasskeyItem[]>([]);
 const passkeyName = ref("");
 const newEmail = ref("");
@@ -149,7 +173,9 @@ const load = async () => {
     authClient.passkey.listUserPasskeys(),
     authClient.getSession(),
   ]);
-  passkeys.value = (keys ?? []).map((key) => ({ id: key.id, name: key.name }));
+  passkeys.value = (keys ?? []).map((key) => ({
+    id: key.id, name: key.name, lastUsedAt: lastUsed("lastUsedAt" in key ? key.lastUsedAt : null),
+  }));
   twoFactorEnabled.value = Boolean((session?.user as { twoFactorEnabled?: boolean } | undefined)?.twoFactorEnabled);
 };
 const loadSessions = async () => {
@@ -244,10 +270,43 @@ const requestEmailChange = async () => {
 };
 onMounted(() => {
   void run(load);
-  void loadSessions();
+  if(!props.embedded)void loadSessions();
 });
 </script>
 
 <style scoped>
 .auth-security-page{max-width:58rem;margin:0 auto}.back-link{display:inline-block;margin-bottom:1rem}.card{margin:1rem 0;padding:1.25rem}.card label{display:grid;gap:.35rem;max-width:28rem;margin:.75rem 0}.card li{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}.backup-codes{display:grid;gap:.35rem;margin-top:1rem;padding:1rem;border:1px solid currentColor}.backup-codes code{user-select:all}
+
+.standalone-security.manager {
+  display: block;
+  width: 100%;
+  min-height: 100dvh;
+  padding: clamp(20px, 5vw, 54px) clamp(18px, 4vw, 42px);
+  margin: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.standalone-security header { padding-bottom: 22px; }
+.standalone-security h1 { font-size: 25px; letter-spacing: -.045em; margin: 0 0 8px; }
+.standalone-security h2 { font-size: 15px; margin: 0 0 10px; }
+.standalone-security p { color: var(--muted); margin: 8px 0 16px; }
+.standalone-security .card {
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 24px 0;
+  margin: 0;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.standalone-security .card label { font-size: 12px; font-weight: 500; }
+.standalone-security .card ul { padding: 0; }
+.auth-security-page li { flex-wrap: wrap; }
+.auth-security-page .passkey-usage { order: 1; width: 100%; }
+.standalone-security .card li input { flex: 1 1 170px; min-width: 0; }
+.standalone-security .card > button:first-of-type,
+.standalone-security form button { background: var(--text); color: var(--surface); }
+.standalone-security .back-link { display: inline-flex; gap: 6px; align-items: center; border: none; background: none; color: var(--muted); padding: 0; }
+.standalone-security code { overflow-wrap: anywhere; }
 </style>

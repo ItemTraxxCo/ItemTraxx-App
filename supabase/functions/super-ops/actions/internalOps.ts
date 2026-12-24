@@ -13,6 +13,15 @@ export const handleInternalOpsAction = async (
     const since24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000)
       .toISOString();
 
+    // Time the real PostgREST reads in this refresh, without extra probe queries.
+    const durationSamples: number[] = [];
+    async function measure<T>(query: PromiseLike<T>): Promise<T> {
+      const start = performance.now();
+      const result = await query;
+      durationSamples.push(performance.now() - start);
+      return result;
+    }
+
     const [
       recentLogsResult,
       queueRowsResult,
@@ -21,7 +30,7 @@ export const handleInternalOpsAction = async (
       auditRowsResult,
       customerLeadRowsResult,
     ] = await Promise.all([
-      adminClient
+      measure(adminClient
         .from("item_logs")
         .select(
           "workspace_id, action_type, action_time",
@@ -29,34 +38,34 @@ export const handleInternalOpsAction = async (
         .in("action_type", ["checkout", "return"])
         .gte("action_time", since24hIso)
         .order("action_time", { ascending: false })
-        .limit(400),
-      adminClient
+        .limit(400)),
+      measure(adminClient
         .from("async_jobs")
         .select("status, created_at")
         .order("created_at", { ascending: false })
-        .limit(500),
-      adminClient
+        .limit(500)),
+      measure(adminClient
         .from("sales_leads")
         .select("id, lead_state, stage, created_at")
         .order("created_at", { ascending: false })
-        .limit(500),
-      adminClient
+        .limit(500)),
+      measure(adminClient
         .from("app_runtime_config")
         .select("key, value")
-        .eq("key", "broadcast_message"),
-      adminClient
+        .eq("key", "broadcast_message")),
+      measure(adminClient
         .from("super_admin_audit_logs")
         .select(
           "id, actor_email, action_type, target_type, target_id, metadata, created_at",
         )
         .order("created_at", { ascending: false })
-        .limit(50),
-      adminClient
+        .limit(50)),
+      measure(adminClient
         .from("sales_leads")
         .select("id, lead_state, created_at, updated_at")
         .eq("lead_state", "converted_to_customer")
         .order("created_at", { ascending: false })
-        .limit(600),
+        .limit(600)),
     ]);
 
     if (recentLogsResult.error) {
@@ -166,6 +175,7 @@ export const handleInternalOpsAction = async (
       adminClient
         .from("workspaces")
         .select("id, name, status")
+        .is("archived_at", null)
         .order("name", { ascending: true })
         .limit(300),
     ]);
@@ -206,25 +216,12 @@ export const handleInternalOpsAction = async (
       created_at: string;
     }>;
 
-    const durationSamples = auditRows
-      .map((row) => {
-        const value = row.metadata?.duration_ms;
-        return typeof value === "number" && Number.isFinite(value)
-          ? value
-          : null;
-      })
-      .filter((value): value is number => value !== null)
-      .sort((a, b) => a - b);
-    const percentile = (values: number[], p: number) => {
-      if (values.length === 0) return null;
-      const idx = Math.min(
-        values.length - 1,
-        Math.max(0, Math.floor((values.length - 1) * p)),
-      );
-      return values[idx] ?? null;
-    };
-    const medianDuration = percentile(durationSamples, 0.5);
-    const p95Duration = percentile(durationSamples, 0.95);
+    durationSamples.sort((a, b) => a - b);
+    const middle = Math.floor(durationSamples.length / 2);
+    const medianDuration = durationSamples.length % 2
+      ? durationSamples[middle]
+      : (durationSamples[middle - 1] + durationSamples[middle]) / 2;
+    const p95Duration = durationSamples[Math.ceil(durationSamples.length * 0.95) - 1];
 
     const customerLeads = (customerLeadRowsResult.data ?? []) as Array<{
       id: string;
@@ -329,7 +326,7 @@ export const handleInternalOpsAction = async (
     let statusProbeMs: number | null = null;
     try {
       const { data: statusData } = await adminClient.functions.invoke(
-        "system-status",
+        "system-status", { method: "GET" },
       );
       if (statusData && typeof statusData === "object") {
         const durationMs = (statusData as Record<string, unknown>).duration_ms;
@@ -366,11 +363,11 @@ export const handleInternalOpsAction = async (
         type: "page",
         route: "/super-admin/customers",
       },
-      ...allWorkspaces.slice(0, 40).map((tenant) => ({
+      ...allWorkspaces.map((tenant) => ({
         id: `tenant_${tenant.id}`,
         label: tenant.name,
         type: "workspace",
-        route: "/super-admin/workspaces",
+        route: "/super-admin/workspaces?workspace=" + encodeURIComponent(tenant.id),
       })),
     ];
 
@@ -392,8 +389,8 @@ export const handleInternalOpsAction = async (
         lead_funnel: leadFunnel,
         traffic_by_hour: Array.from(trafficByHourMap.values()),
         sla: {
-          median_latency_ms: medianDuration ?? statusProbeMs,
-          p95_latency_ms: p95Duration ?? statusProbeMs,
+          median_latency_ms: medianDuration ?? null,
+          p95_latency_ms: p95Duration ?? null,
           error_rate_percent: queueTotal > 0
             ? Number(((queueSummary.failed / queueTotal) * 100).toFixed(2))
             : 0,

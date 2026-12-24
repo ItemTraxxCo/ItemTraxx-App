@@ -1,11 +1,12 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { layoutPatch, updatePayload } from './adminPayload.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.1';
 import { getExternalAuthUser } from '../_shared/externalAuth.ts';
 import { resolveCorsHeaders } from '../_shared/cors.ts';
 import { requireTrustedEdgeIngress } from '../_shared/trustedIngress.ts';
 import { validateAccountDeviceSession } from '../_shared/accountSessions.ts';
 import { resolveWorkspaceAccess } from '../_shared/workspaceAccess.ts';
 import { isKillSwitchWriteBlocked } from '../_shared/killSwitch.ts';
-import { readJsonBody } from '../_shared/requestBody.ts';
+import { readBoundedBodyBytes } from '../_shared/requestBody.ts';
 import { asRecord, optionalText, requireText, requireUuid, ValidationError } from '../_shared/validation.ts';
 import { resolveRateLimitResult } from '../_shared/preloginGuards.ts';
 import { callGateway } from './gateway.ts';
@@ -61,7 +62,15 @@ export function createBrokerHandler(overrides: Partial<Dependencies> = {}) {
     if (profileError || !profile?.workspace_id || profile.is_active === false || !['workspace_admin', 'individual_account', 'tenant_account'].includes(profile.role)) return reply(403, { error: 'Access denied' });
     const { data: workspace, error: workspaceError } = await user.from('workspaces').select('status').eq('id', profile.workspace_id).single();
     if (!resolveWorkspaceAccess(workspace, workspaceError).allowed) return reply(403, { error: 'Access denied' });
-    const body = asRecord(await readJsonBody(req, 48 * 1024));
+    const bytes = await readBoundedBodyBytes(req, 900000);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new ValidationError('Invalid request');
+    }
+    const body = asRecord(raw);
+    if (body.action !== 'updates_post' && bytes.byteLength > 48 * 1024) return reply(413, { error: 'Request too large' });
     const tenantDirectory = profile.role === 'tenant_account';
     if (tenantDirectory && (!['list', 'mode'].includes(String(body.action)) || body.archived === true)) return reply(403, { error: 'Access denied' });
     const deviceId = optionalText(body.device_id, { maxLen: 128 });
@@ -74,6 +83,27 @@ export function createBrokerHandler(overrides: Partial<Dependencies> = {}) {
     if (failure) return failure;
     if (!limit?.allowed) return reply(429, { error: 'Rate limit exceeded', retry_after_seconds: limit?.retry_after_seconds ?? null });
     const workspaceId = profile.workspace_id;
+    if (body.action === 'layout_get' || body.action === 'layout_save') {
+      const owner = { workspace_id: workspaceId, profile_id: session.user.id };
+      const table = admin.from('admin_layouts');
+      const result = body.action === 'layout_get'
+        ? await table.select('collapsed,shortcuts').match(owner).maybeSingle()
+        : await table.upsert({ ...owner, ...layoutPatch(body) }).select('collapsed,shortcuts').single();
+      if (result.error) throw new Error('Layout unavailable');
+      return reply(200, { data: result.data ?? {} });
+    }
+    if (body.action === 'updates_list' || body.action === 'updates_post') {
+      const itemId = requireUuid(body.item_id).toLowerCase();
+      const [item, policy] = await Promise.all([
+        user.from('items').select('id').eq('id', itemId).eq('workspace_id', workspaceId).is('deleted_at', null).maybeSingle(),
+        admin.from('workspace_policies').select('feature_flags').eq('workspace_id', workspaceId).maybeSingle(),
+      ]);
+      if (item.error || !item.data || policy.error || policy.data?.feature_flags?.enable_status_tracking === false)
+        return reply(403, { error: 'Item unavailable' });
+      const payload = updatePayload(body, session.user.email || 'Workspace member');
+      const result = await deps.callGateway('item-updates', { workspace_id: workspaceId, item_id: itemId, ...payload }, gatewaySecret);
+      return reply(200, { data: result });
+    }
     if (body.action === 'mode') {
       const enabled = await borrowerEncryptionEnabled(admin, workspaceId, deps.getEnv('ITX_ENCRYPTED_BORROWERS_LOCAL') === 'true');
       return reply(200, { data: { encrypted: enabled } });

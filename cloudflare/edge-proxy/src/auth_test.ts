@@ -17,6 +17,8 @@ import {
   organizationLogoObjectPath,
   resolveSsoActor,
   sanitizeSsoProvider,
+  canConfigureSso,
+  summarizeSso,
 } from "./auth.ts";
 
 Deno.test("Better Auth member-management routes are closed to workspace actors", () => {
@@ -899,4 +901,28 @@ Deno.test("resolves the SSO workspace without relying on a renamed foreign-key c
   assertEquals(queries[0].selection, "id,role,workspace_id");
   assertEquals(queries[1].selection, "better_auth_organization_id,status,archived_at");
   assertEquals(queries[1].filters, [["id", "workspace-1"]]);
+});
+
+Deno.test("only scoped workspace admins can configure SSO", () => {
+  for (const role of ["super_admin", "tenant_user", "workspace_admin"]) {
+    assertEquals(canConfigureSso({ role, organizationId: "a" }), role === "workspace_admin");
+    assertEquals(canConfigureSso({ role, organizationId: null }), false);
+  }
+});
+
+Deno.test("SSO oversight groups configured workspaces and exposes only summary fields", () => {
+  const provider = {
+    organizationId: "a", protocol: "SAML 2.0" as const, domainVerified: true, domain: "private.example",
+    samlConfig: '{"cert":"private"}', oidcConfig: null, issuer: "sensitive",
+  };
+  assertEquals(summarizeSso([
+    { id: "w0", name: "School", better_auth_organization_id: "a" },
+    { id: "w1", name: "Empty", better_auth_organization_id: "b" },
+    { id: "w2", name: "Unlinked", better_auth_organization_id: null },
+  ], [
+    provider, { ...provider, organizationId: null }, { ...provider, organizationId: "archived" },
+    { ...provider, protocol: "OpenID Connect", domainVerified: false },
+  ]), [{ id: "w0", name: "School", connections: [
+    { protocol: "SAML 2.0", verified: true }, { protocol: "OpenID Connect", verified: false },
+  ] }]);
 });

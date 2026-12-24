@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { clearAuthState, getAuthState, setAuthStateFromBackend, setWorkspaceContext } from '../../../store/authState';
 const { active, archived } = vi.hoisted(() => ({ active: vi.fn(), archived: vi.fn() }));
-vi.mock('vue-router', () => ({ RouterLink: { template: '<a><slot /></a>' } }));
+vi.mock('vue-router', () => ({ useRoute:()=>({query:{}}),useRouter:()=>({}),RouterLink: { template: '<a><slot /></a>' } }));
 vi.mock('../../../services/borrowerService', () => ({ fetchBorrowers: active, fetchDeletedBorrowers: archived, fetchBorrowerAccessGrants: vi.fn(), fetchBorrowerDetails: vi.fn(), createBorrower: vi.fn(), deleteBorrower: vi.fn(), restoreBorrower: vi.fn(), updateBorrowerAccess: vi.fn() }));
 vi.mock('../../../services/workspaceAdminManageService', () => ({ listTenantAccounts: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../../services/exportService', () => ({ exportRowsToCsv: vi.fn(), exportRowsToPdf: vi.fn() }));

@@ -972,7 +972,46 @@ test.describe("prepared offline checkout workflow contract", () => {
     await expect(page.getByText("You're offline. Keep this tab open—do not refresh, close it, log out, or clear browser data until you reconnect.")).toBeVisible();
   });
 
-  test("uses the checkout status bar instead of the Offline Queue toast when buffering an offline checkout", async ({ page, context }) => {
+  test("large offline download warning can be cancelled without losing checkout input", async ({ page }) => {
+    await mockSystemStatus(page);
+    await page.evaluate(() => {
+      localStorage.setItem("itemtraxx:onboarding:v1:tenant_account", new Date().toISOString());
+    });
+    await setTenantAccountSession(page, "workspace-e2e");
+    await navigateApp(page, "/checkout");
+    const consent = page.getByRole("button", { name: "Essential only" });
+    if (await consent.isVisible()) await consent.click();
+    await expect(page.getByRole("alertdialog", { name: "Download offline pack?" })).toBeVisible();
+    const field = page.getByRole("textbox", { name: "Borrower ID" });
+    await field.fill("STU-100");
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("itemtraxx:offline-pack-large-warning", {
+        detail: { totalRecords: 3200, itemCount: 3000, borrowerCount: 200, maxRecords: 10000, maxBytes: 1048576 },
+      }));
+    });
+    const warning = page.getByRole("alertdialog", { name: "Your inventory and borrower list are large." });
+    await expect(warning.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(warning).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("STU-100");
+  });
+
+  test("shows the offline notice above checkout and confirms a queued transaction after reconnecting", async ({ page, context }) => {
+    const pack = workflowPack({ profileId: "user-e2e-tenant" });
+    let syncs = 0;
+    await page.route(/\/functions(?:\/v1)?\/offline-checkout(?:\?.*)?$/, async route => {
+      if (await fulfillOfflinePackRequest(route, pack)) return;
+      const body = route.request().postDataJSON();
+      expect(body.action).toBe("sync");
+      expect(body.operations).toMatchObject([{ items: [{ barcode: "ITEM-1", intent: "checkout" }] }]);
+      syncs += 1;
+      await route.fulfill({ json: { data: { operations: [{
+        operation_id: body.operations[0].operation_id,
+        status: "synced",
+        item_results: [{ item_id: "item-1", barcode: "ITEM-1", status: "synced" }],
+      }] } } });
+    });
     await mockSystemStatus(page);
     await page.evaluate(() => {
       window.localStorage.setItem("itemtraxx-device-id", "device-e2e");
@@ -984,22 +1023,49 @@ test.describe("prepared offline checkout workflow contract", () => {
         offlineCheckoutWorkflow: { writePack: (pack: unknown) => Promise<void> };
       }).offlineCheckoutWorkflow;
       await workflow.writePack(pack);
-    }, workflowPack({ profileId: "user-e2e-tenant" }));
+    }, pack);
     await navigateApp(page, "/checkout");
     const consentButton = page.getByRole("button", { name: "Essential only" });
-    if (await consentButton.isVisible()) await consentButton.click();
+    const offer = page.getByRole("alertdialog", { name: "Download offline pack?" });
+    await expect(consentButton).toBeVisible();
+    await expect(offer).toHaveCount(0);
+    await consentButton.click({ timeout: 2000 });
+    await expect(offer).toBeVisible();
+    const synced = page.getByText("Offline queue synced", { exact: true });
+    await expect(synced).toHaveCount(0);
     await context.setOffline(true);
+    const notice = page.getByRole("region", { name: "Checkout and offline status" });
+    await expect(notice).toContainText("Offline checkout active");
+    await expect(offer).toHaveCount(0);
+    const heading = page.getByRole("heading", { name: "Checkout and return" });
+    expect(await notice.evaluate(el => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(await heading.evaluate(el => el.getBoundingClientRect().top));
+    await expect(notice.getByRole("button", { name: "Sync now" })).toBeVisible();
 
-    await page.getByPlaceholder("Enter borrower ID").fill("STU-100");
+    await page.getByRole("textbox", { name: "Borrower ID" }).fill("STU-100");
     await page.getByRole("button", { name: "Load borrower" }).click();
     await expect(page.getByText("Maya Chen")).toBeVisible();
-    await page.getByPlaceholder("Scan or enter barcode").fill("ITEM-1");
+    const barcode = page.getByRole("textbox", { name: "Item barcode" });
+    await expect(page.locator(".checkout-page .bones i").first()).toBeVisible();
+    await expect(barcode).toBeDisabled();
+    await expect(barcode).toBeFocused();
+    await expect(page.locator(".checkout-page .bones")).toHaveCount(0);
+    await barcode.fill("ITEM-1");
     await page.getByRole("button", { name: "Add barcode" }).click();
     await page.getByRole("button", { name: "Complete transaction" }).click();
 
     await expect(page.getByRole("region", { name: "Checkout and offline status" })).toBeVisible();
+    await expect(page.getByText("Transaction saved for sync.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download transaction receipt" })).toHaveCount(0);
     await expect(page.locator(".toast-bottom-left")).toHaveCount(0);
     await expect(page.getByText("Transaction processing...")).toHaveCount(0);
+    await expect(notice).toContainText("1 pending");
+    await expect(synced).toHaveCount(0);
+    expect(syncs).toBe(0);
+    await context.setOffline(false);
+    await expect(synced).toBeVisible({ timeout: 10_000 });
+    await expect(notice).toHaveCount(0);
+    expect(syncs).toBe(1);
   });
 
   test("shows legacy review records without payload details and discards only the selected record", async ({ page }) => {
@@ -1100,65 +1166,75 @@ test.describe("prepared offline checkout workflow contract", () => {
     expect(prepareAttempts).toBe(2);
   });
 
-  test("uses the checkout status bar for sync progress and completion", async ({ page }) => {
-    await mockSystemStatus(page);
-    await page.evaluate(async ({ pack, entry }) => {
-      window.localStorage.setItem("itemtraxx-device-id", "device-e2e");
-      window.__itemtraxxTest?.setTenantAccountSession("workspace-e2e");
-      const workflow = (window.__itemtraxxTest as typeof window.__itemtraxxTest & {
-        offlineCheckoutWorkflow: {
-          writePack: (pack: unknown) => Promise<void>;
-          writeLedger: (entries: unknown[]) => Promise<void>;
-        };
-      }).offlineCheckoutWorkflow;
-      await workflow.writePack(pack);
-      await workflow.writeLedger([entry]);
-    }, {
-      pack: {
-        ...workflowPack({ profileId: "user-e2e-tenant" }),
-        prepared_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      },
-      entry: workflowEntry("user-e2e-tenant"),
-    });
-    let syncAttempts = 0;
-    await page.route(/\/functions(?:\/v1)?\/offline-checkout(?:\?.*)?$/, async (route) => {
-      const body = route.request().postDataJSON() as { action?: string };
-      if (body.action === "prepare_pack") {
+  for (const status of ["synced", "needs_review"] as const) {
+    test(`automatic checkout sync reports ${status} after processing the queue`, async ({ page }) => {
+      await mockSystemStatus(page);
+      await page.evaluate(async ({ pack, entry }) => {
+        window.localStorage.setItem("itemtraxx-device-id", "device-e2e");
+        window.localStorage.setItem("itemtraxx:onboarding:v1:tenant_account", new Date().toISOString());
+        window.__itemtraxxTest?.setTenantAccountSession("workspace-e2e");
+        const workflow = (window.__itemtraxxTest as typeof window.__itemtraxxTest & {
+          offlineCheckoutWorkflow: {
+            writePack: (pack: unknown) => Promise<void>;
+            writeLedger: (entries: unknown[]) => Promise<void>;
+          };
+        }).offlineCheckoutWorkflow;
+        await workflow.writePack(pack);
+        await workflow.writeLedger([entry]);
+      }, {
+        pack: {
+          ...workflowPack({ profileId: "user-e2e-tenant" }),
+          prepared_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+        entry: workflowEntry("user-e2e-tenant"),
+      });
+      let syncAttempts = 0;
+      await page.route(/\/functions(?:\/v1)?\/offline-checkout(?:\?.*)?$/, async (route) => {
+        const body = route.request().postDataJSON() as { action?: string };
+        if (body.action === "prepare_pack") {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ data: { ...workflowPack({ profileId: "user-e2e-tenant" }), prepared_at: new Date().toISOString() } }),
+          });
+          return;
+        }
+        expect(body.action).toBe("sync");
+        syncAttempts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 500));
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ data: { ...workflowPack({ profileId: "user-e2e-tenant" }), prepared_at: new Date().toISOString() } }),
+          body: JSON.stringify({
+            data: {
+              operations: [{
+                operation_id: "op-workflow-e2e",
+                status,
+                item_results: [{ item_id: "item-1", barcode: "ITEM-1", status }],
+              }],
+            },
+          }),
         });
-        return;
-      }
-      expect(body.action).toBe("sync");
-      syncAttempts += 1;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: {
-            operations: [{
-              operation_id: "op-workflow-e2e",
-              status: "synced",
-              item_results: [{ item_id: "item-1", barcode: "ITEM-1", status: "synced" }],
-            }],
-          },
-        }),
       });
-    });
-    await navigateApp(page, "/checkout");
+      await navigateApp(page, "/checkout");
 
-    const offlineStatus = page.getByRole("region", { name: "Checkout and offline status" });
-    await expect(offlineStatus).toBeVisible();
-    await expect(offlineStatus).toContainText(/Offline transactions pending|Syncing offline transactions/);
-    await expect(page.locator(".toast-bottom-left")).toHaveCount(0);
-    await expect(page.getByText("Syncing offline queue")).toHaveCount(0);
-    await expect.poll(() => syncAttempts).toBeGreaterThanOrEqual(1);
-    await expect(offlineStatus).toHaveCount(0);
-  });
+      const offlineStatus = page.getByRole("region", { name: "Checkout and offline status" });
+      await expect(offlineStatus).toBeVisible();
+      await expect(offlineStatus).toContainText(/Offline transactions pending|Syncing offline transactions/);
+      await expect(page.locator(".toast-bottom-left")).toHaveCount(0);
+      await expect(page.getByText("Syncing offline queue")).toHaveCount(0);
+      await expect.poll(() => syncAttempts).toBeGreaterThanOrEqual(1);
+      const confirmation = page.getByText("Offline queue synced", { exact: true });
+      if (status === "synced") {
+        await expect(offlineStatus).toHaveCount(0);
+        await expect(confirmation).toBeVisible();
+      } else {
+        await expect(offlineStatus).toContainText("Offline sync needs review");
+        await expect(confirmation).toHaveCount(0);
+      }
+    });
+  }
 
   test("lets an operator manually retry a pending sync from the checkout status bar", async ({ page, baseURL }) => {
     await seedCookieConsent(page, baseURL);
@@ -1291,9 +1367,34 @@ test.describe("prepared offline checkout workflow contract", () => {
     await offlinePrompt.getByRole("button", { name: "Not now" }).click();
     await context.setOffline(true);
     await page.getByPlaceholder("Scan or enter barcode").fill("ITEM-1");
-    await page.getByRole("button", { name: "Add item" }).click();
+    await page.getByRole("button", { name: "Add barcode" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "ITEM-1" })).toBeVisible();
-    await page.getByRole("button", { name: "Complete Quick Return" }).click();
+    await page.getByRole("listitem").filter({ hasText: "ITEM-1" }).getByRole("button", { name: "Remove" }).click();
+    const undo = page.locator(".app-toast-outlet").getByRole("button", { name: "Undo" });
+    await expect(undo).toHaveCSS("gap", "10px");
+    await expect(page.locator(".app-toast-outlet")).toHaveCSS("zoom", "0.9");
+    await expect(page.locator(".app-toast-outlet")).toContainText("· ITEM-1");
+    const field = page.getByPlaceholder("Scan or enter barcode");
+    const shortcut = (await undo.getAttribute("aria-keyshortcuts"))!;
+    await field.pressSequentially("X");
+    await field.press(shortcut);
+    await expect(field).toHaveValue("");
+    await expect(undo).toBeVisible();
+    await field.press(shortcut);
+    const queued = page.getByRole("listitem").filter({ hasText: "ITEM-1" });
+    await expect(queued).toBeVisible();
+    await page.setViewportSize({width:390, height:844});
+    await queued.getByRole("button", {name:"Remove"}).click();
+    await expect(page.locator(".app-toast-outlet")).toHaveCSS("zoom", "1");
+    await expect(page.locator(".toast:visible")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Checkout and offline status" })).toBeVisible();
+    await undo.hover();
+    await expect(undo).toHaveCSS("transform", "none");
+    await expect(page.locator(".app-toast-outlet")).toHaveCSS("animation-play-state", "running, paused");
+    await undo.click();
+    await expect(queued).toBeVisible();
+    const complete = page.getByRole("button", { name: "Complete quick return" });
+    await complete.press((await complete.getAttribute("aria-keyshortcuts"))!);
     await expect(page.locator(".admin-section-card p.success")).toContainText(/1 item\(s\) are saved and will sync when you reconnect/);
     await expect.poll(async () => page.evaluate(async () => {
       const workflow = (window.__itemtraxxTest as typeof window.__itemtraxxTest & {

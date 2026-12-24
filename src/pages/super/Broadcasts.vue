@@ -1,30 +1,74 @@
 <template>
   <main class="page">
-    <div class="page-nav">
-      <RouterLink to="/super-admin" class="sa-back-link">&larr; Back to Control Center</RouterLink>
-      <div class="page-nav-quick">
-        <RouterLink to="/super-admin/workspaces" class="sa-btn">Workspaces</RouterLink>
-        <RouterLink to="/super-admin/admins" class="sa-btn">Tenant Admins</RouterLink>
-        <RouterLink to="/super-admin/items" class="sa-btn">All Items</RouterLink>
-        <RouterLink to="/super-admin/borrowers" class="sa-btn">All Borrowers</RouterLink>
-        <RouterLink to="/super-admin/logs" class="sa-btn">All Logs</RouterLink>
-        <RouterLink to="/super-admin/sales-leads" class="sa-btn">Sales Leads</RouterLink>
-        <RouterLink to="/super-admin/customers" class="sa-btn">Customers</RouterLink>
-      </div>
-    </div>
-
     <div class="sa-toolbar">
       <div>
         <h1 class="sa-toolbar-title">Broadcasts</h1>
         <p class="sa-toolbar-sub">Push a message banner to all users until they dismiss it.</p>
       </div>
+      <button class="button-primary" :disabled="pending || loadFailed" @click="compose = 'broadcast'">
+        {{ published ? "Edit broadcast" : "New broadcast" }}
+      </button>
     </div>
 
-    <section class="sa-panel">
-      <h2>Broadcast Message</h2>
-      <form class="form" @submit.prevent="saveBroadcast">
+    <div v-if="loadFailed" role="alert">Couldn’t load broadcasts. <button @click="reload">Retry</button></div>
+    <LoadingRows v-else-if="pending" />
+    <template v-else>
+      <section class="sep">
+        <div class="section-title">
+          <h2>Broadcast message</h2>
+          <span class="status"
+            ><i class="dot" :class="publishedEnabled ? 'green' : ''" />{{ publishedEnabled ? "Enabled" : "Disabled" }}</span
+          >
+        </div>
+        <p>{{ published || "No broadcast message." }}</p>
+        <p class="muted" v-if="lastUpdated">
+          {{ publishedEnabled ? "Enabled" : "Disabled" }} · {{ publishedLevel }} · {{ formatDateTime(lastUpdated) }}
+        </p>
+      </section>
+      <section class="sep">
+        <div class="section-title">
+          <h2>Tenant notifications</h2>
+          <div class="row">
+            <button v-if="activeUpdates.length > 1" class="quiet" :disabled="isSaving" @click="archiveTarget = 'all'">Archive all</button>
+            <button class="button-primary" :disabled="isSaving" @click="openUpdate()">Publish update</button>
+          </div>
+        </div>
+        <div class="line" v-for="entry in activeUpdates" :key="String(entry.id)">
+          <span class="text"
+            ><b>{{ entry.title }}</b
+            ><small>{{ entry.message }}</small></span
+          >
+          <button class="quiet" :disabled="isSaving" @click="openUpdate(entry)">Edit</button>
+          <button class="quiet" :disabled="isSaving" @click="archiveTarget = entry">Archive</button>
+        </div>
+        <p v-if="!activeUpdates.length" class="muted">No active updates.</p>
+        <details v-if="archivedUpdates.length">
+          <summary>Archived updates ({{ archivedUpdates.length }})</summary>
+          <div v-for="entry in archivedUpdates" :key="String(entry.id)" class="line">
+            <span class="text"><b>{{ entry.title }}</b><small>{{ entry.message }}</small></span>
+            <button class="quiet" :disabled="isSaving" @click="openUpdate(entry)">Edit</button>
+          </div>
+        </details>
+      </section>
+    </template>
+    <PlatformDialog v-if="archiveTarget" :title="archiveTarget === 'all' ? 'Archive all notifications?' : 'Archive notification?'" @close="archiveTarget = null">
+      <p v-if="archiveTarget === 'all'">All active updates will move to the archive.</p>
+      <p v-else>“{{ archiveTarget.title }}” will no longer appear in tenant notifications.</p>
+      <template #actions>
+        <button @click="archiveTarget = null">Cancel</button>
+        <button class="sa-btn primary" :disabled="isSaving" @click="archiveUpdate">Archive</button>
+      </template>
+    </PlatformDialog>
+    <PlatformDialog
+      form
+      v-if="!pending && !loadFailed && compose === 'broadcast'"
+      title="Broadcast message"
+      @close="cancelBroadcast"
+    >
+      <p class="muted">Shown to all signed-in users until dismissed.</p>
+      <form class="broadcast-editor" @submit.prevent="saveBroadcast">
         <label>
-          Message
+          Message · 500 characters maximum
           <textarea
             v-model="message"
             rows="4"
@@ -32,32 +76,41 @@
             placeholder="System maintenance starts at 9 PM ET."
           />
         </label>
-        <label>
-          Severity
-          <select v-model="level">
-            <option value="info">info</option>
-            <option value="warning">warning</option>
-            <option value="critical">critical</option>
-          </select>
-        </label>
-        <label>
-          Enabled
-          <select v-model="enabled">
-            <option :value="true">true</option>
-            <option :value="false">false</option>
-          </select>
-        </label>
+        <div class="pair">
+          <label>
+            Severity
+            <select v-model="level">
+              <option value="info">Info</option>
+              <option value="warning">Warning</option>
+              <option value="critical">Critical</option>
+            </select>
+          </label>
+          <label>
+            Status
+            <select v-model="enabled">
+              <option :value="true">Enabled</option>
+              <option :value="false">Disabled</option>
+            </select>
+          </label>
+        </div>
         <div class="panel-actions">
-          <button type="submit" class="sa-btn primary" :disabled="isSaving">Save Broadcast</button>
-          <button type="button" class="sa-btn" :disabled="isSaving" @click="clearBroadcast">Disable Broadcast</button>
+          <button v-if="published" type="button" class="sa-btn" :disabled="isSaving" @click="clearBroadcast">
+            Disable broadcast
+          </button>
+          <button type="button" @click="cancelBroadcast">Cancel <kbd>Esc</kbd></button>
+          <button type="submit" class="sa-btn primary" :disabled="isSaving">Save broadcast</button>
         </div>
       </form>
       <p class="form-meta" v-if="lastUpdated">Last updated: {{ formatDateTime(lastUpdated) }}</p>
-    </section>
+    </PlatformDialog>
 
-    <section class="sa-panel">
-      <h2>Tenant Notification Update</h2>
-      <form class="form" @submit.prevent="saveWorkspaceUpdate">
+    <PlatformDialog
+      form
+      v-if="!pending && !loadFailed && compose === 'update'"
+      :title="editing ? 'Edit notification' : 'Tenant Notification Update'"
+      @close="compose = ''"
+    >
+      <form novalidate class="form" @submit.prevent="saveWorkspaceUpdate">
         <label>
           Title
           <input v-model="updateTitle" type="text" maxlength="80" placeholder="What changed?" />
@@ -74,9 +127,9 @@
         <label>
           Severity
           <select v-model="updateLevel">
-            <option value="info">info</option>
-            <option value="warning">warning</option>
-            <option value="critical">critical</option>
+            <option value="info">Info</option>
+            <option value="warning">Warning</option>
+            <option value="critical">Critical</option>
           </select>
         </label>
         <label>
@@ -84,15 +137,17 @@
           <input v-model="updateLinkUrl" type="url" placeholder="https://status.itemtraxx.com/" />
         </label>
         <div class="panel-actions">
-          <button type="submit" class="sa-btn primary" :disabled="isSaving">Publish Update</button>
-          <button type="button" class="sa-btn" :disabled="isSaving" @click="clearWorkspaceUpdates">Clear Updates</button>
+          <button type="submit" class="sa-btn primary" :disabled="isSaving">{{ editing ? 'Save changes' : 'Publish Update' }}</button>
+          <button type="button" class="sa-btn" :disabled="isSaving" @click="compose = ''">
+            Cancel
+          </button>
         </div>
       </form>
       <p class="form-meta">
         {{ activeUpdates.length }} active update{{ activeUpdates.length === 1 ? "" : "s" }} (newest
-        {{ MAX_WORKSPACE_UPDATES }} are kept; publishing adds to the list).
+        {{ MAX_WORKSPACE_UPDATES }} stay active, older updates move to the archive).
       </p>
-    </section>
+    </PlatformDialog>
 
     <div v-if="toastMessage" class="toast">
       <div class="toast-title">{{ toastTitle }}</div>
@@ -102,14 +157,32 @@
 </template>
 
 <script setup lang="ts">
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
+import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+const compose = ref(new URLSearchParams(location.search).has("create") ? "broadcast" : "");
+const pending = ref(true);
+const loadFailed = ref(false);
+const published = ref("");
 import { onMounted, onUnmounted, ref } from "vue";
-import { RouterLink } from "vue-router";
 import { getControlCenter, setRuntimeConfig } from "../../services/superOps/controlCenter";
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 
 const message = ref("");
 const level = ref<"info" | "warning" | "critical">("info");
 const enabled = ref(true);
+const publishedLevel = ref(level.value);
+const publishedEnabled = ref(false);
+function rememberBroadcast() {
+  published.value = message.value;
+  publishedLevel.value = level.value;
+  publishedEnabled.value = enabled.value;
+}
+function cancelBroadcast() {
+  message.value = published.value;
+  level.value = publishedLevel.value;
+  enabled.value = publishedEnabled.value;
+  compose.value = "";
+}
 const isSaving = ref(false);
 const lastUpdated = ref("");
 const toastTitle = ref("");
@@ -120,6 +193,27 @@ const updateLevel = ref<"info" | "warning" | "critical">("info");
 const updateLinkUrl = ref("");
 const MAX_WORKSPACE_UPDATES = 5;
 const activeUpdates = ref<Array<Record<string, unknown>>>([]);
+type Notice = Record<string, unknown>;
+const editing = ref<Notice | null>(null);
+const archiveTarget = ref<Notice | "all" | null>(null);
+const archivedUpdates = ref<Notice[]>([]);
+function openUpdate(entry: Notice | null = null) {
+  editing.value = entry;
+  updateTitle.value = String(entry?.title ?? "");
+  updateMessage.value = String(entry?.message ?? "");
+  updateLinkUrl.value = String(entry?.link_url ?? "");
+  updateLevel.value = entry?.level === "warning" || entry?.level === "critical" ? entry.level : "info";
+  compose.value = "update";
+}
+async function persistUpdates(items: Notice[], archived: Notice[]) {
+  const value = {enabled: items.length > 0, items, archived, updated_at: new Date().toISOString()};
+  if (new TextEncoder().encode(JSON.stringify(value)).length > 25000) {
+    throw new Error("Notification archive is full. No changes were saved.");
+  }
+  await setRuntimeConfig({key: "workspace_updates", value});
+  activeUpdates.value = items;
+  archivedUpdates.value = archived;
+}
 let toastTimer: number | null = null;
 
 const showToast = (title: string, body: string) => {
@@ -146,18 +240,17 @@ const loadCurrent = async () => {
     const data = await getControlCenter();
     const raw = (data.runtime_config?.broadcast_message ?? {}) as Record<string, unknown>;
     message.value = typeof raw.message === "string" ? raw.message : "";
-    level.value =
-      raw.level === "warning" || raw.level === "critical" ? raw.level : "info";
+    level.value = raw.level === "warning" || raw.level === "critical" ? raw.level : "info";
     enabled.value = raw.enabled === true;
     lastUpdated.value = typeof raw.updated_at === "string" ? raw.updated_at : "";
     const rawUpdates = (data.runtime_config?.workspace_updates ?? {}) as Record<string, unknown>;
+    archivedUpdates.value = Array.isArray(rawUpdates.archived) ? rawUpdates.archived.filter(item => item && typeof item === "object") : [];
     activeUpdates.value =
       rawUpdates.enabled !== false && Array.isArray(rawUpdates.items)
-        ? rawUpdates.items.filter(
-            (item): item is Record<string, unknown> => !!item && typeof item === "object"
-          )
+        ? rawUpdates.items.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
         : [];
   } catch (err) {
+    loadFailed.value = true;
     showToast("Load failed", toUserFacingErrorMessage(err, "Unable to load broadcast settings."));
   }
 };
@@ -180,6 +273,8 @@ const saveBroadcast = async () => {
         updated_at: nowIso,
       },
     });
+    compose.value = "";
+    rememberBroadcast();
     lastUpdated.value = nowIso;
     showToast("Saved", "Broadcast settings updated.");
   } catch (err) {
@@ -205,6 +300,8 @@ const clearBroadcast = async () => {
     enabled.value = false;
     message.value = "";
     level.value = "info";
+    compose.value = "";
+    rememberBroadcast();
     lastUpdated.value = nowIso;
     showToast("Disabled", "Broadcast disabled.");
   } catch (err) {
@@ -228,29 +325,22 @@ const saveWorkspaceUpdate = async () => {
   isSaving.value = true;
   try {
     const nowIso = new Date().toISOString();
-    // Prepend instead of replacing so earlier updates stay visible to
-    // workspaces until they age out of the list or are cleared.
-    const items = [
-      {
-        id: crypto.randomUUID(),
-        title: updateTitle.value.trim() || "Product update",
-        message: updateMessage.value.trim(),
-        level: updateLevel.value,
-        link_url: linkUrl || null,
-        created_at: nowIso,
-      },
-      ...activeUpdates.value,
-    ].slice(0, MAX_WORKSPACE_UPDATES);
-    await setRuntimeConfig({
-      key: "workspace_updates",
-      value: {
-        enabled: true,
-        items,
-        updated_at: nowIso,
-      },
-    });
-    activeUpdates.value = items;
-    showToast("Published", "Tenant notification update published.");
+    const fields = {
+      title: updateTitle.value.trim() || "Product update",
+      message: updateMessage.value.trim(),
+      level: updateLevel.value,
+      link_url: linkUrl || null,
+    };
+    if (editing.value) {
+      const replace = (entry: Notice) => entry === editing.value ? {...entry, ...fields} : entry;
+      await persistUpdates(activeUpdates.value.map(replace), archivedUpdates.value.map(replace));
+      showToast("Saved", "Notification updated.");
+    } else {
+      const items = [{...fields, id: crypto.randomUUID(), created_at: nowIso}, ...activeUpdates.value];
+      await persistUpdates(items.slice(0, MAX_WORKSPACE_UPDATES), [...items.slice(MAX_WORKSPACE_UPDATES), ...archivedUpdates.value]);
+      showToast("Published", "Tenant notification update published.");
+    }
+    compose.value = "";
     updateTitle.value = "";
     updateMessage.value = "";
     updateLevel.value = "info";
@@ -262,29 +352,31 @@ const saveWorkspaceUpdate = async () => {
   }
 };
 
-const clearWorkspaceUpdates = async () => {
+async function archiveUpdate() {
+  const entry = archiveTarget.value;
+  if (!entry || isSaving.value) return;
   isSaving.value = true;
   try {
-    await setRuntimeConfig({
-      key: "workspace_updates",
-      value: {
-        enabled: false,
-        items: [],
-        updated_at: new Date().toISOString(),
-      },
-    });
-    activeUpdates.value = [];
-    showToast("Cleared", "Tenant notification updates cleared.");
+    const moving = entry === "all" ? activeUpdates.value : [entry];
+    await persistUpdates(activeUpdates.value.filter(item => !moving.includes(item)), [...moving, ...archivedUpdates.value]);
+    archiveTarget.value = null;
+    showToast("Archived", entry === "all" ? "All notifications archived." : "Notification archived.");
   } catch (err) {
-    showToast("Action failed", toUserFacingErrorMessage(err, "Unable to clear workspace updates."));
+    showToast("Archive failed", toUserFacingErrorMessage(err, "Unable to archive notification."));
   } finally {
     isSaving.value = false;
   }
-};
+}
 
-onMounted(() => {
-  void loadCurrent();
-});
+function reload() {
+  pending.value = true;
+  loadFailed.value = false;
+  void loadCurrent().finally(() => {
+    pending.value = false;
+    rememberBroadcast();
+  });
+}
+onMounted(reload);
 
 onUnmounted(() => {
   if (toastTimer) {

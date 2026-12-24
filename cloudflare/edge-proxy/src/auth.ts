@@ -31,7 +31,7 @@ import {
   resolvePasswordResetRedirect,
 } from "./passwordResetRedirect.ts";
 import { sendAccountEmail } from "./accountEmailDelivery.ts";
-import { recordPasskeyUsage } from "./passkeyUsage.ts";
+import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
 import { ensureWorkspaceAdminMembership } from "./workspaceMembership.ts";
 import {
   normalizeBetterAuthCaptchaRequest,
@@ -794,7 +794,7 @@ export const getBetterAuth = (rawEnv: Env) => {
             }
             return;
           }
-          if (!["/sso/register", "/sso/update-provider", "/sso/delete-provider", "/sso/verify-domain", "/sso/request-domain-verification"].includes(context.path)) return;
+          if (!["/sso/providers", "/sso/get-provider", "/sso/register", "/sso/update-provider", "/sso/delete-provider", "/sso/verify-domain", "/sso/request-domain-verification"].includes(context.path)) return;
           const session = await getSessionFromCtx(context);
           if (!session) throw new APIError("UNAUTHORIZED");
           const authorized = await isSsoSessionAuthorized(dataClient, session as BetterAuthSessionLike);
@@ -802,7 +802,9 @@ export const getBetterAuth = (rawEnv: Env) => {
             throw new APIError("FORBIDDEN");
           }
           const actor = await resolveSsoActor(dataClient, session.user.id);
-          if (!actor) throw new APIError("FORBIDDEN");
+          // Platform oversight uses the redacted ItemTraxx endpoint exclusively.
+          if (!actor || !canConfigureSso(actor)) throw new APIError("FORBIDDEN");
+          if (context.path === "/sso/providers" || context.path === "/sso/get-provider") return;
           let targetOrganizationId = typeof context.body?.organizationId === "string"
             ? context.body.organizationId
             : null;
@@ -813,17 +815,11 @@ export const getBetterAuth = (rawEnv: Env) => {
             targetOrganizationId = provider?.organizationId ?? null;
           }
           if (!targetOrganizationId) throw new APIError("BAD_REQUEST", { message: "An ItemTraxx workspace organization is required" });
-          if (actor.role === "workspace_admin" && targetOrganizationId !== actor.organizationId) {
+          if (targetOrganizationId !== actor.organizationId) {
             throw new APIError("FORBIDDEN");
           }
           if (context.path === "/sso/register") {
-            if (actor.role === "workspace_admin") {
-              await ensureBetterAuthOrganizationAdminMembership(
-                dataClient,
-                session.user.id,
-                targetOrganizationId,
-              );
-            }
+            await ensureBetterAuthOrganizationAdminMembership(dataClient, session.user.id, targetOrganizationId);
             context.body.organizationId = targetOrganizationId;
           }
         }),
@@ -887,6 +883,7 @@ export const getBetterAuth = (rawEnv: Env) => {
           },
         },
       }),
+      passkeyUsagePlugin,
       twoFactor({ issuer: "ItemTraxx", skipVerificationOnEnable: false }),
       sentinel({ apiKey: env.BETTER_AUTH_API_KEY }),
       sso({
@@ -1027,6 +1024,35 @@ export const sanitizeSsoProvider = (row: {
   };
 };
 
+export const canConfigureSso = (actor: Pick<SsoActor, "role" | "organizationId">) =>
+  actor.role === "workspace_admin" && !!actor.organizationId;
+
+type OversightProvider = {
+  organizationId: string | null;
+  domainVerified: boolean;
+  protocol: "SAML 2.0" | "OpenID Connect";
+};
+
+export const summarizeSso = (
+  workspaces: { id: string; name: string; better_auth_organization_id: string | null }[],
+  providers: OversightProvider[],
+) => {
+  const groups = new Map<string, { protocol: string; verified: boolean }[]>();
+  for (const row of providers) {
+    if (!row.organizationId) continue;
+    const connections = groups.get(row.organizationId) ?? [];
+    connections.push({
+      protocol: row.protocol,
+      verified: row.domainVerified === true,
+    });
+    groups.set(row.organizationId, connections);
+  }
+  return workspaces.flatMap(row => {
+    const connections = groups.get(row.better_auth_organization_id ?? "");
+    return connections ? [{ id: row.id, name: row.name, connections }] : [];
+  });
+};
+
 export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) => {
   const auth = getBetterAuth(rawEnv);
   const session = await auth.api.getSession({ headers: request.headers });
@@ -1036,26 +1062,48 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
   if (!actor || !authorized) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
+  if (actor.role === "super_admin" && request.method === "GET") {
+    const client = cachedDataClient;
+    const providers: OversightProvider[] = [];
+    const workspaces: { id: string; name: string; better_auth_organization_id: string | null }[] = [];
+    // Page both lists to avoid silently truncating the directory at the API row limit.
+    const size = 250;
+    // Filter on config presence so credentials never leave the database for oversight.
+    for (const protocol of ["SAML 2.0", "OpenID Connect"] as const) {
+      for (let start = 0;; start += size) {
+        const { data, error } = await client.schema("better_auth").from("ssoProvider")
+          .select("organizationId,domainVerified").not("organizationId", "is", null)
+          .or(protocol === "SAML 2.0" ? "samlConfig.not.is.null" : "and(samlConfig.is.null,oidcConfig.not.is.null)")
+          .order("providerId").range(start, start + size - 1);
+        if (error) throw error;
+        for (const row of data ?? []) providers.push({ ...row, protocol });
+        if (!data || data.length < size) break;
+      }
+    }
+    while (providers.length) {
+      const { data, error } = await client.schema("public").from("workspaces")
+        .select("id,name,better_auth_organization_id").is("archived_at", null)
+        .not("better_auth_organization_id", "is", null).order("name").order("id")
+        .range(workspaces.length, workspaces.length + size - 1);
+      if (error) throw error;
+      workspaces.push(...(data ?? []));
+      if (!data || data.length < size) break;
+    }
+    return Response.json({ oversight: summarizeSso(workspaces, providers) }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   const url = new URL(request.url);
   const requestedOrganizationId = url.searchParams.get("organizationId");
-  if (actor.role === "workspace_admin" && requestedOrganizationId && requestedOrganizationId !== actor.organizationId) {
+  if (!canConfigureSso(actor) || (requestedOrganizationId && requestedOrganizationId !== actor.organizationId)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
-  const organizationId = actor.role === "workspace_admin" ? actor.organizationId : requestedOrganizationId;
   if (request.method === "GET") {
-    let providerQuery = cachedDataClient.schema("better_auth").from("ssoProvider")
-      .select("providerId,issuer,domain,domainVerified,organizationId,oidcConfig,samlConfig").order("domain").order("providerId");
-    if (organizationId) providerQuery = providerQuery.eq("organizationId", organizationId);
-    const { data: providers, error: providersError } = await providerQuery;
-    if (providersError) throw providersError;
-    let workspaces: Array<{ id: string; name: string; organizationId: string | null }> = [];
-    if (actor.role === "super_admin") {
-      const { data, error } = await cachedDataClient.schema("public").from("workspaces")
-        .select("id,name,better_auth_organization_id").is("archived_at", null).order("name");
-      if (error) throw error;
-      workspaces = (data ?? []).map((row) => ({ id: row.id, name: row.name, organizationId: row.better_auth_organization_id }));
-    }
-    return Response.json({ organizationId: actor.organizationId, workspaces, providers: (providers ?? []).map(sanitizeSsoProvider) });
+    const { data, error } = await cachedDataClient.schema("better_auth").from("ssoProvider")
+      .select("providerId,issuer,domain,domainVerified,organizationId,oidcConfig,samlConfig")
+      .eq("organizationId", actor.organizationId).order("domain").order("providerId");
+    if (error) throw error;
+    return Response.json({ organizationId: actor.organizationId, workspaces: [], providers: (data ?? []).map(sanitizeSsoProvider) });
   }
   if (request.method === "DELETE") {
     const providerId = url.searchParams.get("providerId");
@@ -1064,10 +1112,10 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
       .select("organizationId").eq("providerId", providerId).maybeSingle();
     if (error) throw error;
     if (!target) return Response.json({ error: "Not found" }, { status: 404 });
-    if (actor.role === "workspace_admin" && target.organizationId !== actor.organizationId) {
+    if (target.organizationId !== actor.organizationId) {
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
-    const { error: deleteError } = await cachedDataClient.schema("better_auth").from("ssoProvider").delete().eq("providerId", providerId);
+    const { error: deleteError } = await cachedDataClient.schema("better_auth").from("ssoProvider").delete().eq("providerId", providerId).eq("organizationId", actor.organizationId);
     if (deleteError) throw deleteError;
     return Response.json({ success: true });
   }
@@ -1363,6 +1411,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       }
       await sendAccountEmail(env, {
         kind: "workspace-account-invitation",
+        recipientName: typeof body?.recipientName==="string"?body.recipientName.trim().slice(0,100):undefined,
         to,
         url: resolveAccountFlowURL(env, body?.url, "/accept-invitation"),
         organizationName,

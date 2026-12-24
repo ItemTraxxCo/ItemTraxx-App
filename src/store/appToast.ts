@@ -8,8 +8,11 @@ const defaultTitleForKind: Record<AppToastKind, string> = {
   info: "Information",
 };
 
+export type ToastUndo = { label: string; run: () => Promise<void> | void };
+
 const state = reactive({
   visible: false,
+  undo: null as ToastUndo | null,
   id: 0,
   kind: "error" as AppToastKind,
   title: "",
@@ -32,6 +35,7 @@ const flushPendingToast = () => {
   flushTimer = null;
   if (!pendingMessages.length) return;
 
+  state.undo = null;
   state.title = pendingTitle;
   state.kind = pendingKind;
   state.message = pendingMessages.join("\n");
@@ -76,4 +80,20 @@ export const showAppToast = (title: string, message: string, kind: AppToastKind 
   if (flushTimer === null) {
     flushTimer = window.setTimeout(flushPendingToast, 0);
   }
+};
+
+export const dismissUndo = (id: number) => {
+  if (state.id !== id || !state.undo) return;
+  state.undo = null;
+  state.visible = false;
+};
+
+export const showUndoToast = (title: string, message: string, undo: ToastUndo, kind: AppToastKind = "success") => {
+  clearTimer(flushTimer);
+  flushPendingToast();
+  clearTimer(dismissTimer);
+  dismissTimer = null;
+  // The outlet dismisses on animationend so pointer and keyboard focus pause expiry.
+  Object.assign(state, { id: state.id + 1, title, message, kind, undo, visible: true });
+  return state.id;
 };

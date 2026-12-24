@@ -13,6 +13,7 @@ export type ItemRecord = {
   serial_number: string | null;
   status: string;
   notes: string | null;
+  checked_out_by?: string | null;
   access_mode?: "all" | "restricted";
 };
 
@@ -69,7 +70,7 @@ export const fetchItemPage = async (
 ) => {
   const workspaceId = getWorkspaceContextId();
   return authenticatedSelectPage<ItemRecord>("items", {
-    select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode",
+    select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode,checked_out_by",
     workspace_id: `eq.${workspaceId}`,
     deleted_at: "is.null",
     order,
@@ -216,7 +217,7 @@ export const restoreItem = async (id: string) => {
   return result.data?.data as ItemRecord;
 };
 
-export const fetchItemLogs = async () => {
+export const fetchItemLogs = async (filter: {item?:string; borrower?:string; id?:string; limit?:number} = {}) => {
   const workspaceId = getWorkspaceContextId();
   const encryptedMode = await isEncryptedBorrowerDirectoryEnabled();
   const rows = ((await authenticatedSelect<Array<{
@@ -238,7 +239,10 @@ export const fetchItemLogs = async () => {
       : "id,workspace_id,item_id,checked_out_by,action_type,action_time,performed_by,item:item_id(name,barcode),borrower:checked_out_by(username,borrower_id)",
     workspace_id: `eq.${workspaceId}`,
     order: "action_time.desc",
-    limit: "200",
+    limit: String(filter.limit ?? 200),
+    ...(filter.item ? {item_id: "eq."+filter.item} : {}),
+    ...(filter.borrower ? {checked_out_by: "eq."+filter.borrower} : {}),
+    ...(filter.id ? {id: "eq."+filter.id} : {}),
   })) ?? []) as Array<{
     id: string;
     workspace_id: string;

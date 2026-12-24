@@ -119,10 +119,10 @@
               </Transition>
             </div>
 
-            <label v-if="turnstileSiteKey" class="security-check-field">
-              
+            <div v-if="turnstileSiteKey" class="security-check-field">
               <div :ref="setTurnstileContainerRef"></div>
-            </label>
+              <p v-if="turnstileLoadError" role="status">{{ turnstileLoadError }}</p>
+            </div>
 
             <div class="form-actions">
               <button
@@ -274,8 +274,9 @@ const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as
 const {
   containerRef: turnstileContainerRef,
   token: turnstileToken,
+  loadError: turnstileLoadError,
   reset: resetTurnstile,
-} = useTurnstile(turnstileSiteKey, themeMode);
+} = useTurnstile(turnstileSiteKey, themeMode, "auth");
 const requestedReturnTo = computed(() => {
   const raw = route.query.redirect;
   return sanitizeReturnTo(Array.isArray(raw) ? raw[0] : raw);

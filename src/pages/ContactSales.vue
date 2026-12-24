@@ -174,7 +174,7 @@ const {
   containerRef: turnstileContainerRef,
   token: turnstileToken,
   reset: resetTurnstile,
-} = useTurnstile(turnstileSiteKey);
+} = useTurnstile(turnstileSiteKey, undefined, "contact_sales");
 let themeObserver: MutationObserver | null = null;
 
 const isDemoIntent = computed(() => route.query.intent === "demo");

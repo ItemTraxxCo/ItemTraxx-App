@@ -9,11 +9,11 @@ type TurnstileApiMock = {
   remove: ReturnType<typeof vi.fn>;
 };
 
-const mountHost = (siteKey?: string) => {
+const mountHost = (siteKey?: string, action?: string) => {
   let exposed!: ReturnType<typeof useTurnstile>;
   const Host = defineComponent({
     setup() {
-      exposed = useTurnstile(siteKey);
+      exposed = useTurnstile(siteKey, undefined, action);
       return () => h("div", { ref: exposed.containerRef });
     },
   });
@@ -68,7 +68,7 @@ describe("useTurnstile", () => {
   });
 
   it("loads the turnstile script and renders the widget when not bypassed", async () => {
-    const { wrapper, get } = mountHost("site-key-1");
+    const { wrapper, get } = mountHost("site-key-1", "contact_sales");
     await flush();
 
     const script = document.head.querySelector<HTMLScriptElement>("script[src*='turnstile']");
@@ -80,7 +80,11 @@ describe("useTurnstile", () => {
 
     expect(turnstileApi.render).toHaveBeenCalledWith(
       get().containerRef.value,
-      expect.objectContaining({ sitekey: "site-key-1", theme: "auto" }),
+      expect.objectContaining({
+        sitekey: "site-key-1",
+        action: "contact_sales",
+        theme: "auto",
+      }),
     );
     expect(get().isReady.value).toBe(true);
     wrapper.unmount();

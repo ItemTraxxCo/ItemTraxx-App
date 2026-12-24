@@ -284,6 +284,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* The shared 100vh minimum can exceed the visible height with mobile browser bars. */
+:global(body.auth-route-active:has(.super-auth-shell)),
+:global(body.auth-route-active #app:has(.super-auth-shell)) {
+  min-height: 100dvh;
+}
+
 .super-auth-shell {
   --super-auth-page-bg: #101010;
   --super-auth-panel-bg: #151515;
@@ -294,14 +300,14 @@ onUnmounted(() => {
   --super-auth-button-bg: #f3f3f0;
   --super-auth-button-text: #101010;
   --super-auth-button-border: #f3f3f0;
-  min-height: 100vh;
-  min-height: 100dvh;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem;
-  overflow-y: auto;
-  background: var(--super-auth-page-bg);
+  padding: 14px;
+  background: color-mix(in srgb, var(--super-auth-page-bg) 72%, #08090b);
   color: var(--super-auth-text);
 }
 
@@ -319,6 +325,9 @@ onUnmounted(() => {
 
 .super-auth-panel {
   width: min(100%, 34rem);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.8rem 1.9rem 2rem;
   border: 0;
   background: transparent;
@@ -468,13 +477,23 @@ onUnmounted(() => {
   font-size: 0.82rem;
 }
 
-@media (max-width: 640px) {
+/* Keep the logo clear of the centered panel on narrow screens. */
+@media (max-width: 720px) {
+  .super-auth-shell {
+    padding-block: 60px;
+  }
+
+  .super-auth-logo-link {
+    top: 10px;
+    left: 14px;
+  }
+
   .super-auth-logo {
-    height: 54px;
+    height: 40px;
   }
 }
 /* Keep the real passkey, Turnstile and two-factor flow in the verification panel. */
-.super-auth-shell{padding:88px 14px 24px;background:color-mix(in srgb,var(--super-auth-page-bg) 72%,#08090b)}
+
 .super-auth-panel{box-sizing:border-box;max-width:462px;background:var(--super-auth-panel-bg);border-radius:15px;border:1px solid var(--super-auth-border);padding:22px 24px;box-shadow:0 18px 72px #0002;font-size:13px}
 .super-auth-copy h1{font-size:16px;font-weight:600;letter-spacing:-.025em}
 .super-auth-subtitle{margin:16px 0}

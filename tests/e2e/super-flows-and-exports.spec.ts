@@ -163,6 +163,24 @@ test.describe("Super admin flows and export actions", () => {
     await expect(create).toBeFocused();
   });
 
+  test("workspace tabs keep straight underlines and switch to filled tabs on phones", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/workspaces?workspace=tenant-1");
+    const tabs = page.locator(".reader .tabs");
+    for (const name of ["Overview", "Accounts", "Items", "Borrowers", "Logs", "Billing & features"]) {
+      const tab = tabs.getByRole("button", { name, exact: true });
+      await tab.click();
+      await expect(tab).toHaveClass(/on/);
+      await expect(tab).toHaveCSS("border-bottom-width", "2px");
+      await expect(tab).toHaveCSS("border-radius", "0px");
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(tabs.locator(".on")).toHaveCSS("border-bottom-width", "0px");
+    await expect(tabs.locator(".on")).toHaveCSS("border-radius", "6px");
+  });
+
   test("collapsed navigation searches workspaces and returns to the rail", async ({ page }) => {
     await page.goto("/");
     await setSuperAdminSession(page);

@@ -149,6 +149,19 @@ test.describe("Better Auth authorization boundaries", () => {
     await expect(page).toHaveURL(/\/super-auth$/);
     await expect(page.getByRole("heading", { name: "Super Admin Verification" })).toBeVisible();
     await expect(page.getByPlaceholder("Enter password")).toBeVisible();
+    const panel = page.locator(".super-auth-panel");
+    for (const [width, height] of [[1440, 900], [390, 844], [375, 667], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      const bounds = await panel.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(Math.abs(bounds!.x + bounds!.width / 2 - width / 2)).toBeLessThan(1);
+      expect(Math.abs(bounds!.y + bounds!.height / 2 - height / 2)).toBeLessThan(1);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+      expect(await page.locator(".super-auth-shell").evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+      if (height >= 667) {
+        expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+      }
+    }
     await expect(page.getByPlaceholder("Enter 6-digit code")).toHaveCount(0);
   });
 });

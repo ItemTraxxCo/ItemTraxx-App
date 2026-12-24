@@ -405,6 +405,7 @@
   margin: 16px 0;
 }
 .manager.sa-shell .tabs button {
+  --button-radius: 0px;
   flex: none;
   border: 0;
   border-radius: 0;
@@ -1323,6 +1324,7 @@
     padding: 0 3px;
   }
   .manager.sa-shell .directory article .tabs button.on {
+    --button-radius: 6px;
     border: 0;
     background: var(--active);
     border-radius: 6px;

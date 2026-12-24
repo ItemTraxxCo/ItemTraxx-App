@@ -1089,11 +1089,11 @@
     "@supabase/supabase-js@2.120.1": {
       "integrity": "sha512-l1a9R/CWyEzjoxhEiYOr80RnX2znPHOZBJetxDjOV/CqJx+O0KPLXY9plsahFL7rs0OgNYQB4gOfijDAL7x9QQ==",
       "dependencies": [
-        "@supabase/auth-js",
-        "@supabase/functions-js",
-        "@supabase/postgrest-js",
-        "@supabase/realtime-js",
-        "@supabase/storage-js"
+        "@supabase/auth-js@2.120.1",
+        "@supabase/functions-js@2.120.1",
+        "@supabase/postgrest-js@2.120.1",
+        "@supabase/realtime-js@2.120.1",
+        "@supabase/storage-js@2.120.1"
       ]
     },
     "@types/chai@5.2.3": {

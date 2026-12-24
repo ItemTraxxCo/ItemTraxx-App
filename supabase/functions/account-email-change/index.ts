@@ -1,5 +1,5 @@
 import { serve } from "../_shared/serve.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import { isAccountTokenBlockedBySessionRevocation } from "../_shared/accountSessions.ts";
 import { isSuperAdminTokenBlockedBySessionRevocation } from "../_shared/superAdminSessions.ts";

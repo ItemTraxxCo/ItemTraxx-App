@@ -98,13 +98,15 @@ test.describe("global CSS ownership contracts", () => {
 
   test("reduced motion disables authenticated skeleton shimmer", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    let releaseItems!: () => void;
+    const itemsReady = new Promise<void>((resolve) => { releaseItems = resolve; });
     await page.route(/\/functions(?:\/v1)?\/super-item-mutate(?:\?.*)?$/, async (route) => {
       const body = (route.request().postDataJSON() as { action?: string }) ?? {};
       if (body.action !== "list" && body.action !== "list_metadata") {
         await route.fallback();
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await itemsReady;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -116,12 +118,14 @@ test.describe("global CSS ownership contracts", () => {
     await setSuperAdminSession(page);
     await navigateApp(page, "/super-admin/items");
 
-    const skeleton = page.getByRole("status", { name: "Loading all items" });
-    await expect(skeleton).toBeVisible();
-    const animationName = await skeleton.locator(".skeleton-line").first().evaluate((element) =>
-      getComputedStyle(element, "::after").animationName
-    );
-    expect(animationName).toBe("none");
+    try {
+      const skeleton = page.getByRole("rowgroup", { name: "Loading records" });
+      const bone = skeleton.locator(".bone").first();
+      await expect(bone).toBeVisible();
+      await expect(bone).toHaveCSS("animation-name", "none");
+    } finally {
+      releaseItems();
+    }
   });
 
   test("single-route admin styles retain their scoped visual contracts", async ({ page }) => {

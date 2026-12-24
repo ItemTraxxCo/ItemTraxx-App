@@ -31,9 +31,12 @@ const coverageCases = [
     ],
   },
   {
-    name: "workspace primary-admin directory",
-    path: "../pages/super/Workspaces.vue",
-    snippets: ["data-session-replay-mask>{{ workspace.primary_admin_email || 'Not assigned' }}"],
+    name: "workspace and individual primary-admin details",
+    path: "../pages/super/AccountReader.vue",
+    snippets: [
+      "data-session-replay-mask>{{ workspace.primary_admin_email }}",
+      "data-session-replay-mask>{{ workspace.primary_admin_email || 'Not assigned' }}",
+    ],
   },
   {
     name: "super-admin roster",

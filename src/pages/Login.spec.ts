@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   getAuthState: vi.fn(),
   identifyPostHogUser: vi.fn(),
   passkeySignIn: vi.fn(),
+  refreshAuthFromSession: vi.fn(),
+  resolveWorkspaceSlug: vi.fn(),
   resetTurnstile: vi.fn(),
   routerReplace: vi.fn(),
   routerPush: vi.fn(),
@@ -32,6 +34,11 @@ vi.mock("../composables/useTurnstile", () => ({
 vi.mock("../store/authState", () => ({
   clearAdminVerification: mocks.clearAdminVerification,
   getAuthState: mocks.getAuthState,
+}));
+
+vi.mock("../services/auth/sessionBootstrap", () => ({
+  refreshAuthFromSession: mocks.refreshAuthFromSession,
+  resolveWorkspaceSlug: mocks.resolveWorkspaceSlug,
 }));
 
 vi.mock("../services/authService", () => ({
@@ -114,6 +121,36 @@ describe("Login", () => {
       "tenant_login_failed",
       expect.anything(),
     );
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["individual_account", "", "/checkout"],
+    ["tenant_account", "", "/checkout"],
+    ["workspace_admin", "", "/admin"],
+    ["tenant_account", "/account?source=menu#devices", "/account?source=menu#devices"],
+    ["individual_account", "//example.com", "/checkout"],
+  ])("routes a passkey session for %s with redirect '%s'", async (role, redirect, target) => {
+    mocks.routeQuery = { redirect };
+    mocks.passkeySignIn.mockResolvedValue({ error: null });
+    mocks.resolveWorkspaceSlug.mockResolvedValue(null);
+    mocks.refreshAuthFromSession.mockImplementationOnce(async () => {
+      mocks.getAuthState.mockReturnValue({ isAuthenticated: true, role, workspaceContextId: "workspace-1" });
+    });
+    const wrapper = mountLogin();
+    await wrapper.findAll("button").find(b => b.text().includes("with a passkey"))!.trigger("click");
+    await settle();
+    expect(mocks.routerReplace).toHaveBeenCalledWith(target);
+    wrapper.unmount();
+  });
+
+  it("stays on sign-in if the passkey session is unavailable", async () => {
+    mocks.passkeySignIn.mockResolvedValue({ error: null });
+    const wrapper = mountLogin();
+    await wrapper.findAll("button").find(b => b.text().includes("with a passkey"))!.trigger("click");
+    await settle();
+    expect(mocks.refreshAuthFromSession).toHaveBeenCalled();
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

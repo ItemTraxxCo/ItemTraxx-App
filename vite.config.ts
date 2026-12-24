@@ -156,7 +156,11 @@ export default defineConfig(({ mode, command }) => {
     plugins: [
       ...(command === "build" ? [stripDraftIndexContentPlugin()] : []),
       vue(),
-      ...(env.VITE_E2E_TEST_UTILS === "true"
+      // Standard builds feed the Vercel site and the Wrangler static-asset
+      // deploy. The Cloudflare v2 plugin writes to its own Build Output, so
+      // keep it for dev and explicit Cloudflare builds only.
+      ...(env.VITE_E2E_TEST_UTILS === "true" ||
+      (command === "build" && mode !== "cloudflare")
         ? []
         : [
             cloudflare({

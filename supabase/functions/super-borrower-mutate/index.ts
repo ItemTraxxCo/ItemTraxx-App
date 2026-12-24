@@ -1,8 +1,8 @@
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { callBetterAuthAdmin } from "../_shared/betterAuthAdmin.ts";
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.1";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import {
   hasFreshPrivilegedStepUp,

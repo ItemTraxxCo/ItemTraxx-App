@@ -35,11 +35,16 @@
       <div class="command-row">
         <input
           v-model="commandQuery"
+          ref="commandInput"
+          aria-keyshortcuts="/"
+          aria-label="Search Internal Ops"
           class="command-input"
           type="search"
-          placeholder="Jump to tenants, pages, and workflows"
+          placeholder="Jump to workspaces, pages, and workflows"
           @keydown.enter.prevent="goToFirstCommandResult"
+          @keydown.esc="commandQuery = ''; commandInput?.blur()"
         />
+        <kbd>/</kbd>
       </div>
       <div v-if="commandResults.length" class="command-results">
         <button
@@ -77,21 +82,22 @@
       </article>
 
       <article v-if="viewFlags.sla" class="card metric-card">
-        <h2>SLA</h2>
+        <h2>Supabase performance</h2>
+        <small class="muted">Six database reads per refresh</small>
         <div class="metric-row">
-          <span>Median latency</span>
+          <span>Median query latency</span>
           <strong>{{ formatMs(snapshot?.sla.median_latency_ms) }}</strong>
         </div>
         <div class="metric-row">
-          <span>P95 latency</span>
+          <span>P95 query latency</span>
           <strong>{{ formatMs(snapshot?.sla.p95_latency_ms) }}</strong>
         </div>
         <div class="metric-row">
-          <span>Error rate</span>
-          <strong>{{ snapshot?.sla.error_rate_percent ?? 0 }}%</strong>
+          <span>Failed jobs (latest 500)</span>
+          <strong>{{ snapshot ? snapshot.sla.error_rate_percent + '%' : "—" }}</strong>
         </div>
         <div class="metric-row">
-          <span>Status probe</span>
+          <span>System status probe</span>
           <strong>{{ formatMs(snapshot?.sla.probe_latency_ms) }}</strong>
         </div>
       </article>
@@ -196,7 +202,8 @@
               <th>Borrower</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading && !snapshot" :columns="6" />
+          <tbody v-else>
             <tr v-for="event in snapshot?.recent_events ?? []" :key="`${event.action_time}-${event.workspace_id}-${event.item_barcode}`">
               <td>{{ formatDateTime(event.action_time) }}</td>
               <td>{{ event.workspace_name }}</td>
@@ -226,7 +233,8 @@
               <th>Target</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading && !snapshot" :columns="4" />
+          <tbody v-else>
             <tr v-for="row in snapshot?.recent_audit ?? []" :key="row.id">
               <td>{{ formatDateTime(row.created_at) }}</td>
               <td data-session-replay-mask>{{ row.actor_email ?? "-" }}</td>
@@ -246,6 +254,7 @@
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { setRuntimeConfig } from "../../services/superOps/controlCenter";
@@ -542,7 +551,17 @@ const handleVisibilityChange = () => {
   startPolling();
 };
 
+const commandInput = ref<HTMLInputElement>();
+function focusSearch(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable]")) return;
+  if (document.querySelector('[role="dialog"], dialog[open]')) return;
+  event.preventDefault();
+  commandInput.value?.select();
+}
+
 onMounted(async () => {
+  window.addEventListener("keydown", focusSearch);
   loadCustomPresets();
   applyPreset("default");
   await loadSnapshot();
@@ -551,6 +570,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("keydown", focusSearch);
   stopPolling();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   if (toastTimer !== null) window.clearTimeout(toastTimer);
@@ -581,7 +601,10 @@ onUnmounted(() => {
   margin-bottom: 1rem;
 }
 
-.command-input {
+.command-row { position: relative; }
+.command-row kbd { position:absolute; right: 12px; top:50%; transform:translateY(-50%); pointer-events:none; }
+.command-row .command-input {
+  padding-right: 46px;
   width: 100%;
 }
 

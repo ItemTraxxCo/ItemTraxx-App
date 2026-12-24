@@ -48,6 +48,13 @@ export const mockSystemStatus = async (page: Page) => {
   });
 };
 
+export const mockManagerLayout = async (page: Page) => {
+  await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async (route) => {
+    if (route.request().postDataJSON()?.action !== "layout_get") return route.fallback();
+    await route.fulfill({ json: { data: {} } });
+  });
+};
+
 export const mockBorrowerEncryptionMode = async (page: Page, encrypted = false) => {
   await page.route(/\/functions(?:\/v1)?\/crypto-broker(?:\?.*)?$/, async (route) => {
     const body = route.request().postDataJSON() as { action?: string };
@@ -164,6 +171,12 @@ export const mockAdminOps = async (page: Page) => {
 };
 
 export const mockSuperDashboard = async (page: Page) => {
+  await page.route(/\/functions(?:\/v1)?\/super-ops(?:\?.*)?$/, async route => {
+    const {action}=route.request().postDataJSON();
+    if (action==="get_control_center") return route.fulfill({json:{data:{jobs:[],approvals:[],alert_rules:[],runtime_config:{}}}});
+    if (action==="list_support_requests") return route.fulfill({json:{data:{requests:[]}}});
+    return route.fallback();
+  });
   await page.route(/\/functions(?:\/v1)?\/super-dashboard(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,
@@ -171,15 +184,14 @@ export const mockSuperDashboard = async (page: Page) => {
       body: JSON.stringify({
         ok: true,
         data: {
-          totals: {
-            tenants: 12,
-            active_workspaces: 11,
-            suspended_workspaces: 1,
-            workspace_admins: 14,
-          },
-          alerts: [],
-          approvals: [],
-          tenant_activity: [],
+          total_workspaces: 12,
+          active_workspaces: 11,
+          suspended_workspaces: 1,
+          workspace_admins_count: 14,
+          alert_events: [],
+          pending_approvals: [],
+          runtime_config: {},
+          workspace_metrics: [],
           recent_actions: [],
           jobs: [],
         },
@@ -201,6 +213,7 @@ export const mockSuperWorkspaceMutate = async (page: Page) => {
             {
               id: "tenant-1",
               name: "Demo Tenant",
+              slug: "demo",
               access_code: "DEMO1",
               status: "active",
               created_at: new Date().toISOString(),
@@ -231,6 +244,7 @@ export const mockSuperWorkspaceMutate = async (page: Page) => {
 export const mockSuperAdminMutate = async (page: Page) => {
   await page.route(/\/functions(?:\/v1)?\/super-admin-mutate(?:\?.*)?$/, async (route) => {
     const body = (route.request().postDataJSON() as { action?: string }) ?? {};
+    if(body.action==="list_super_admins" || body.action==="list_tenant_accounts")return route.fulfill({json:{data:[]}});
     if (body.action === "list_workspace_admins") {
       await route.fulfill({
         status: 200,

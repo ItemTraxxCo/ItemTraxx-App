@@ -1,38 +1,30 @@
 <template>
+  <ExportDialog :count="filteredHistory.length" :loading="isLoading" :error="loadError || ''" @csv="exportHistoryCsv" @pdf="exportHistoryPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
       <div class="page-nav-left">
         <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
       </div>
-      <h1>Item Status Tracking</h1>
-      <p v-if="!featureEnabled" class="error">Item status tracking is disabled.</p>
-      <p v-else class="admin-hero-copy">Track damaged, lost, repair and retired inventory states.</p>
-    </div>
-
-    <div v-if="featureEnabled" class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Current Flagged Items</h2>
-          <p class="admin-section-copy">Filter by status, date range, and free-text search.</p>
-        </div>
-        <div class="admin-toolbar-actions">
+      <div class="spread">
+        <h1>Item status</h1>
+        <div v-if="featureEnabled" class="admin-toolbar-actions">
+          <button type="button" @click="showHistory">Status history</button>
           <button v-if="loadError" type="button" :disabled="isLoading" @click="loadStatusTracking">Retry</button>
           <button type="button" :disabled="isLoading || Boolean(loadError)" @click="exportFlaggedCsv">Export CSV</button>
           <button type="button" :disabled="isLoading || Boolean(loadError)" @click="exportFlaggedPdf">Export PDF</button>
         </div>
       </div>
-      <div class="form-grid-2">
+      <p v-if="!featureEnabled" class="error">Item status tracking is disabled.</p>
+      <p v-else class="admin-hero-copy">Track damaged, lost, repair and retired inventory states.</p>
+    </div>
+
+    <div v-if="featureEnabled" class="card admin-section-card activity-list">
+      <div class="form-grid-2 directory-filters activity-filters">
         <label>
-          Search
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by item name, barcode, status, or note"
-          />
+          <TextField v-model="searchQuery" label="Search item status" placeholder="Search item status" />
         </label>
         <label>
-          Status
-          <select v-model="statusFilter">
+          <select aria-label="Status" v-model="statusFilter">
             <option value="all">All statuses</option>
             <option v-for="status in statusOptions" :key="status" :value="status">
               {{ formatItemStatus(status) }}
@@ -58,32 +50,33 @@
         <span v-else>The selected item no longer has status activity to show.</span>
         <RouterLink :to="{ path: route.path }">Show all items</RouterLink>
       </p>
-      <p v-if="isLoading" class="muted">Loading status tracking...</p>
-      <div v-else class="table-wrap">
-      <table class="table">
+      <div class="table-wrap">
+      <table class="table" :class="{'status-columns': isIndividualAccount}">
         <thead>
           <tr>
-            <th>Name</th>
+            <th>Item</th>
             <th>Barcode</th>
             <th>Status</th>
-            <th>Last status change</th>
             <th>Notes</th>
+            <th>Last change</th>
           </tr>
         </thead>
-        <tbody>
+        <LoadingRows v-if="isLoading" :rows="5" :columns="5" label="Loading status tracking" />
+        <tbody v-else>
           <tr
             v-for="item in filteredFlaggedItems"
-            :key="item.id"
+            :key="item.id" :data-record="item.id" tabindex="0"
+            @click="selected=item" @keydown.enter="selected=item"
             :class="{ 'row-focused': item.id === focusedItemId, 'row-fading': isHighlightFading }"
             :data-focus-row="item.id === focusedItemId ? 'true' : undefined"
           >
             <td>{{ item.name }}</td>
             <td>{{ item.barcode }}</td>
-            <td>{{ formatItemStatus(item.status) }}</td>
-            <td :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
-              {{ formatDate(statusTimestampFor(item)) }}
+            <td><span class="status-label" :class="item.status">{{ formatItemStatus(item.status) }}</span></td>
+            <td data-session-replay-mask>{{ item.notes || "—" }}</td>
+            <td class="muted" :title="latestStatusChangeAt.has(item.id) ? undefined : 'No status history is recorded; showing the item record update date.'">
+              {{ activityTime(statusTimestampFor(item)) }}
             </td>
-            <td data-session-replay-mask>{{ item.notes || "-" }}</td>
           </tr>
           <tr v-if="!isLoading && !loadError && filteredFlaggedItems.length === 0">
             <td colspan="5" class="muted">No flagged items.</td>
@@ -99,7 +92,7 @@
     <div v-if="featureEnabled" class="card admin-section-card">
       <div class="admin-section-header">
         <div>
-          <h2>Status History</h2>
+          <h2 id="history" tabindex="-1">Status history</h2>
           <p class="admin-section-copy">Review chronological status changes for inventory.</p>
         </div>
         <div class="admin-toolbar-actions">
@@ -117,20 +110,18 @@
             <th>Note</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="isLoading">
-            <td colspan="4" class="muted" role="status">Loading status history...</td>
-          </tr>
+        <LoadingRows v-if="isLoading" :rows="4" :columns="4" label="Loading status history..." />
+        <tbody v-else>
           <tr
             v-for="event in filteredHistory"
             :key="event.id"
             :class="{ 'row-focused': event.item_id === focusedItemId, 'row-fading': isHighlightFading }"
             :data-focus-row="event.item_id === focusedItemId ? 'true' : undefined"
           >
-            <td>{{ formatDate(event.changed_at) }}</td>
+            <td>{{ activityTime(event.changed_at) }}</td>
             <td>{{ event.item?.name || "-" }} ({{ event.item?.barcode || "-" }})</td>
-            <td>{{ formatItemStatus(event.status) }}</td>
-            <td data-session-replay-mask>{{ event.note || "-" }}</td>
+            <td><span class="status-label" :class="event.status">{{ formatItemStatus(event.status) }}</span></td>
+            <td data-session-replay-mask>{{ event.note || "—" }}</td>
           </tr>
           <tr v-if="!isLoading && !loadError && filteredHistory.length === 0">
             <td colspan="4" class="muted">No status history found.</td>
@@ -143,14 +134,38 @@
       </div>
     </div>
 
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-    </div>
+    <Dialog v-if="selected" class="status-discussion" :title="selected.name" @close="closeUpdate">
+      <div class="discussion-columns">
+       <section>
+        <div class="spread">
+          <span class="status-label" :class="selected.status">{{formatItemStatus(selected.status)}}</span>
+          <RouterLink :to="{path:managerPath('/items'),query:{edit:selected.id}}">Edit item</RouterLink>
+        </div>
+        <h2>{{selected.name}}</h2>
+        <dl class="facts">
+         <dt>Barcode</dt><dd>{{selected.barcode}}</dd>
+         <dt>Serial number</dt><dd>{{selected.serial_number||'—'}}</dd>
+         <template v-if="!isIndividualAccount"><dt>Tenant accounts</dt><dd>{{accounts}}</dd></template>
+         <template v-if="selected.notes"><dt>Notes</dt><dd>{{selected.notes}}</dd></template>
+        </dl>
+        <HistoryLinks :item="selected.id" summary/>
+       </section>
+       <ItemUpdates :key="selected.id" :id="selected.id" :history="history.filter(h=>h.item_id===selected?.id)"/>
+      </div>
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import { showAppToast } from "../../../store/appToast";
+function showHistory() {
+  const heading = document.getElementById("history");
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
+}
+import TextField from "../../../components/manager/TextField.vue";
+import { activityTime } from "../../../components/manager/activityTime";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import {
@@ -164,7 +179,29 @@ import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import { useManagerContext } from "../../../composables/useManagerContext";
 import { formatItemStatus, ITEM_STATUS_OPTIONS } from "../../../utils/itemStatus";
 
-const { managerRoot } = useManagerContext();
+import LoadingRows from "../../../components/manager/LoadingRows.vue"
+import Dialog from "../../../components/manager/Dialog.vue"
+import ItemUpdates from "../../../components/manager/ItemUpdates.vue"
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue"
+import {listTenantAccounts} from "../../../services/workspaceAdminManageService"
+import {fetchItemAccessGrantProfiles} from "../../../services/itemService"
+const { managerRoot,managerPath,isIndividualAccount } = useManagerContext();
+const selected=ref<StatusTrackedItem|null>(null)
+const accounts=ref("")
+watch(selected,async item=>{
+ if(!item||isIndividualAccount.value)return
+ if(item.access_mode==="all"){accounts.value="All accounts";return}
+ accounts.value="Loading…"
+ try{
+  const [grants,tenants]=await Promise.all([fetchItemAccessGrantProfiles(item.id),listTenantAccounts()])
+  if(selected.value===item)accounts.value=grants.length?tenants.filter(t=>grants.some(g=>g.profile_id===t.id)).map(t=>t.auth_email).join(", ")||"Restricted":item.access_mode==="restricted"?"No accounts":"Unavailable"
+ }catch{if(selected.value===item)accounts.value="Unavailable"}
+})
+function closeUpdate(){
+ selected.value=null
+ if(route.query.origin==="home"||route.query.origin==="items")router.back()
+ else if(route.query.detail)void router.replace({path:route.path})
+}
 const route = useRoute();
 const router = useRouter();
 
@@ -172,15 +209,12 @@ const flaggedItems = ref<StatusTrackedItem[]>([]);
 const history = ref<StatusHistoryItem[]>([]);
 const isLoading = ref(true);
 const loadError = ref("");
-const toastTitle = ref("");
-const toastMessage = ref("");
 const searchQuery = ref("");
 const statusFilter = ref("all");
 const statusOptions = ITEM_STATUS_OPTIONS.filter((status) => status !== "available" && status !== "checked_out");
 const dateFrom = ref("");
 const dateTo = ref("");
 const featureEnabled = ref(true);
-let toastTimer: number | null = null;
 
 // Notification links deep-link here with ?item=<id>; that item's rows are
 // highlighted and scrolled into view.
@@ -304,19 +338,6 @@ const filteredHistory = computed(() => {
   });
 });
 
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
-
 const formatDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -330,10 +351,12 @@ const loadStatusTracking = async () => {
     const payload = await fetchStatusTracking();
     flaggedItems.value = payload.flagged_items;
     history.value = payload.history;
+    if(route.query.detail)selected.value=flaggedItems.value.find(row=>row.id===route.query.detail)??null;
+    if(route.hash==="#history")void nextTick(()=>document.getElementById("history")?.scrollIntoView());
     void scrollToFocusedRow();
   } catch (err) {
     loadError.value = toUserFacingErrorMessage(err, "Unable to load status tracking.");
-    showToast("Load failed", loadError.value);
+    showAppToast("Load failed", loadError.value);
   } finally {
     isLoading.value = false;
   }
@@ -429,10 +452,6 @@ watch(focusedItemId, (itemId) => {
 
 onUnmounted(() => {
   clearHighlightTimers();
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
 });
 </script>
 

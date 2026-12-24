@@ -64,7 +64,7 @@ describe("fetchItem", () => {
     const result = await fetchItem();
 
     expect(mockedSelectPage).toHaveBeenCalledWith("items", {
-      select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode",
+      select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode,checked_out_by",
       workspace_id: `eq.${WORKSPACE_ID}`,
       deleted_at: "is.null",
       order: "created_at.desc",
@@ -102,7 +102,7 @@ describe("fetchItemPage", () => {
     const result = await fetchItemPage(2, 20, "name.asc");
 
     expect(mockedSelectPage).toHaveBeenCalledWith("items", {
-      select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode",
+      select: "id,workspace_id,name,barcode,serial_number,status,notes,access_mode,checked_out_by",
       workspace_id: `eq.${WORKSPACE_ID}`,
       deleted_at: "is.null",
       order: "name.asc",

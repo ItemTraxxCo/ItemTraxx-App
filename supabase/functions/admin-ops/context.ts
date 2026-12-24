@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 
 export type SupabaseClient = ReturnType<typeof createClient<any>>;
 

@@ -78,10 +78,10 @@ describe("workspace item management table", () => {
     expect(rowCells).toEqual([
       "Sony a7iii",
       "67",
-      "SN-1",
       "Available",
+      "—",
+      "SN-1",
       "Dennis's personal camera.",
-      "Details",
     ]);
     expect(rowCells).not.toContain("All");
     wrapper.unmount();
@@ -101,8 +101,10 @@ describe("workspace item management table", () => {
     await flushPromises();
 
     const itemRow = wrapper.find("table.table tbody tr");
-    await itemRow.find("button.link").trigger("click");
+    await itemRow.trigger("click");
     expect(wrapper.find(".item-notes-readonly").attributes("data-session-replay-mask")).toBe("");
     wrapper.unmount();
   });
 });
+
+vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({}),RouterLink:{template:'<a><slot/></a>'}}))

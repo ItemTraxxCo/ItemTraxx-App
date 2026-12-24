@@ -1,11 +1,15 @@
 <template>
+  <div v-if="loading && tableHeaders" aria-hidden="true" class="loading-head" :style="{gridTemplateColumns: columnWidths?.map(w => w + '%').join(' ')}">
+    <span v-for="(heading,index) in tableHeaders" :key="index">{{ heading }}</span>
+  </div>
   <Skeleton
     :name="name"
     :loading="loading"
     :aria-busy="loading"
     :animate="effectiveAnimate"
-    :stagger="reducedMotion ? false : 35"
-    :transition="reducedMotion ? false : 220"
+    :stagger="effectiveAnimate === 'solid' ? false : 35"
+    :transition="reducedMotion || tableHeaders ? false : 220"
+    :initial-bones="tableLayout"
     :color="color"
     :dark-color="darkColor"
     :class="theme === 'dark' ? 'boneyard-skeleton dark' : 'boneyard-skeleton'"
@@ -13,7 +17,9 @@
     :aria-live="loading ? 'polite' : undefined"
     :aria-label="loading ? label : undefined"
   >
-    <slot />
+    <!-- Reserve the unscaled row height so browser zoom is applied only once. -->
+    <div v-if="loading && tableLayout" :style="{ height: tableLayout.height + 'px' }" aria-hidden="true" />
+    <slot v-else />
 
     <template #fixture>
       <slot name="fixture" />
@@ -35,6 +41,7 @@
 import { onMounted, onScopeDispose, ref } from "vue";
 import { computed } from "vue";
 import Skeleton from "boneyard-js/vue";
+import type { SkeletonResult } from "boneyard-js";
 import SkeletonLoader from "./SkeletonLoader.vue";
 
 type SkeletonVariant = "lines" | "table" | "card";
@@ -48,6 +55,8 @@ const props = withDefaults(
     rows?: number;
     columns?: number;
     actionColumn?: boolean;
+    tableHeaders?: string[];
+    columnWidths?: number[];
     label?: string;
     animate?: AnimationStyle;
     color?: string;
@@ -64,6 +73,34 @@ const props = withDefaults(
     darkColor: "#282824",
   }
 );
+
+// Directory column counts depend on account type and bulk selection. The old
+// workspace snapshots include entire cell backgrounds and an extra tenant column.
+const tableLayout = computed<SkeletonResult | undefined>(() => {
+  if (!props.tableHeaders) return undefined;
+  const { name, rows, columns } = props;
+  const rowHeight = 49;
+  const widths = props.columnWidths ?? Array<number>(columns).fill(100 / columns);
+  let left = 0;
+  const offsets = widths.map(width => {
+    const start = left;
+    left += width;
+    return start;
+  });
+  return {
+    name, viewportWidth: 100, width: 100, height: rows * rowHeight,
+    bones: Array.from({ length: rows * columns }, (_, index) => {
+      const row = Math.floor(index / columns), column = index % columns;
+      return {
+        x: offsets[column]! + 1,
+        y: row * rowHeight + 19,
+        w: Math.min(widths[column]! * .7, 6 + ((row + column * 2) % 5) * 1.25),
+        h: 11,
+        r: 4,
+      };
+    }),
+  };
+});
 
 const theme = ref<"light" | "dark">(
   document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
@@ -101,3 +138,23 @@ onScopeDispose(() => {
   }
 });
 </script>
+
+<style scoped>
+.loading-head {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  align-items:center;
+  /* The header and rows are siblings in the page grid. */
+  margin-bottom: calc(-1 * var(--list-gap, 0px));
+  min-height:40px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  border-bottom:1px solid var(--border);
+}
+.loading-head span { padding-inline:8px; overflow-wrap:anywhere; }
+.loading-head + .boneyard-skeleton {
+  background: repeating-linear-gradient(transparent 0 48px, var(--border) 48px 49px);
+}
+</style>

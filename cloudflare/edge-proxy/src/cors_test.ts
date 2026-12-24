@@ -161,12 +161,12 @@ Deno.test("CORS headers preserve the exact security set and reflect only allowed
   );
   assertEquals(
     allowed.headers["Access-Control-Expose-Headers"],
-    "content-range, content-profile, x-request-id",
+    "content-range, content-profile, x-request-id, retry-after, x-pow-challenge, x-pow-reason, x-sentinel-pow-challenge, x-sentinel-pow-reason",
     "exposed headers",
   );
   assertEquals(
     allowed.headers["Access-Control-Allow-Headers"],
-    "authorization, x-client-info, apikey, content-type, x-request-id, prefer, x-itx-session-request, x-itx-data-request, x-itx-jit-ticket, x-captcha-response, x-visitor-id",
+    "authorization, x-client-info, apikey, content-type, x-request-id, prefer, x-itx-session-request, x-itx-data-request, x-itx-jit-ticket, x-captcha-response, x-visitor-id, x-pow-solution, x-sentinel-pow-solution, x-sentinel-visitor-id, x-sentinel-request-id",
     "allowed headers",
   );
   assertEquals(allowed.headers["Vary"], "Origin", "vary header");

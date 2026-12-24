@@ -1,5 +1,5 @@
 <template>
-  <div v-if="visible" class="top-menu">
+  <div v-if="visible" ref="menu" class="top-menu">
     <div class="menu-button-wrap">
       <div v-if="showNotificationBell" class="menu-notification">
         <NotificationBell @opened="emit('closeMenu')" />
@@ -63,7 +63,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, ref, watchEffect } from "vue";
 import { RouterLink } from "vue-router";
 
 const NotificationBell = defineAsyncComponent(async () => {
@@ -71,7 +71,7 @@ const NotificationBell = defineAsyncComponent(async () => {
   return module.default;
 });
 
-defineProps<{
+const props = defineProps<{
   visible: boolean;
   showNotificationBell: boolean;
   menuOpen: boolean;
@@ -86,4 +86,24 @@ const emit = defineEmits<{
   logout: [];
   closeMenu: [];
 }>();
+
+const menu = ref<HTMLElement>();
+watchEffect(onCleanup => {
+  if (!props.menuOpen || !menu.value) return;
+  const root = menu.value;
+  const closeOutside = (event: PointerEvent) => {
+    if (!event.composedPath().includes(root)) emit("closeMenu");
+  };
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    emit("closeMenu");
+    root.querySelector<HTMLButtonElement>(".menu-button")?.focus();
+  };
+  document.addEventListener("pointerdown", closeOutside, true);
+  document.addEventListener("keydown", closeOnEscape);
+  onCleanup(() => {
+    document.removeEventListener("pointerdown", closeOutside, true);
+    document.removeEventListener("keydown", closeOnEscape);
+  });
+});
 </script>

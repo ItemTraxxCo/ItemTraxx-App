@@ -6,6 +6,7 @@ import { applyHttpSessionSummary, resolveWorkspaceSlug } from "./sessionBootstra
 import type { LoginNotificationLocation } from "./types";
 import { invokeEdgeFunction } from "../edgeFunctionClient";
 import { registerPrivilegedAdminStepUp } from "../privilegedStepUpService";
+import { passwordSignInError } from "./passwordSignInError";
 export const sendLoginNotification=(_accessToken:string|null,options:{loginLocation?:LoginNotificationLocation|null}={})=>{
   // This endpoint is cookie-authenticated. Keep the notification request
   // CORS-simple so Cloudflare's managed challenge cannot block its OPTIONS
@@ -28,7 +29,7 @@ export const workspaceLogin=async(email:string,password:string,turnstileToken?:s
     headers: {"content-type":"application/x-www-form-urlencoded"},
     ...(turnstileToken ? { body: { captchaResponse: turnstileToken } } : {}),
   });
-  if(result.error)throw new Error(result.error.message??"Invalid email or password.");
+  if(result.error)throw passwordSignInError(result.error, "Invalid email or password.");
   const summary=await fetchHttpSessionSummary();
   await applyHttpSessionSummary(summary); const current=getAuthState(); setWorkspaceContext(current.sessionWorkspaceId);
   if(current.sessionWorkspaceId) await authClient.organization.setActive({organizationId:current.sessionWorkspaceId});

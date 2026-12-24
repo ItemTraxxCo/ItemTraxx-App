@@ -1,3 +1,4 @@
+import { itemUpdates, purgeItemUpdates } from './itemUpdates.mjs';
 import { blindIndexes, decryptPayload, encryptPayload, generateWorkspaceKeys, unwrapWorkspaceKeys } from './crypto.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,7 +27,7 @@ function fromBase64Url(value) {
   return out;
 }
 
-async function readBody(request) {
+async function readBody(request, limit) {
   if (!request.body) throw new Error('Missing body');
   const reader = request.body.getReader();
   const chunks = [];
@@ -35,7 +36,7 @@ async function readBody(request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 65536) { await reader.cancel(); throw new Error('Body too large'); }
+    if (size > limit) { await reader.cancel(); throw new Error('Body too large'); }
     chunks.push(value);
   }
   const bytes = new Uint8Array(size);
@@ -167,10 +168,11 @@ export async function handleRequest(
     ? env.KMS_JIT_SECRET
     : env.KMS_INTERNAL_SECRET;
   if (typeof secret !== 'string' || secret.length < 32 || !await equalSecret(supplied, `Bearer ${secret}`)) return json(401, { error: 'Unauthorized' });
-  if (!['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
+  const isUpdate = path === '/v1/crypto/item-updates';
+  if (!isUpdate && !['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
   if (env.SGW_RESTORE_HOLD === 'true') return json(503, { error: 'Gateway temporarily unavailable' });
   let body;
-  try { body = await readBody(request); } catch { return json(400, { error: 'Invalid request' }); }
+  try { body = await readBody(request, isUpdate ? 960000 : 65536); } catch { return json(400, { error: 'Invalid request' }); }
   if (!object(body) || typeof body.workspace_id !== 'string' || !UUID.test(body.workspace_id)) return json(400, { error: 'Invalid request' });
   body.workspace_id = body.workspace_id.toLowerCase();
   if (path.startsWith('/v1/kms/')) {
@@ -222,12 +224,14 @@ export async function handleRequest(
           );
         }
       }
+      if (!provision && env.ITEM_UPDATES) await purgeItemUpdates(env.ITEM_UPDATES, body.workspace_id);
       if (!await transition(provision ? 'finish_provision' : 'finish_revoke', body.workspace_id, env)) {
         if (provision || !await transition('is_revoked', body.workspace_id, env)) throw new Error('Incomplete transition');
       }
       return json(200, { status: provision ? 'active' : 'revoked' });
     } catch { return json(503, { error: 'Lifecycle operation incomplete; reconciliation required' }); }
   }
+  if (isUpdate && (typeof body.item_id !== 'string' || !UUID.test(body.item_id))) return json(400, { error: 'Invalid item' });
   const cryptoOp = path === '/v1/crypto/jit/encrypt'
     ? 'encrypt'
     : path === '/v1/crypto/jit/decrypt'
@@ -250,6 +254,7 @@ export async function handleRequest(
     if (wrapped === null) return json(404, { error: 'Workspace key unavailable' });
     const kek = Uint8Array.from(atob(env.MASTER_KEK), (char) => char.charCodeAt(0));
     const keys = await unwrapWorkspaceKeys(kek, body.workspace_id, JSON.parse(wrapped));
+    if (isUpdate) return json(200, await itemUpdates(env.ITEM_UPDATES, keys.dek, body, nowMs));
     if (cryptoOp === 'encrypt') return json(200, { ...await encryptPayload(keys.dek, body.workspace_id, body.id, body.payload), ...await blindIndexes(keys.pepper, body.index_fields ?? {}) });
     if (cryptoOp === 'hash-index') return json(200, await blindIndexes(keys.pepper, body.values));
     const items = await Promise.all(body.items.map(async (item) => ({ id: item.id, payload: await decryptPayload(keys.dek, body.workspace_id, item.id, item) })));

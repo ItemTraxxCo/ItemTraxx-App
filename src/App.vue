@@ -59,7 +59,7 @@
       />
     </AppTopBanners>
     <AuthenticatedNavigation
-      v-if="showTopMenu"
+      v-if="showTopMenu && !manager"
       :visible="showTopMenu"
       :show-notification-bell="showNotificationBell"
       :menu-open="menuOpen"
@@ -71,14 +71,21 @@
       @logout="logoutTenant"
       @close-menu="menuOpen = false"
     />
+    <div v-if="route.path === '/checkout'" id="checkout-offline-notice"></div>
     <div v-if="!auth.isInitialized" class="page auth-loading-page">
       <div class="auth-loading-card">
         <h1>Loading ItemTraxx</h1>
         <p>Loading your session. Please wait...</p>
       </div>
     </div>
-    <router-view v-else />
-    <OfflineWorkflowStatus />
+    <ManagerShell v-else-if="manager" :key="auth.workspaceContextId + ':' + auth.userId"
+      :logo="brandLogoUrl" :notifications="showNotificationBell" :theme-label="themeLabel"
+      @theme="toggleTheme" @logout="logoutTenant"><router-view /></ManagerShell>
+    <!-- Avoid remounting a protected manager page outside its shell during revocation. -->
+    <router-view v-else-if="!managerRoute" />
+    <OfflineWorkflowStatus
+      :defer-download-prompt="route.path === '/checkout' && (onboarding.visible.value || consent.showCookieConsentBanner.value)"
+    />
     <OfflineWorkflowOverlays v-if="isWorkspaceScopedRoute" :enabled="true" />
     <OnboardingModal
       v-if="onboarding.visible.value"
@@ -145,6 +152,14 @@ const sessionTermination = getSessionTerminationState();
 const { state: systemStatus } = useSystemStatus();
 const router = useRouter();
 const route = useRoute();
+const ManagerShell = defineAsyncComponent(() => import("./components/manager/ManagerShell.vue"));
+const managerRoute = computed(() =>
+  route.meta.requiresRole === "workspace_admin" ||
+  (route.path === "/account" && auth.role === "individual_account") ||
+  String(route.name).startsWith("individual-account-")
+);
+const manager = computed(() => managerRoute.value && auth.isAuthenticated &&
+  (auth.role === "workspace_admin" || auth.role === "individual_account"));
 const menuOpen = ref(false);
 const { theme, themeLabel, setTheme } = useTheme();
 const appVersion = import.meta.env.VITE_GIT_COMMIT || "n/a";

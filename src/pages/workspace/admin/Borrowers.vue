@@ -1,107 +1,81 @@
 <template>
+  <ConfirmAction ref="confirmation" />
+  <ExportDialog :count="filteredBorrowers.length" :loading="isLoading" :error="error || ''" @csv="exportCsv" @pdf="exportPdf" />
   <div class="page admin-shell">
     <div class="admin-hero">
-      <div class="page-nav-left">
-        <RouterLink class="button-link" :to="managerRoot">Back</RouterLink>
-      </div>
-      <h1>Borrower Management</h1>
-      <p class="admin-hero-copy">Add borrowers, review details, and manage archived records.</p>
-      <div class="admin-summary-grid">
-        <div class="admin-summary-card">
-          <strong>{{ isLoading ? "…" : borrowers.length }}</strong>
-          <span>Active borrowers</span>
-        </div>
-        <div class="admin-summary-card">
-          <strong>{{ isLoadingArchived ? "…" : archivedBorrowers.length }}</strong>
-          <span>Archived borrowers</span>
+      <div class="spread">
+        <h1>Borrowers</h1>
+        <div class="admin-toolbar-actions">
+          <button v-if="!archives" :aria-pressed="bulkMode" @click="toggleBulkMode">{{ bulkMode ? "Done" : "Select" }}</button>
+          <button v-if="!archives" @click="router.replace({query:{...route.query,export:'1'}})">Export</button>
+          <button class="button-primary" aria-label="+ Add borrower" @click="creating=true"><Glyph name="plus" /> Add borrower</button>
         </div>
       </div>
+      <p class="directory-count">{{ isLoading ? "…" : borrowers.length }} active · {{ isLoadingArchived ? "…" : archivedBorrowers.length }} archived</p>
     </div>
 
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Add Borrower</h2>
-          <p class="admin-section-copy">Enter a name and borrower ID to add a borrower.</p>
-        </div>
-      </div>
-      <form class="form" @submit.prevent="handleCreate">
+    <div v-if="creating" class="modal-backdrop" @click.self="cancelCreate" @keydown.esc="cancelCreate">
+     <div class="modal creation" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <div class="spread"><h2 id="create-title">Add borrower</h2><button aria-label="Close" class="quiet" @click="cancelCreate"><Glyph name="close"/></button></div>
+      <form class="form" novalidate :class="{attempted}" @submit.prevent="attempted=true;handleCreate()">
         <fieldset class="name-mode-picker">
           <legend>Name format</legend>
           <div class="name-mode-track">
-            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="split" /> First &amp; Last Name</label>
-            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="free" /> Free Input</label>
+            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="split" /> First &amp; last name</label>
+            <label class="name-mode-option"><input v-model="nameMode" type="radio" name="borrower-name-format" value="free" /> Single name</label>
           </div>
         </fieldset>
-        <template v-if="nameMode === 'split'">
-          <label>First Name <input v-model="firstName" type="text" maxlength="100" required /></label>
-          <label>Last Name <input v-model="lastName" type="text" maxlength="100" /></label>
-        </template>
-        <label v-else>Name / Identifier <input v-model="freeName" type="text" maxlength="100" required /></label>
-        <label>Borrower ID <input v-model="borrowerId" type="text" maxlength="32" pattern="[A-Za-z0-9]+" required /></label>
-        <label>Email <input v-model="email" type="email" maxlength="254" /></label>
-        <TenantAccessPicker
+        <div class="name-stack">
+          <div class="name-pair" :inert="nameMode !== 'split'">
+            <label>First name <TextField :autofocus="nameMode === 'split'" v-model="firstName" label="First Name" placeholder="First name" :maxlength="100" :invalid="attempted && !firstName.trim()" /></label>
+            <label>Last name <TextField v-model="lastName" label="Last Name" placeholder="Optional last name" :maxlength="100" /></label>
+          </div>
+          <label :inert="nameMode === 'split'">Name / Identifier <TextField :autofocus="nameMode === 'free'" v-model="freeName" label="Name / Identifier" placeholder="Name or identifier" :maxlength="100" :invalid="attempted && !freeName.trim()" /></label>
+        </div>
+        <label>Borrower ID <TextField v-model="borrowerId" label="Borrower ID" placeholder="Letters and numbers" :maxlength="32" :invalid="attempted && !/^[a-z0-9]+$/i.test(borrowerId.trim())" /></label>
+        <label>Email <TextField v-model="email" label="Email" placeholder="Optional email address" :maxlength="254" :invalid="attempted && !!email && !/^[^@\s]+@[^@\s]+$/.test(email)" /></label>
+        <TenantAccessPicker :class="{missing: attempted && (!accessMode || (accessMode==='restricted'&&!selectedProfileIds.length))}"
           v-if="!isIndividualAccount"
           v-model:access-mode="accessMode"
           v-model:selected-ids="selectedProfileIds"
           :accounts="tenantAccounts"
         />
         <div class="form-actions">
+          <button type="button" :disabled="isSaving" @click="cancelCreate">Cancel</button>
           <button type="submit" class="button-primary" :disabled="isSaving">Add borrower</button>
         </div>
       </form>
-      <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+     </div>
+    </div>
+    <div>
+      <p v-if="error" class="error" v-app-toast-error>{{ error }}</p>
       <p v-if="success" class="success" v-app-toast-message>{{ success }}</p>
     </div>
 
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body" data-session-replay-mask>{{ toastMessage }}</div>
-      <div v-if="toastActionLabel" class="toast-actions">
-        <button type="button" class="toast-action-button" @click="runToastAction">
-          {{ toastActionLabel }}
-        </button>
+      <div class="form-grid-2 directory-filters">
+        <label>
+          <TextField v-model="searchQuery" label="Search borrowers" placeholder="Search borrowers" />
+        </label>
+        <RouterLink class="button-link" :to="archives ? route.path : {path:route.path,query:{archives:'1'}}">
+          {{ archives ? "Show active" : "Show archived" }}
+        </RouterLink>
       </div>
-    </div>
-
-    <div class="card admin-section-card">
-      <div class="admin-section-header">
-        <div>
-          <h2>Borrowers</h2>
-          <p class="admin-section-copy">Search, export, and inspect borrower records from one table.</p>
-        </div>
-        <div class="admin-toolbar-actions">
-          <button type="button" @click="exportCsv">Export CSV</button>
-          <button type="button" @click="exportPdf">Export PDF</button>
-          <button type="button" @click="toggleBulkMode">
-            {{ bulkMode ? "Exit bulk actions" : "Bulk actions" }}
-          </button>
-        </div>
-      </div>
-
+    <div v-if="!archives" class="card admin-section-card directory-list">
       <div v-if="bulkMode && selectedBorrowerIds.size > 0" class="bulk-action-bar">
         <span>{{ selectedBorrowerIds.size }} selected</span>
         <button v-if="!isIndividualAccount" type="button" @click="openBulkAccessModal">Change tenant account access</button>
         <button type="button" :disabled="isSaving" @click="applyBulkArchive">Archive selected</button>
       </div>
-      <div class="form-grid-2">
-        <label>
-          Search borrowers
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search by name, borrower ID, or email"
-          />
-        </label>
-      </div>
-      <p v-if="isLoading" class="muted">Loading borrowers…</p>
-      <p v-else class="muted">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
+
+      <p class="visually-hidden" role="status">Showing {{ filteredBorrowers.length }} of {{ borrowers.length }} borrowers.</p>
       <BoneyardSkeleton
+        :column-widths="isIndividualAccount && !bulkMode ? individualWidths : undefined"
+        :table-headers="bulkMode ? borrowerBulkFixtureHeaders : borrowerFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         :name="bulkMode ? 'admin-borrowers-table-bulk' : 'admin-borrowers-table'"
         :loading="isLoading"
         variant="table"
         :rows="6"
-        :columns="bulkMode ? 5 : 4"
+        :columns="borrowerFixtureHeaders.length + (bulkMode ? 1 : 0)"
         action-column
         label="Loading borrowers"
       >
@@ -113,15 +87,11 @@
           />
         </template>
 
-        <div v-if="isLoading">
-          <BoneyardTableFixture
-            :headers="bulkMode ? borrowerBulkFixtureHeaders : borrowerFixtureHeaders"
-            :rows="6"
-            action-column
-          />
-        </div>
-        <div v-else class="table-wrap">
-          <table class="table">
+        <div v-if="!isLoading" class="table-wrap">
+          <table class="table" :class="{'borrower-columns': isIndividualAccount && !bulkMode}">
+            <colgroup v-if="isIndividualAccount && !bulkMode">
+              <col v-for="(width, index) in individualWidths" :key="index" :style="{'--column-width': width + '%'}" />
+            </colgroup>
             <thead>
               <tr>
                 <th v-if="bulkMode">
@@ -134,12 +104,15 @@
                 </th>
                 <th>Name</th>
                 <th>Borrower ID</th>
+                <th>Checked out</th>
                 <th v-if="!isIndividualAccount">Tenant Accounts</th>
-                <th>Details</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, index) in filteredBorrowers" :key="item.id">
+              <tr v-for="(item, index) in filteredBorrowers" :key="item.id" :data-record="item.id" tabindex="0"
+            @keydown.space.self.prevent="!bulkMode && openDetails(item)"
+            @keydown.enter.self="!bulkMode && openDetails(item)"
+            @click="!bulkMode && !($event.target as Element).closest('button,input,a') && openDetails(item)">
                 <td v-if="bulkMode">
                   <input
                     type="checkbox"
@@ -150,15 +123,11 @@
                 </td>
                 <td data-session-replay-mask>{{ borrowerDisplayName(item) }}</td>
                 <td data-session-replay-mask>{{ item.borrower_id }}</td>
+                <td>{{ checkoutCounts ? (checkoutCounts.get(item.id) || 0) + (checkoutCounts.get(item.id) === 1 ? " item" : " items") : "—" }}</td>
                 <td v-if="!isIndividualAccount">
                   <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(item)">
                     {{ scopedAccountsLabel(item) }}
                   </span>
-                </td>
-                <td>
-                  <div class="admin-actions">
-                    <button type="button" @click="openDetails(item)">Details</button>
-                  </div>
                 </td>
               </tr>
             </tbody>
@@ -167,14 +136,15 @@
       </BoneyardSkeleton>
     </div>
 
-    <div class="card admin-section-card">
+    <div v-else-if="archives" class="card admin-section-card directory-list">
       <div class="admin-section-header">
         <div>
-          <h2>Archived Borrowers</h2>
+          <h2 id="archives" tabindex="-1">Archived Borrowers</h2>
           <p class="admin-section-copy">Archived borrowers can be restored at any time.</p>
         </div>
       </div>
       <BoneyardSkeleton
+        :table-headers="archivedBorrowerFixtureHeaders" animate="solid" color="#e7e7e4" dark-color="#343434"
         name="admin-archived-borrowers-table"
         :loading="isLoadingArchived"
         variant="table"
@@ -187,10 +157,7 @@
           <BoneyardTableFixture :headers="archivedBorrowerFixtureHeaders" :rows="4" action-column />
         </template>
 
-        <div v-if="isLoadingArchived">
-          <BoneyardTableFixture :headers="archivedBorrowerFixtureHeaders" :rows="4" action-column />
-        </div>
-        <div v-else class="table-wrap">
+        <div v-if="!isLoadingArchived" class="table-wrap">
           <table class="table">
             <thead>
               <tr>
@@ -200,7 +167,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in filteredArchivedBorrowers" :key="item.id">
+              <tr v-for="item in filteredArchivedBorrowers" :key="item.id" :data-record="item.id" tabindex="-1">
                 <td data-session-replay-mask>{{ borrowerDisplayName(item) }}</td>
                 <td data-session-replay-mask>{{ item.borrower_id }}</td>
                 <td>
@@ -236,12 +203,12 @@
       </div>
     </div>
 
-    <div v-if="showDetails" class="modal-backdrop">
-      <div class="modal">
-        <h2>Borrower details</h2>
-        <p class="muted">View name, borrower ID, and checkout history.</p>
-        <h3 data-session-replay-mask>{{ selected ? borrowerDisplayName(selected) : "" }}</h3>
-        <p class="muted">Borrower ID: <span data-session-replay-mask>{{ selected?.borrower_id }}</span></p>
+    <div v-if="showDetails" class="modal-backdrop" @click.self="closeDetails" @keydown.esc="closeDetails">
+      <div class="modal borrower-detail" role="dialog" aria-label="Borrower details" aria-modal="true" data-session-replay-mask>
+        <div class="spread"><h2>{{ selected ? borrowerDisplayName(selected) : "Borrower details" }}</h2>
+          <button class="quiet" @click="closeDetails" aria-label="Close"><Glyph name="close"/></button>
+        </div>
+        <p class="dialog-subtitle">Borrower ID {{ selected?.borrower_id }}</p>
         <p v-if="selected && !isIndividualAccount" class="muted">
           Tenant Accounts:
           <span class="scoped-accounts-cell" data-session-replay-mask :title="scopedAccountsTitle(selected)">{{ scopedAccountsLabel(selected) }}</span>
@@ -249,39 +216,23 @@
 
         <SkeletonLoader v-if="detailsLoading" variant="lines" :rows="3" label="Loading borrower details" />
         <div v-else>
-          <div>
-            <h3>Currently checked out</h3>
-            <ul v-if="details?.checkedOutItem.length">
-              <li v-for="item in details.checkedOutItem" :key="item.id">
-                {{ item.name }}
-                <span class="muted">({{ item.barcode }})</span>
-              </li>
-            </ul>
-            <p v-else class="muted">No items currently checked out.</p>
-          </div>
-
-          <div>
-            <h3>Last checkout</h3>
-            <p v-if="details?.lastCheckout">
-              {{ formatTime(details.lastCheckout.action_time) }}
-              <span v-if="details.lastCheckout.item_name"> — {{ details.lastCheckout.item_name }} </span>
-            </p>
-            <p v-else class="muted">No checkout history.</p>
-          </div>
-
-          <div>
-            <h3>Last return</h3>
-            <p v-if="details?.lastReturn">
-              {{ formatTime(details.lastReturn.action_time) }}
-              <span v-if="details.lastReturn.item_name"> — {{ details.lastReturn.item_name }} </span>
-            </p>
-            <p v-else class="muted">No return history.</p>
-          </div>
+          <dl class="facts">
+            <dt>Last checkout</dt>
+            <dd>{{ details?.lastCheckout ? [details.lastCheckout.item_name, formatTime(details.lastCheckout.action_time)].filter(Boolean).join(" · ") : "—" }}</dd>
+            <dt>Last return</dt>
+            <dd>{{ details?.lastReturn ? [details.lastReturn.item_name, formatTime(details.lastReturn.action_time)].filter(Boolean).join(" · ") : "—" }}</dd>
+          </dl>
+          <h3>Currently checked out</h3>
+          <ul v-if="details?.checkedOutItem.length">
+            <li v-for="item in details.checkedOutItem" :key="item.id">{{ item.name }}</li>
+          </ul>
+          <p v-else class="muted">No items currently checked out.</p>
         </div>
-
-        <div class="admin-actions">
-          <button type="button" class="link" @click="removeSelected">Archive borrower</button>
-          <button type="button" class="link" @click="closeDetails">Close</button>
+        <HistoryLinks v-if="selected" :borrower="selected.id"/>
+        <RouterLink v-if="route?.query?.detail && selected" class="record" :to="{path:managerPath('/borrowers'),query:{focus:selected.id}}" @click="showDetails=false">Open in Borrowers ↗</RouterLink>
+        <div class="mgr-actions">
+          <button type="button" @click="removeSelected">Archive borrower</button>
+          <button type="button" class="button-primary" @click="closeDetails">Close</button>
         </div>
       </div>
     </div>
@@ -289,8 +240,24 @@
 </template>
 
 <script setup lang="ts">
+import { useUndoToast } from "../../../composables/useUndoToast";
+import { showAppToast } from "../../../store/appToast";
+const { offerUndo, clearUndo, runBatch } = useUndoToast();
+const individualWidths = [31.5, 23, 45.5];
+import { activityTime as formatTime } from "../../../components/manager/activityTime";
+import Glyph from "../../../components/manager/Glyph.vue";
+import { fetchItem } from "../../../services/itemService";
+import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
+const confirmation = ref<InstanceType<typeof ConfirmAction>>();
+import TextField from "../../../components/manager/TextField.vue";
+import ExportDialog from "../../../components/manager/ExportDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import HistoryLinks from "../../../components/manager/HistoryLinks.vue";
+import { useRecordJump, useListTools } from "../../../components/manager/navigation";
+const route = useRoute();
+const archives = computed(() => route?.query?.archives === "1");
+const router = useRouter();
 import BoneyardSkeleton from "../../../components/BoneyardSkeleton.vue";
 import BoneyardTableFixture from "../../../components/BoneyardTableFixture.vue";
 import SkeletonLoader from "../../../components/SkeletonLoader.vue";
@@ -313,11 +280,16 @@ import { borrowerDisplayName, sortBorrowersByName, normalizeBorrowerName } from 
 import { listTenantAccounts } from "../../../services/workspaceAdminManageService";
 import { useManagerContext } from "../../../composables/useManagerContext";
 
-const { isIndividualAccount, managerRoot } = useManagerContext();
+const { isIndividualAccount, managerRoot, managerPath } = useManagerContext();
 const authState = getAuthState();
 let sessionVersion = 0;
 
+import { useLayout } from "../../../components/manager/layout";
+const layoutConfig = useLayout();
 const borrowers = ref<BorrowerItem[]>([]);
+watch(borrowers, rows => {
+  if (layoutConfig && !isLoading.value) layoutConfig.counts.people = rows.length;
+}, { flush: "post" });
 const archivedBorrowers = ref<BorrowerItem[]>([]);
 const isLoading = ref(true);
 const isLoadingArchived = ref(true);
@@ -328,10 +300,6 @@ const showDetails = ref(false);
 const detailsLoading = ref(false);
 const details = ref<BorrowerDetails | null>(null);
 const selected = ref<BorrowerItem | null>(null);
-const toastTitle = ref("");
-const toastMessage = ref("");
-const toastActionLabel = ref("");
-const toastAction = ref<(() => Promise<void>) | null>(null);
 
 const nameMode = ref<"split" | "free">("split");
 const firstName = ref("");
@@ -344,6 +312,7 @@ const selectedProfileIds = ref<string[]>([]);
 const tenantAccounts = ref<Array<{id:string;auth_email:string}>>([]);
 const searchQuery = ref("");
 const bulkMode = ref(
+  route?.query?.bulk === "1" ||
   import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
     new URLSearchParams(window.location.search).get("boneyard-bulk") === "true"
 );
@@ -352,13 +321,28 @@ const lastSelectedIndex = ref<number | null>(null);
 const showBulkAccessModal = ref(false);
 const bulkAccessMode = ref<"" | "all" | "restricted">("");
 const bulkAccessProfileIds = ref<string[]>([]);
-const borrowerFixtureHeaders = ["Name", "Borrower ID", "Tenant Accounts", "Details"];
+const checkoutCounts = ref<Map<string, number> | null>(null);
+watch(borrowers, async (rows, _, cleanup) => {
+  checkoutCounts.value = null;
+  if (!rows.length) return;
+  let stale = false;
+  cleanup(() => { stale = true; });
+  try {
+    const inventory = await fetchItem();
+    if (stale) return;
+    const counts = new Map<string, number>();
+    for (const { checked_out_by: id, status } of inventory) {
+      if (id && status === "checked_out") counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    checkoutCounts.value = counts;
+  } catch { /* Missing counts must not be presented as zero. */ }
+});
+const borrowerFixtureHeaders = ["Name", "Borrower ID", "Checked out", ...(isIndividualAccount.value ? [] : ["Tenant accounts"])];
 const borrowerBulkFixtureHeaders = ["Select", ...borrowerFixtureHeaders];
 const archivedBorrowerFixtureHeaders = ["Name", "Borrower ID", ""];
 const isBoneyardCapture =
   import.meta.env.VITE_E2E_TEST_UTILS === "true" &&
   new URLSearchParams(window.location.search).has("boneyard");
-let toastTimer: number | null = null;
 
 const matchesSearch = (item: BorrowerItem, query: string) => {
   if (!query) return true;
@@ -399,7 +383,11 @@ const toggleBorrowerSelection = (id: string, index: number, event: MouseEvent) =
   if (event.shiftKey && lastSelectedIndex.value !== null) {
     const [start, end] = [lastSelectedIndex.value, index].sort((a, b) => a - b);
     for (let i = start; i <= end; i++) {
-      next.add(filteredBorrowers.value[i].id);
+      const key = filteredBorrowers.value[i]?.id;
+      if(key) {
+        if (selectedBorrowerIds.value.has(id)) next.delete(key)
+        else next.add(key)
+      }
     }
   } else if (next.has(id)) {
     next.delete(id);
@@ -419,91 +407,35 @@ const openBulkAccessModal = () => {
 const applyBulkAccess = async () => {
   const accessMode = bulkAccessMode.value;
   if (accessMode !== "all" && accessMode !== "restricted") return;
+  clearUndo();
   isSaving.value = true;
   try {
     for (const id of selectedBorrowerIds.value) {
       await updateBorrowerAccess({ id, access_mode: accessMode, profile_ids: bulkAccessProfileIds.value });
     }
-    success.value = "Tenant account access updated.";
-    showToast("Access updated", "Tenant account access updated for the selected borrowers.");
+    showAppToast("Access updated", "Tenant account access updated.", "success");
     showBulkAccessModal.value = false;
     selectedBorrowerIds.value = new Set();
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to update tenant account access.";
-    showToast("Update failed", error.value);
   } finally {
     isSaving.value = false;
   }
 };
 
 const applyBulkArchive = async () => {
-  const version = sessionVersion;
   const targets = borrowers.value.filter((row) => selectedBorrowerIds.value.has(row.id));
   if (targets.length === 0) return;
-  const confirmed = window.confirm(`Archive ${targets.length} selected borrower(s)? You can restore them later.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive ${targets.length} selected borrower(s)? You can restore them later.`);
   if (!confirmed) return;
-  isSaving.value = true;
-  try {
-    for (const item of targets) {
-      await deleteBorrower(item.id);
-      if (version !== sessionVersion) return;
-      borrowers.value = borrowers.value.filter((row) => row.id !== item.id);
-      archivedBorrowers.value = [item, ...archivedBorrowers.value];
-    }
-    success.value = "Selected borrowers archived.";
-    showToast("Borrowers archived", `${targets.length} borrower(s) archived.`);
-    selectedBorrowerIds.value = new Set();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "Unable to archive selected borrowers.";
-    showToast("Archive failed", error.value);
-  } finally {
-    isSaving.value = false;
-  }
-};
-
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = "";
-  toastAction.value = null;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
-
-const showToastWithAction = (
-  title: string,
-  message: string,
-  actionLabel: string,
-  action: () => Promise<void>
-) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  toastActionLabel.value = actionLabel;
-  toastAction.value = action;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-  }
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastActionLabel.value = "";
-    toastAction.value = null;
-    toastTimer = null;
-  }, 7000);
-};
-
-const runToastAction = async () => {
-  if (!toastAction.value) return;
-  const action = toastAction.value;
-  toastAction.value = null;
-  toastActionLabel.value = "";
-  await action();
+  await runBatch(targets, isSaving, "borrower", "archived", async item => {
+    const version = sessionVersion;
+    await deleteBorrower(item.id);
+    if (version !== sessionVersion) return;
+    borrowers.value = borrowers.value.filter(row => row.id !== item.id);
+    archivedBorrowers.value = [item, ...archivedBorrowers.value];
+    selectedBorrowerIds.value.delete(item.id);
+  }, restoreRecord);
 };
 
 const loadArchivedBorrowers = async () => {
@@ -602,10 +534,18 @@ const exportPdf = async () => {
   );
 };
 
+const creating=ref(route?.query?.add==="1")
+const attempted=ref(false)
+function cancelCreate(){
+ if(isSaving.value)return
+ creating.value=false;attempted.value=false
+ if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
+}
 const handleCreate = async () => {
   const version = sessionVersion;
   error.value = "";
   success.value = "";
+  if(email.value&&!/^[^@\s]+@[^@\s]+$/.test(email.value)){error.value="Enter a valid email address.";return}
 
   const auth = getAuthState();
   if (!auth.workspaceContextId) {
@@ -614,6 +554,7 @@ const handleCreate = async () => {
   }
   if (!accessMode.value || (accessMode.value === "restricted" && selectedProfileIds.value.length === 0)) { error.value = "Choose All Tenant Accounts or select at least one specific account."; return; }
 
+  clearUndo();
   isSaving.value = true;
   try {
     const names = normalizeBorrowerName(nameMode.value === "split" ? firstName.value : freeName.value, nameMode.value === "split" ? lastName.value : "");
@@ -628,6 +569,8 @@ const handleCreate = async () => {
       profile_ids: isIndividualAccount.value ? [] : selectedProfileIds.value,
     });
     if (version !== sessionVersion) return;
+    creating.value=false;attempted.value=false;
+    if(route?.query?.add)void router.replace({path:route.query.origin==="home" ? managerRoot.value : route.path})
     borrowers.value = [created, ...borrowers.value];
     firstName.value = "";
     lastName.value = "";
@@ -639,7 +582,6 @@ const handleCreate = async () => {
     success.value = "Borrower added.";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to create borrower. Please try again. If the issue persists, contact support.";
-    showToast("Unable to add borrower.", error.value);
   } finally {
     isSaving.value = false;
   }
@@ -689,42 +631,26 @@ const openDetails = async (item: BorrowerItem) => {
 };
 
 const closeDetails = () => {
+  if (route?.query?.detail) void router.replace({path: route.path});
   showDetails.value = false;
   details.value = null;
   selected.value = null;
 };
 
-const formatTime = (value: string) => {
-  const date = new Date(value);
-  return date.toLocaleString(undefined, {
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-};
-
 const removeBorrower = async (item: BorrowerItem) => {
   const version = sessionVersion;
-  const confirmed = window.confirm(`Archive borrower "${borrowerDisplayName(item)}"? You can restore them later if needed.`);
+  const confirmed = await confirmation.value?.ask("Archive", `Archive borrower "${borrowerDisplayName(item)}"? You can restore them later if needed.`);
   if (!confirmed) return;
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
     await deleteBorrower(item.id);
     if (version !== sessionVersion) return;
     borrowers.value = borrowers.value.filter((row) => row.id !== item.id);
     archivedBorrowers.value = [item, ...archivedBorrowers.value];
-    success.value = "Borrower archived.";
-    showToastWithAction(
-      "Borrower archived",
-      `${borrowerDisplayName(item)} was archived.`,
-      "Undo",
-      async () => {
-        await handleRestore(item);
-      }
-    );
+    offerUndo("Borrower archived", `${borrowerDisplayName(item)} was archived.`, () => handleRestore(item));
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to archive borrower. Please sign out completeley and sign back in. If issue persists, contact support.";
   } finally {
@@ -740,16 +666,21 @@ const removeSelected = async () => {
   }
 };
 
-const handleRestore = async (item: BorrowerItem) => {
+const restoreRecord = async (item: BorrowerItem) => {
   const version = sessionVersion;
+  const restored = await restoreBorrower(item.id);
+  if (version !== sessionVersion) return;
+  archivedBorrowers.value = archivedBorrowers.value.filter(row => row.id !== item.id);
+  borrowers.value = [restored, ...borrowers.value.filter(row => row.id !== item.id)];
+};
+
+const handleRestore = async (item: BorrowerItem) => {
   error.value = "";
   success.value = "";
+  clearUndo();
   isSaving.value = true;
   try {
-    const restored = await restoreBorrower(item.id);
-    if (version !== sessionVersion) return;
-    archivedBorrowers.value = archivedBorrowers.value.filter((row) => row.id !== item.id);
-    borrowers.value = [restored, ...borrowers.value];
+    await restoreRecord(item);
     success.value = "Borrower restored.";
   } catch (err) {
     error.value = err instanceof Error ? err.message : "Unable to restore borrower. If you believe this is an error, contact support.";
@@ -769,7 +700,6 @@ watch(() => [authState.userId, authState.workspaceContextId, authState.isAuthent
   showDetails.value = false;
   searchQuery.value = "";
   firstName.value = ""; lastName.value = ""; freeName.value = ""; borrowerId.value = ""; email.value = "";
-  toastTitle.value = ""; toastMessage.value = ""; toastAction.value = null; toastActionLabel.value = "";
   if (authState.isAuthenticated && authState.workspaceContextId) void loadBorrowers();
   else { isLoading.value = false; isLoadingArchived.value = false; }
 });
@@ -777,11 +707,14 @@ watch(() => [authState.userId, authState.workspaceContextId, authState.isAuthent
 onUnmounted(() => {
   sessionVersion++;
   borrowers.value = []; archivedBorrowers.value = []; selected.value = null; details.value = null;
-  if (toastTimer) {
-    window.clearTimeout(toastTimer);
-    toastTimer = null;
-  }
 });
+if(route){
+ useListTools(isLoadingArchived, bulkMode, creating)
+ useRecordJump(isLoading,(id,_edit)=>{
+  const row=borrowers.value.find(r=>r.id===id)
+  if(row){void openDetails(row);}
+ },()=>{searchQuery.value="";bulkMode.value=false})
+}
 </script>
 
 <style scoped>
@@ -796,16 +729,6 @@ onUnmounted(() => {
   margin-bottom: 0.4rem;
   padding: 0;
   font-weight: 600;
-}
-
-.name-mode-track {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
 }
 
 .name-mode-picker .name-mode-option {
@@ -890,6 +813,5 @@ onUnmounted(() => {
   border-radius: 10px;
   background: var(--surface-2);
 }
-
 
 </style>

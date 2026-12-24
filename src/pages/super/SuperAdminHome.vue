@@ -1,180 +1,305 @@
 <template>
-  <div class="page">
-    <div class="workspace-hero card">
-      <div class="workspace-copy">
-        <p class="workspace-eyebrow">Platform Control Center</p>
-        <h1>Super Admin</h1>
-        <p class="workspace-summary">
-          Manage workspaces, runtime controls, and platform health from a smaller set of
-          focused entry points.
-        </p>
+  <LoadingRows v-if="isLoading && review" split />
+  <main v-else-if="error" class="page">
+    <p role="alert">{{ error }}</p>
+    <button @click="loadAll">Retry</button>
+  </main>
+  <main v-else-if="review" class="split" :class="{ reading }">
+    <section>
+      <div class="section-title">
+        <h1>Review inbox</h1>
+        <span class="micro">{{ queue.length }} open</span>
       </div>
-    </div>
-
-    <div class="admin-grid">
-      <div class="stat-card">
-        <h3>Total workspaces</h3>
-        <p class="stat-value">{{ dashboard?.total_workspaces ?? "-" }}</p>
+      <div class="tabs">
+        <button
+          v-for="name in filters"
+          :key="name"
+          :class="{ on: filter === name }"
+          @click="
+            filter = name;
+            selected = 0;
+            reading = false;
+          "
+        >
+          {{ name }}
+        </button>
       </div>
-      <div class="stat-card">
-        <h3>Active workspaces</h3>
-        <p class="stat-value">{{ dashboard?.active_workspaces ?? "-" }}</p>
+      <p v-if="supportError" role="alert">{{ supportError }} <button @click="loadAll">Retry</button></p>
+      <button
+        v-for="(row, i) in queue"
+        :key="row.key"
+        class="line"
+        :class="{ selected: i === selected }"
+        @click="
+          selected = i;
+          reading = true;
+        "
+      >
+        <i class="dot" :class="row.color" /><span class="text" data-session-replay-mask
+          ><b>{{ row.name }}</b
+          ><small>{{ row.sub }}</small></span
+        ><span class="suffix">{{ row.kind }}</span>
+      </button>
+      <p v-if="!queue.length" class="blank">All caught up</p>
+    </section>
+    <section class="reader">
+      <template v-if="current">
+        <div class="row">
+          <button class="mobileback quiet" @click="reading = false"><Glyph name="back" />Back</button>
+          <span class="status"><i class="dot" :class="current.color" />{{ current.kind }}</span>
+          <span class="push micro">{{ selected + 1 }} of {{ queue.length }}</span>
+          <button class="quiet" aria-label="Previous" @click="move(-1)">↑ <kbd>K</kbd></button>
+          <button class="quiet" aria-label="Next" @click="move(1)">↓ <kbd>J</kbd></button>
+        </div>
+        <article data-session-replay-mask>
+          <h1>{{ current.name }}</h1>
+          <p class="description muted">{{ current.sub }}</p>
+          <dl>
+            <div v-for="(value, label) in current.details" :key="label">
+              <dt>{{ label }}</dt>
+              <dd data-session-replay-mask>{{ value }}</dd>
+            </div>
+          </dl>
+          <div class="actions">
+            <button
+              v-if="current.kind === 'Approval'"
+              class="button-primary"
+              @click="confirmApproval = current.id"
+            >
+              Approve
+            </button>
+            <button v-if="current.kind === 'Alert'" @click="router.push('/super-admin/control')">
+              Control center
+            </button>
+            <button
+              v-if="current.kind === 'Support'"
+              @click="router.push({ name: 'super-admin-support-requests', query: { request: current.id } })"
+            >
+              Manage request
+            </button>
+          </div>
+        </article>
+      </template>
+      <p v-else class="blank">No open requests</p>
+    </section>
+  </main>
+  <main v-else class="page">
+    <div v-if="!control">
+      <div class="section-title">
+        <h1>Platform overview</h1>
+        <button class="plain" @click="router.push('/super-admin/control')">
+          <i
+            class="dot"
+            :class="statusOverrideMode === 'auto' || statusOverrideMode === 'running' ? 'green' : 'gold'"
+          />System · {{ statusOverrideMode }} <Glyph name="settings" />
+        </button>
       </div>
-      <div class="stat-card">
-        <h3>Disabled workspaces</h3>
-        <p class="stat-value">{{ dashboard?.suspended_workspaces ?? "-" }}</p>
+      <div class="stats" style="--n: 6">
+        <button
+          v-for="stat in totals"
+          :key="stat.label"
+          class="stat"
+          @click="router.push('/super-admin/' + stat.to)"
+        >
+          {{ stat.label }}<b><i v-if="isLoading" class="bone" style="width: 42px; height: 22px" /><template v-else>{{ stat.value }}</template></b>
+        </button>
       </div>
-      <div class="stat-card">
-        <h3>Workspace Admins</h3>
-        <p class="stat-value">{{ dashboard?.workspace_admins_count ?? "-" }}</p>
-      </div>
-      <div class="stat-card">
-        <h3>Active alerts</h3>
-        <p class="stat-value">{{ dashboard?.alert_events?.length ?? 0 }}</p>
-      </div>
-      <div class="stat-card">
-        <h3>Pending approvals</h3>
-        <p class="stat-value">{{ controlCenter?.approvals?.filter((item) => item.status === "pending").length ?? 0 }}</p>
-      </div>
-    </div>
-
-    <div class="quick-actions">
-      <RouterLink class="quick-action" to="/super-admin/workspaces">
-        <SuperAdminIcon name="plus" />
-        New Workspace
-      </RouterLink>
-      <RouterLink class="quick-action" to="/super-admin/individual-accounts">
-        <SuperAdminIcon name="user" />
-        Individual Accounts
-      </RouterLink>
-      <RouterLink class="quick-action" to="/super-admin/broadcasts">
-        <SuperAdminIcon name="megaphone" />
-        New Broadcast
-      </RouterLink>
-      <RouterLink class="quick-action" to="/super-admin/logs">
-        <SuperAdminIcon name="fileText" />
-        View Logs
-      </RouterLink>
-      <RouterLink class="quick-action" to="/super-admin/support-requests">
-        <SuperAdminIcon name="lifeBuoy" />
-        Support Requests
-      </RouterLink>
-    </div>
-
-    <div class="attention-grid">
-      <section class="card attention-card">
-        <h2>Needs attention</h2>
-        <p v-if="attentionItems.length === 0" class="muted">Nothing needs attention right now.</p>
-        <ul v-else class="attention-list">
-          <li v-for="item in attentionItems" :key="item.id" class="attention-item">
-            <span
-              class="attention-dot"
-              :class="`attention-dot-${item.tone}`"
-              role="img"
-              :aria-label="`${item.tone} severity`"
-              :title="item.tone"
-            ></span>
-            {{ item.label }}
-          </li>
-        </ul>
+      <section class="sep">
+        <div class="section-title">
+          <h2>Quick access</h2>
+          <button
+            class="quiet"
+            @click="
+              draft = [...chosen];
+              editing = true;
+            "
+          >
+            <Glyph name="settings" />Edit
+          </button>
+        </div>
+        <div class="shortcuts">
+          <button
+            v-for="s in shortcuts.filter((s) => chosen.includes(s.key))"
+            :key="s.key"
+            @click="router.push(s.to)"
+          >
+            <Glyph :name="s.icon" />{{ s.label }}<Glyph name="right" />
+          </button>
+        </div>
       </section>
-
-      <section class="card attention-card">
-        <h2>Recent privileged actions</h2>
-        <p v-if="(dashboard?.recent_actions?.length ?? 0) === 0" class="muted">No recent actions.</p>
-        <ul v-else class="attention-list">
-          <li v-for="item in (dashboard?.recent_actions ?? []).slice(0, 5)" :key="item.id" class="attention-item">
-            <span v-if="item.actor_email" data-session-replay-mask>{{ item.actor_email }}</span>
-            <span v-else>{{ item.actor_id }}</span> — {{ formatActionLabel(item.action_type) }}
-          </li>
-        </ul>
+      <section class="sep cols">
+        <div>
+          <div class="section-title">
+            <h2>Needs attention</h2>
+            <button class="quiet" @click="router.push('/super-admin/review')">
+              View inbox <Glyph name="right" />
+            </button>
+          </div>
+          <template v-if="isLoading">
+            <div v-for="i in 3" :key="i" class="line"><i class="bone" style="width: 48%" /></div>
+          </template>
+          <button
+            v-for="row in isLoading ? [] : entries.slice(0, 5)"
+            :key="row.key"
+            class="line"
+            @click="router.push({ name: 'super-admin-review', query: { entry: row.key } })"
+          >
+            <span class="mark" :class="row.color"
+              ><Glyph :name="row.kind === 'Alert' ? 'status' : row.kind === 'Support' ? 'chat' : 'shield'" /></span
+            ><span class="text" data-session-replay-mask
+              ><b>{{ row.name }}</b
+              ><small>{{ row.sub }}</small></span
+            ><Glyph name="right" />
+          </button>
+          <button
+            v-if="dashboard?.suspended_workspaces"
+            class="line"
+            @click="router.push('/super-admin/workspaces?status=suspended')"
+          >
+            <span class="mark gold"><Glyph name="team" /></span
+            ><span class="text"
+              ><b
+                >{{ dashboard.suspended_workspaces }} suspended
+                {{ dashboard.suspended_workspaces === 1 ? "workspace" : "workspaces" }}</b
+              ><small>Review workspace access</small></span
+            ><Glyph name="right" />
+          </button>
+          <button v-if="failedJobs" class="line" @click="jobs?.scrollIntoView()">
+            <span class="mark red"><Glyph name="status" /></span>{{ failedJobs }} failed
+            {{ failedJobs === 1 ? "job" : "jobs" }}
+          </button>
+          <p v-if="supportError" class="muted">{{ supportError }}</p>
+          <p v-else-if="!isLoading && !entries.length && !dashboard?.suspended_workspaces && !failedJobs">All caught up</p>
+        </div>
+        <div>
+          <div class="section-title">
+            <h2>Recent privileged actions</h2>
+            <button class="quiet" @click="auditOpen = true">View all <Glyph name="right" /></button>
+          </div>
+          <template v-if="isLoading">
+            <div v-for="i in 3" :key="i" class="line"><i class="bone" style="width: 48%" /></div>
+          </template>
+          <button
+            v-for="row in dashboard?.recent_actions?.slice(0, 5)"
+            :key="row.id"
+            class="line"
+            @click="
+              detail = {
+                title: formatActionLabel(row.action_type),
+                fields: {
+                  Actor: row.actor_email || row.actor_id,
+                  'Actor ID': row.actor_id,
+                  Target: row.target_type,
+                  'Target ID': row.target_id,
+                  Time: formatDateTime(row.created_at),
+                },
+              }
+            "
+          >
+            <span class="mark"><Glyph name="shield" /></span
+            ><span class="text"
+              ><b>{{ formatActionLabel(row.action_type) }}</b
+              ><small data-session-replay-mask>{{ row.actor_email || row.actor_id }}</small></span
+            ><span class="suffix">{{ new Date(row.created_at).toLocaleDateString() }}</span>
+          </button>
+          <p v-if="!isLoading && !dashboard?.recent_actions?.length" class="muted">No recent actions.</p>
+        </div>
+      </section>
+      <section class="sep">
+        <div class="section-title">
+          <h2>Workspace activity</h2>
+          <button class="quiet" @click="router.push('/super-admin/workspaces')">
+            Workspaces <Glyph name="right" />
+          </button>
+        </div>
+        <div class="table">
+          <table class="num">
+            <thead>
+              <tr>
+                <th>Workspace</th>
+                <th>Items</th>
+                <th>Borrowers</th>
+                <th>Checked out</th>
+                <th>Overdue</th>
+                <th>Transactions · 7d</th>
+              </tr>
+            </thead>
+            <TableLoading v-if="isLoading" :columns="6" :rows="4" />
+            <tbody v-else>
+              <tr v-for="w in dashboard?.workspace_metrics" :key="w.workspace_id">
+                <td>
+                  <RouterLink :to="{ name: 'super-admin-workspaces', query: { workspace: w.workspace_id } }">{{
+                    w.workspace_name
+                  }}</RouterLink>
+                </td>
+                <td>{{ w.item_total }}</td>
+                <td>{{ w.borrowers_total }}</td>
+                <td>{{ w.active_checkouts }}</td>
+                <td>{{ w.overdue_items }}</td>
+                <td>{{ w.transactions_7d }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!isLoading && !dashboard?.workspace_metrics?.length" class="muted">No workspace metrics available.</p>
       </section>
     </div>
-
-    <div id="control-center" class="card">
-      <h2>Control Center</h2>
-      <p class="muted">Configure runtime settings, alert rules, and emergency actions.</p>
-
-      <div class="control-grid">
-        <section class="control-card">
-          <h3>System Status Override</h3>
-          <p class="muted">Leave at <code>auto</code> for automatic health checks.</p>
-          <label>
-            Mode
-            <select v-model="statusOverrideMode">
-              <option value="auto">auto</option>
-              <option value="running">running</option>
-              <option value="degraded">degraded</option>
-              <option value="outage">outage</option>
-            </select>
-          </label>
-          <div class="form-actions">
-            <button type="button" class="button-primary" :disabled="isSaving" @click="saveStatusOverride">
-              Save Status Mode
-            </button>
-          </div>
-        </section>
-
-        <section class="control-card control-card-wide">
-          <h3>Alert Rules</h3>
-          <div class="control-form-grid">
-            <label>
-              Name
-              <input v-model="alertName" type="text" placeholder="Overdue checkouts high" />
-            </label>
-            <label>
-              Metric
-              <select v-model="alertMetricKey">
-                <option value="suspended_workspaces">suspended_workspaces</option>
-                <option value="overdue_items">overdue_items</option>
-                <option value="active_checkouts">active_checkouts</option>
-                <option value="transactions_7d">transactions_7d</option>
-              </select>
-            </label>
-            <label>
-              Threshold
-              <input v-model.number="alertThreshold" type="number" min="1" step="1" />
-            </label>
-            <label>
-              Enabled
-              <select v-model="alertEnabled">
-                <option :value="true">true</option>
-                <option :value="false">false</option>
-              </select>
-            </label>
-          </div>
-          <div class="form-actions">
-            <button type="button" class="button-primary" :disabled="isSaving" @click="saveAlertRule">
-              Save Alert Rule
-            </button>
-          </div>
-        </section>
-
-        <section class="control-card">
-          <h3>Emergency Controls</h3>
-          <label>
-            Tenant ID
-            <input v-model="forceReauthWorkspaceId" type="text" placeholder="Tenant UUID" />
-          </label>
-          <div class="form-actions">
-            <button type="button" :disabled="isSaving" @click="forceTenantSignOut">
-              Force Tenant Re-Login
-            </button>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <div class="report-grid">
-      <section class="card report-card">
+    <section v-else :inert="isLoading">
+      <div class="sa-toolbar"><h1>Control center</h1></div>
+      <section class="sep">
+        <h2>System status override</h2>
+        <p>Auto follows platform health checks.</p>
+        <div class="actions">
+          <select aria-label="Status mode" v-model="statusOverrideMode">
+            <option v-for="mode in ['auto', 'running', 'degraded', 'outage']" :key="mode">
+              {{ mode }}
+            </option></select
+          ><button class="button-primary" :disabled="isSaving" @click="confirmMode = true">Save mode</button>
+        </div>
+      </section>
+      <section class="sep">
+        <div class="section-title">
+          <h2>Alert rules</h2>
+          <button @click="editRule()"><Glyph name="plus" />New rule</button>
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Metric</th>
+                <th>Threshold</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+            <tbody v-else>
+              <tr
+                v-for="r in controlCenter?.alert_rules"
+                :key="r.id"
+                tabindex="0"
+                data-do="rule"
+                @click="editRule(r)"
+                @keydown.enter.self.prevent="editRule(r)"
+              >
+                <td>{{ r.name }}</td>
+                <td>{{ formatActionLabel(r.metric_key) }}</td>
+                <td>{{ r.threshold }}</td>
+                <td>{{ r.is_enabled ? "Enabled" : "Disabled" }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <button class="danger" @click="forceOpen = true">Force tenant re-login</button>
+      <section class="report-card">
         <div class="report-card-header">
           <div>
             <h2>Active Alert Events</h2>
             <p class="muted">Live signals from the platform rules you have configured.</p>
           </div>
         </div>
-        <p v-if="isLoading" class="muted">Loading dashboard...</p>
-        <p v-else-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+        <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
         <table v-else class="table">
           <thead>
             <tr>
@@ -185,7 +310,8 @@
               <th>Severity</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="5" :rows="4" />
+          <tbody v-else>
             <tr v-for="item in dashboard?.alert_events ?? []" :key="item.id">
               <td>{{ item.name }}</td>
               <td>{{ item.metric_key }}</td>
@@ -202,7 +328,7 @@
         </table>
       </section>
 
-      <section class="card report-card">
+      <section class="report-card">
         <div class="report-card-header">
           <div>
             <h2>Pending Approvals</h2>
@@ -219,7 +345,8 @@
               <th>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="5" :rows="4" />
+          <tbody v-else>
             <tr v-for="item in controlCenter?.approvals ?? []" :key="item.id">
               <td>{{ formatDateTime(item.created_at) }}</td>
               <td>{{ formatActionLabel(item.action_type) }}</td>
@@ -230,7 +357,7 @@
                   v-if="item.status === 'pending'"
                   type="button"
                   :disabled="isSaving"
-                  @click="approve(item.id)"
+                  @click="confirmApproval = item.id"
                 >
                   Approve
                 </button>
@@ -242,116 +369,191 @@
           </tbody>
         </table>
       </section>
-
-      <section class="card report-card report-card-wide">
-        <div class="report-card-header">
-          <div>
-            <h2>Tenant Activity (Last 7 Days)</h2>
-            <p class="muted">Top tenant performance indicators for the last seven days.</p>
-          </div>
+    </section>
+    <section id="recent-jobs" ref="jobs" class="report-card report-card-wide">
+      <div class="report-card-header">
+        <div>
+          <h2>Recent Jobs</h2>
+          <p class="muted">Background jobs and automation activity from the platform queue.</p>
         </div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Workspace</th>
-              <th>Items</th>
-              <th>Borrowers</th>
-              <th>Active Checkouts</th>
-              <th>Overdue</th>
-              <th>Transactions (7d)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in (dashboard?.workspace_metrics ?? []).slice(0, 20)" :key="item.workspace_id">
-              <td>{{ item.workspace_name }}</td>
-              <td>{{ item.item_total }}</td>
-              <td>{{ item.borrowers_total }}</td>
-              <td>{{ item.active_checkouts }}</td>
-              <td>{{ item.overdue_items }}</td>
-              <td>{{ item.transactions_7d }}</td>
-            </tr>
-            <tr v-if="!isLoading && !error && (dashboard?.workspace_metrics?.length ?? 0) === 0">
-              <td colspan="6" class="muted">No workspace metrics available.</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section class="card report-card report-card-wide">
-        <div class="report-card-header">
-          <div>
-            <h2>Recent Privileged Actions</h2>
-            <p class="muted">Recent cross-tenant changes and administrative interventions.</p>
-          </div>
+      </div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Updated</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+        <tbody v-else>
+          <tr
+            v-for="item in controlCenter?.jobs ?? []"
+            :key="item.id"
+            tabindex="0"
+            aria-haspopup="dialog"
+            @click="openJob(item)"
+            @keydown.enter.self.prevent="openJob(item)"
+          >
+            <td>{{ formatDateTime(item.updated_at) }}</td>
+            <td>{{ item.job_type }}</td>
+            <td>{{ item.status }}</td>
+            <td class="mono">{{ summarizeDetails(item.details) }}</td>
+          </tr>
+          <tr v-if="!isLoading && !error && (controlCenter?.jobs?.length ?? 0) === 0">
+            <td colspan="4" class="muted">No jobs yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+    <PlatformDialog v-if="auditOpen" title="Privileged actions" wide @close="auditOpen = false">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Action</th>
+            <th>Actor</th>
+            <th>Target</th>
+          </tr>
+        </thead>
+        <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+        <tbody v-else>
+          <tr v-for="item in dashboard?.recent_actions ?? []" :key="item.id">
+            <td>{{ formatDateTime(item.created_at) }}</td>
+            <td>{{ formatActionLabel(item.action_type) }}</td>
+            <td>
+              <span v-if="item.actor_email" data-session-replay-mask>{{ item.actor_email }}</span>
+              <span v-else>{{ item.actor_id }}</span>
+            </td>
+            <td>{{ item.target_type || "-" }} {{ item.target_id || "" }}</td>
+          </tr>
+          <tr v-if="!isLoading && !error && (dashboard?.recent_actions?.length ?? 0) === 0">
+            <td colspan="4" class="muted">No recent actions.</td>
+          </tr>
+        </tbody>
+      </table>
+    </PlatformDialog>
+    <PlatformDialog v-if="editing" title="Edit quick access" @close="editing = false">
+      <p class="muted">Select up to four shortcuts.</p>
+      <div class="shortcut-options">
+        <label v-for="s in shortcuts" :key="s.key"
+          ><input
+            type="checkbox"
+            v-model="draft"
+            :value="s.key"
+            :disabled="draft.length >= 4 && !draft.includes(s.key)"
+          />{{ s.label }}</label
+        >
+      </div>
+      <template #actions
+        ><button @click="editing = false">Cancel</button
+        ><button :disabled="!draft.length" class="button-primary" @click="saveLinks">Save</button></template
+      >
+    </PlatformDialog>
+    <PlatformDialog v-if="detail" :title="detail.title" @close="detail = null">
+      <dl>
+        <div v-for="(v, k) in detail.fields" :key="k">
+          <dt>{{ k }}</dt>
+          <dd>{{ v || "—" }}</dd>
         </div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Action</th>
-              <th>Actor</th>
-              <th>Target</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in dashboard?.recent_actions ?? []" :key="item.id">
-              <td>{{ formatDateTime(item.created_at) }}</td>
-              <td>{{ formatActionLabel(item.action_type) }}</td>
-              <td>
-                <span v-if="item.actor_email" data-session-replay-mask>{{ item.actor_email }}</span>
-                <span v-else>{{ item.actor_id }}</span>
-              </td>
-              <td>{{ item.target_type || "-" }} {{ item.target_id || "" }}</td>
-            </tr>
-            <tr v-if="!isLoading && !error && (dashboard?.recent_actions?.length ?? 0) === 0">
-              <td colspan="4" class="muted">No recent actions.</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section id="recent-jobs" class="card report-card report-card-wide">
-        <div class="report-card-header">
-          <div>
-            <h2>Recent Jobs</h2>
-            <p class="muted">Background jobs and automation activity from the platform queue.</p>
-          </div>
+      </dl>
+    </PlatformDialog>
+    <PlatformDialog
+      v-if="ruleOpen"
+      :title="ruleId ? 'Edit alert rule' : 'New alert rule'"
+      form
+      @close="ruleOpen = false"
+    >
+      <div class="control-form-grid">
+        <label>
+          Name
+          <input v-model="alertName" type="text" placeholder="Overdue checkouts high" />
+        </label>
+        <label>
+          Metric
+          <select v-model="alertMetricKey">
+            <option value="suspended_workspaces">Suspended workspaces</option>
+            <option value="overdue_items">Overdue items</option>
+            <option value="active_checkouts">Active checkouts</option>
+            <option value="transactions_7d">Transactions in 7 days</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label>
+            Threshold
+            <input v-model.number="alertThreshold" type="number" min="1" step="1" />
+          </label>
+          <label>
+            Status
+            <select v-model="alertEnabled">
+              <option :value="true">Enabled</option>
+              <option :value="false">Disabled</option>
+            </select>
+          </label>
         </div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Updated</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in controlCenter?.jobs ?? []" :key="item.id">
-              <td>{{ formatDateTime(item.updated_at) }}</td>
-              <td>{{ item.job_type }}</td>
-              <td>{{ item.status }}</td>
-              <td class="mono">{{ summarizeDetails(item.details) }}</td>
-            </tr>
-            <tr v-if="!isLoading && !error && (controlCenter?.jobs?.length ?? 0) === 0">
-              <td colspan="4" class="muted">No jobs yet.</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-    </div>
-
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-    </div>
-  </div>
+      </div>
+      <template #actions>
+        <button @click="ruleOpen = false">Cancel <kbd>Esc</kbd></button>
+        <button type="button" class="button-primary" :disabled="isSaving" @click="saveAlertRule">
+          Save alert rule
+        </button>
+      </template></PlatformDialog
+    >
+    <PlatformDialog v-if="forceOpen" title="Force tenant re-login" form @close="forceOpen = false">
+      <label>
+        Tenant ID
+        <input v-model="forceReauthWorkspaceId" type="text" placeholder="Tenant UUID" />
+      </label>
+      <div class="form-actions">
+        <button type="button" :disabled="isSaving" @click="forceTenantSignOut">Force Tenant Re-Login</button>
+      </div>
+    </PlatformDialog>
+    <PlatformDialog v-if="confirmMode" title="Save status mode?" @close="confirmMode = false">
+      <p>{{ statusOverrideMode }}</p>
+      <template #actions
+        ><button @click="confirmMode = false">Cancel</button
+        ><button
+          class="button-primary"
+          @click="
+            confirmMode = false;
+            saveStatusOverride();
+          "
+        >
+          Save mode
+        </button></template
+      >
+    </PlatformDialog>
+  </main>
+  <PlatformDialog v-if="confirmApproval" title="Approve request?" @close="confirmApproval = ''">
+    <p>
+      {{
+        formatActionLabel(
+          controlCenter?.approvals?.find((a) => a.id === confirmApproval)?.action_type ||
+            dashboard?.pending_approvals?.find((a) => a.id === confirmApproval)?.action_type ||
+            "",
+        )
+      }}
+    </p>
+    <template #actions
+      ><button @click="confirmApproval = ''">Cancel</button
+      ><button
+        class="button-primary"
+        :disabled="isSaving"
+        @click="
+          approve(confirmApproval);
+          confirmApproval = '';
+        "
+      >
+        Approve
+      </button></template
+    >
+  </PlatformDialog>
+  <p v-if="toastMessage" role="status" v-app-toast-message>{{ toastTitle }} · {{ toastMessage }}</p>
 </template>
-
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, inject, type Ref, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
-import SuperAdminIcon from "../../components/superadmin/SuperAdminIcon.vue";
 import { fetchSuperDashboard, type SuperDashboard } from "../../services/superAuditService";
 import { toUserFacingErrorMessage } from "../../services/appErrors";
 import { formatActionLabel } from "../../utils/actionLabel";
@@ -390,45 +592,149 @@ const showToast = (title: string, message: string) => {
   }, 4000);
 };
 
-type AttentionTone = "critical" | "warning" | "info";
-type AttentionItem = { id: string; label: string; tone: AttentionTone };
-
-const attentionItems = computed<AttentionItem[]>(() => {
-  const items: AttentionItem[] = [];
-  for (const alert of dashboard.value?.alert_events ?? []) {
-    items.push({
-      id: `alert-${alert.id}`,
-      label: `${alert.name}: ${alert.current} (threshold ${alert.threshold})`,
-      tone: alert.severity === "critical" ? "critical" : "warning",
-    });
+import { useRoute, useRouter } from "vue-router";
+import Glyph from "../../components/manager/Glyph.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
+import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
+import { shortcuts } from "../../components/superadmin/navigation";
+import { listSupportRequests, type SupportRequestListItem } from "../../services/superOps/support";
+import type { SuperAlertRule } from "../../services/superOps/controlCenter";
+import { getAuthState } from "../../store/authState";
+const route = useRoute(),
+  router = useRouter();
+const inboxCount = inject<Ref<number | undefined>>("platformInboxCount");
+const control = route.name === "super-admin-control",
+  review = route.name === "super-admin-review";
+const ruleOpen = ref(false),
+  forceOpen = ref(false),
+  confirmMode = ref(false),
+  confirmApproval = ref(""),
+  ruleId = ref<string>();
+function editRule(r?: SuperAlertRule) {
+  ruleId.value = r?.id;
+  alertName.value = r?.name || "";
+  alertMetricKey.value = r?.metric_key || "overdue_items";
+  alertThreshold.value = r?.threshold ?? 5;
+  alertEnabled.value = r?.is_enabled ?? true;
+  ruleOpen.value = true;
+}
+const jobs = ref<HTMLElement>(),
+  failedJobs = computed(() => controlCenter.value?.jobs?.filter((j) => j.status === "failed").length || 0);
+const auditOpen = ref(false),
+  editing = ref(false),
+  detail = ref<{ title: string; fields: Record<string, string | null> } | null>(null);
+function openJob(job: SuperControlCenter["jobs"][number]) {
+  detail.value = {
+    title: formatActionLabel(job.job_type),
+    fields: {
+      Status: job.status,
+      Created: formatDateTime(job.created_at),
+      Updated: formatDateTime(job.updated_at),
+      Details: JSON.stringify(job.details),
+    },
+  };
+}
+const preference = "itx:super:quick:" + getAuthState().userId;
+const chosen = ref(shortcuts.slice(0, 4).map((s) => s.key)),
+  draft = ref<string[]>([]);
+try {
+  const keys = JSON.parse(localStorage.getItem(preference) || "[]");
+  const valid = shortcuts.filter((s) => Array.isArray(keys) && keys.includes(s.key));
+  if (valid.length) chosen.value = valid.slice(0, 4).map((s) => s.key);
+} catch {
+  /* keep defaults */
+}
+function saveLinks() {
+  chosen.value = draft.value;
+  editing.value = false;
+  try {
+    localStorage.setItem(preference, JSON.stringify(chosen.value));
+  } catch {
+    showToast("Quick access", "Changes apply to this visit only.");
   }
-  const suspended = dashboard.value?.suspended_workspaces ?? 0;
-  if (suspended > 0) {
-    items.push({
-      id: "suspended-workspaces",
-      label: `${suspended} workspace${suspended === 1 ? "" : "s"} suspended`,
-      tone: "warning",
-    });
+}
+const totals = computed(() => [
+  { label: "Workspaces", value: dashboard.value?.total_workspaces, to: "workspaces" },
+  { label: "Active", value: dashboard.value?.active_workspaces, to: "workspaces?status=active" },
+  { label: "Suspended", value: dashboard.value?.suspended_workspaces, to: "workspaces?status=suspended" },
+  { label: "Workspace admins", value: dashboard.value?.workspace_admins_count, to: "admins" },
+  { label: "Active alerts", value: dashboard.value?.alert_events?.length ?? 0, to: "review?filter=Alerts" },
+  {
+    label: "Pending approvals",
+    value: dashboard.value?.pending_approvals?.length ?? 0,
+    to: "review?filter=Approvals",
+  },
+]);
+const support = ref<SupportRequestListItem[]>([]),
+  supportError = ref("");
+const filters = ["All", "Alerts", "Approvals", "Support"];
+const filter = ref(filters.find((f) => f === route.query.filter) || "All"),
+  selected = ref(0),
+  reading = ref(false);
+const entries = computed(() => [
+  ...(dashboard.value?.alert_events ?? []).map((a) => ({
+    key: "a" + a.id,
+    id: a.id,
+    kind: "Alert",
+    color: a.severity === "critical" ? "red" : "gold",
+    name: a.name,
+    sub: formatActionLabel(a.metric_key),
+    details: { Severity: a.severity, Threshold: a.threshold, Current: a.current },
+  })),
+  ...(dashboard.value?.pending_approvals ?? []).map((a) => ({
+    key: "p" + a.id,
+    id: a.id,
+    kind: "Approval",
+    color: "gold",
+    name: formatActionLabel(a.action_type),
+    sub: formatDateTime(a.created_at),
+    details: { "Requested by": a.requested_by, Status: a.status },
+  })),
+  ...support.value.map((a) => ({
+    key: "s" + a.id,
+    id: a.id,
+    kind: "Support",
+    color: "blue",
+    name: a.subject,
+    sub: a.requester_name,
+    details: { Category: a.category, Status: a.status, Received: formatDateTime(a.created_at) },
+  })),
+]);
+const queue = computed(() =>
+  entries.value.filter((e) => filter.value === "All" || filter.value.startsWith(e.kind)),
+);
+const current = computed(() => queue.value[selected.value]);
+function move(n: number) {
+  if (!queue.value.length) return;
+  selected.value = (selected.value + n + queue.value.length) % queue.value.length;
+  requestAnimationFrame(() => document.querySelector(".split .selected")?.scrollIntoView({ block: "nearest" }));
+}
+function keys(e: KeyboardEvent) {
+  if (
+    !review ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    document.querySelector("[role=dialog],dialog[open],input:focus,textarea:focus,select:focus")
+  )
+    return;
+  if (e.key === "j" || e.key === "k") move(e.key === "j" ? 1 : -1);
+  if (e.key === "Escape") reading.value = false;
+}
+onMounted(() => document.addEventListener("keydown", keys));
+onUnmounted(() => document.removeEventListener("keydown", keys));
+async function loadSupport() {
+  if (control) return;
+  supportError.value = "";
+  try {
+    support.value = (await listSupportRequests()).requests.filter((r) =>
+      ["open", "in_progress"].includes(r.status),
+    );
+  } catch {
+    supportError.value = "Support requests unavailable.";
   }
-  const pendingApprovals = controlCenter.value?.approvals?.filter((item) => item.status === "pending").length ?? 0;
-  if (pendingApprovals > 0) {
-    items.push({
-      id: "pending-approvals",
-      label: `${pendingApprovals} pending approval${pendingApprovals === 1 ? "" : "s"}`,
-      tone: "info",
-    });
-  }
-  const failedJobs = controlCenter.value?.jobs?.filter((job) => job.status === "failed").length ?? 0;
-  if (failedJobs > 0) {
-    items.push({
-      id: "failed-jobs",
-      label: `${failedJobs} job${failedJobs === 1 ? "" : "s"} failed`,
-      tone: "critical",
-    });
-  }
-  return items;
-});
-
+}
 const formatDateTime = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -464,7 +770,13 @@ const loadAll = async () => {
   isLoading.value = true;
   error.value = "";
   try {
-    await Promise.all([loadDashboard(), loadControlCenter()]);
+    await Promise.all([loadDashboard(), review ? Promise.resolve() : loadControlCenter(), loadSupport()]);
+    if (inboxCount && !control) inboxCount.value = supportError.value ? undefined : entries.value.length;
+    selected.value = Math.max(
+      0,
+      queue.value.findIndex((e) => e.key === route.query.entry),
+    );
+    reading.value = !!route.query.entry && !!queue.value.length;
   } catch (err) {
     error.value = toUserFacingErrorMessage(err, "Unable to load dashboard.");
   } finally {
@@ -497,6 +809,7 @@ const saveAlertRule = async () => {
   isSaving.value = true;
   try {
     await upsertAlertRule({
+      id: ruleId.value,
       name: alertName.value.trim(),
       metric_key: alertMetricKey.value,
       threshold: alertThreshold.value,
@@ -505,6 +818,7 @@ const saveAlertRule = async () => {
     alertName.value = "";
     alertThreshold.value = 5;
     alertEnabled.value = true;
+    ruleOpen.value = false;
     showToast("Saved", "Alert rule saved.");
     await loadAll();
   } catch (err) {
@@ -524,6 +838,7 @@ const forceTenantSignOut = async () => {
   isSaving.value = true;
   try {
     await forceWorkspaceReauth({ workspace_id: workspaceId });
+    forceOpen.value = false;
     forceReauthWorkspaceId.value = "";
     showToast("Done", "Tenant sessions were invalidated.");
     await loadAll();
@@ -558,233 +873,3 @@ onUnmounted(() => {
   }
 });
 </script>
-
-<style scoped>
-/* The global .form-actions (src/styles/base.css) only adds margin-top, not
-   margin-bottom, so a button row followed directly by another element has
-   zero gap between them. Add the missing space here rather than changing
-   the global rule, which is used by other pages too. */
-.form-actions {
-  margin-bottom: 1rem;
-}
-
-.workspace-hero {
-  margin-bottom: 1rem;
-}
-
-.workspace-copy h1 {
-  margin-bottom: 0.35rem;
-}
-
-.workspace-eyebrow {
-  margin: 0 0 0.45rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.workspace-summary {
-  max-width: 48rem;
-  margin: 0;
-}
-
-.quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  margin: 1rem 0 1.5rem;
-}
-
-.quick-action {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 0.55rem 0.9rem;
-  background: var(--surface-2);
-  color: inherit;
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
-.quick-action:hover {
-  border-color: var(--accent);
-  text-decoration: none;
-}
-
-.attention-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.attention-card h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.05rem;
-}
-
-.attention-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.attention-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.9rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.attention-item:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.attention-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--muted);
-}
-
-.attention-dot-critical {
-  background: var(--danger);
-}
-
-.attention-dot-warning {
-  background: var(--warning);
-}
-
-.attention-dot-info {
-  background: var(--accent);
-}
-
-.report-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  margin-top: 1rem;
-}
-
-.report-card {
-  grid-column: span 6;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.report-card-wide {
-  grid-column: span 12;
-}
-
-.report-card-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.report-card-header h2 {
-  margin: 0;
-}
-
-.report-card-header p {
-  margin: 0.35rem 0 0;
-}
-
-.control-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  margin-top: 1rem;
-}
-
-.control-card {
-  grid-column: span 4;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 1rem;
-  background: var(--surface-2);
-}
-
-.control-card-wide {
-  grid-column: span 8;
-}
-
-.control-card h3 {
-  margin: 0;
-}
-
-.control-card .muted {
-  margin: 0;
-}
-
-.control-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem 1rem;
-}
-
-.severity {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 0.2rem 0.55rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.severity-warn {
-  background: rgba(247, 176, 31, 0.2);
-  color: #d48b00;
-}
-
-.severity-critical {
-  background: rgba(210, 38, 38, 0.2);
-  color: #b42318;
-}
-
-.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 0.8rem;
-}
-
-@media (max-width: 900px) {
-  .report-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .report-card,
-  .report-card-wide {
-    grid-column: auto;
-  }
-
-  .control-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .control-card,
-  .control-card-wide {
-    grid-column: auto;
-  }
-
-  .control-form-grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

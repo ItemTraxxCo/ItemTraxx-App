@@ -1,4 +1,4 @@
-export type GatewayOperation = 'encrypt' | 'decrypt' | 'hash-index';
+export type GatewayOperation = 'encrypt' | 'decrypt' | 'hash-index' | 'item-updates';
 
 // The override is server-only and restricted to loopback for local integration.
 export function resolveGatewayOrigin(localOrigin: string | undefined, projectUrl?: string): string {

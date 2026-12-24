@@ -1,6 +1,6 @@
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
@@ -177,6 +177,7 @@ serve(async (req) => {
       authEmail: string,
       accountRole: "tenant_account" | "workspace_admin",
     ) => {
+      const recipientName = optionalText(next.name, {maxLen:100});
       const rawToken = randomToken();
       const invitationUrl = resolveAccountFlowURL("/accept-invitation", {
         token: rawToken,
@@ -219,6 +220,7 @@ serve(async (req) => {
           action: "send_workspace_account_invitation",
           email: authEmail,
           organizationName: tenant.name,
+          ...(recipientName ? {recipientName} : {}),
           url: invitationUrl,
         });
       } catch {

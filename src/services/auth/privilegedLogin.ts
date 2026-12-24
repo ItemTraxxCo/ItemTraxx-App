@@ -5,6 +5,7 @@ import { touchSuperAdminSession } from "../superOps/sessions";
 import { refreshAuthFromSession } from "./sessionBootstrap";
 import { signOut } from "./signOut";
 import { sendLoginNotification } from "./workspaceLogin";
+import { passwordSignInError } from "./passwordSignInError";
 
 const requireSuperAdmin = async (loginMethod: "password" | "passkey") => {
   await refreshAuthFromSession();
@@ -40,7 +41,7 @@ export const superAdminLogin = async (
       body: { captchaResponse: turnstileToken },
     },
   );
-  if (result.error) throw new Error(result.error.message || "Invalid credentials.");
+  if (result.error) throw passwordSignInError(result.error, "Invalid credentials.");
 
   // Better Auth withholds the full session until its TOTP/backup challenge is
   // complete, so the caller routes that state to /login/two-factor.

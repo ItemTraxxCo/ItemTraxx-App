@@ -1,3 +1,5 @@
+import { passkey } from "@better-auth/passkey";
+import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { supabaseBetterAuthAdapter } from "./supabaseBetterAuthAdapter.ts";
 
@@ -6,6 +8,10 @@ type RecordedCall = { method: string; args: unknown[] };
 const createMockSupabaseClient = () => {
   const calls: RecordedCall[] = [];
   const query: Record<string, unknown> = {
+    update: (...args: unknown[]) => {
+      calls.push({ method: "update", args });
+      return query;
+    },
     select: (...args: unknown[]) => {
       calls.push({ method: "select", args });
       return query;
@@ -123,4 +129,13 @@ Deno.test("Better Auth adapter applies offset with default page size when limit 
 
   const rangeCall = calls.find((entry) => entry.method === "range");
   assertEquals(rangeCall?.args, [25, 124]);
+});
+
+Deno.test("passkey usage survives Better Auth field filtering on the way to PostgREST", async () => {
+  const { client, calls } = createMockSupabaseClient();
+  const adapter = supabaseBetterAuthAdapter(client)({ plugins: [passkey(), passkeyUsagePlugin] });
+  const now = new Date("2026-12-23T22:15:00Z");
+  await recordPasskeyUsage({ adapter, logger: console, credentialId: "credential-a", now });
+  assertEquals(calls.find(call => call.method === "update")?.args, [{ lastUsedAt: now }]);
+  assertEquals(calls.find(call => call.method === "eq")?.args, ["credentialID", "credential-a"]);
 });

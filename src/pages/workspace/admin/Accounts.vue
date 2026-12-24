@@ -1,22 +1,35 @@
 <template>
+  <ConfirmAction ref="confirmation" />
   <main class="page admin-shell">
-    <RouterLink to="/admin">Back</RouterLink>
-    <h1>Workspace Accounts</h1>
-    <p class="page-intro">View workspace members and manage their tenant or admin role.</p>
-
-    <section class="card">
-      <h2>Invite User</h2>
-      <p class="muted">New invitations stay pending and do not appear in Accounts until the recipient accepts. Accounts provisioned through workspace SSO appear after the user signs in. New invited accounts start as Tenant Accounts; after acceptance, you can change the role to Workspace Admin.</p>
-      <form class="add-account-form" @submit.prevent="create">
+    <header>
+      <div class="spread">
+        <h1>Workspace settings</h1>
+        <button class="button-primary" @click="inviting=true">+ Invite user</button>
+      </div>
+      <WorkspaceTabs />
+    </header>
+    <Dialog v-if="inviting" title="Invite user" @close="cancelInvite">
+      <p class="muted">New invitations stay pending and do not appear in Accounts until the recipient accepts. Accounts provisioned through workspace SSO appear after the user signs in.</p>
+      <form novalidate class="add-account-form" :class="{attempted}" @submit.prevent="create">
+        <label>Name <TextField data-session-replay-mask v-model="inviteName" label="Name" placeholder="Optional invitation greeting" :maxlength="100" /></label>
         <label>
           Email address
-          <input v-model.trim="email" type="email" autocomplete="email" data-session-replay-mask required />
+          <TextField data-session-replay-mask v-model="email" label="Email" :maxlength="254" :invalid="attempted && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())" />
         </label>
-        <button type="submit" :disabled="isCreating">
+        <fieldset v-if="canManageAdminDetails" class="name-mode-picker">
+          <legend>Account type</legend>
+          <div class="name-mode-track"><label><input type="radio" v-model="inviteAdmin" :value="false"/> Tenant account</label>
+          <label><input type="radio" v-model="inviteAdmin" :value="true"/> Workspace admin</label></div>
+        </fieldset>
+        <p v-if="error && attempted" class="error" role="alert">{{ error }}</p>
+        <div class="mgr-actions">
+          <button type="button" :disabled="isCreating" @click="cancelInvite">Cancel</button>
+          <button class="button-primary" type="submit" :disabled="isCreating">
           {{ isCreating ? "Sending invitation…" : "Send invitation" }}
-        </button>
+          </button>
+        </div>
       </form>
-    </section>
+    </Dialog>
 
     <section class="card">
       <div class="section-heading">
@@ -29,7 +42,7 @@
         </button>
       </div>
 
-      <p v-if="error" class="error" role="alert" v-app-toast-error>{{ error }}</p>
+      <p v-if="error && !inviting" class="error" role="alert" v-app-toast-error>{{ error }}</p>
       <p v-if="message" class="success" role="status" v-app-toast-message>{{ message }}</p>
 
       <div class="table-wrap">
@@ -125,8 +138,12 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceTabs from "../../../components/manager/WorkspaceTabs.vue";
+import ConfirmAction from "../../../components/manager/ConfirmAction.vue";
+const confirmation = ref<InstanceType<typeof ConfirmAction>>();
+import TextField from "../../../components/manager/TextField.vue";
 import { onMounted, ref } from "vue";
-import { RouterLink } from "vue-router";
+import Dialog from "../../../components/manager/Dialog.vue";
 import { getAuthState } from "../../../store/authState";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
 import {
@@ -136,6 +153,7 @@ import {
   sendTenantAccountReset,
   setTenantAccountStatus,
   setWorkspaceAccountRole,
+  createTenantManagedAdmin,
   sendTenantManagedAdminReset,
   setTenantManagedAdminStatus,
   type WorkspaceAccount,
@@ -145,6 +163,14 @@ import {
 const accounts = ref<WorkspaceAccount[]>([]);
 const pendingRoles = ref<Record<string, WorkspaceAccountRole>>({});
 const email = ref("");
+const inviting = ref(false);
+function cancelInvite() {
+  if (isCreating.value) return;
+  inviting.value = attempted.value = inviteAdmin.value = false;
+  email.value = inviteName.value = error.value = "";
+}
+const inviteName=ref("")
+const inviteAdmin=ref(false),attempted=ref(false)
 const message = ref("");
 const error = ref("");
 const canManageAdminDetails = ref(false);
@@ -194,11 +220,20 @@ const selectRole = (account: WorkspaceAccount, event: Event) => {
 };
 
 const create = async () => {
+  attempted.value=true
+  email.value=email.value.trim()
+  inviteName.value=inviteName.value.trim()
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value)){error.value="Enter a valid email address.";return}
   isCreating.value = true;
   error.value = "";
   message.value = "";
   try {
-    const result = await createTenantAccount(email.value);
+    const result = canManageAdminDetails.value&&inviteAdmin.value
+      ? await createTenantManagedAdmin({auth_email:email.value,name:inviteName.value})
+      : await createTenantAccount(email.value,inviteName.value);
+    inviting.value=false;
+    inviteName.value="";
+    attempted.value=inviteAdmin.value=false;
     email.value = "";
     message.value = result.message;
   } catch (cause) {
@@ -213,7 +248,7 @@ const saveRole = async (account: WorkspaceAccount) => {
   if (!role || role === account.role) return;
   const nextRoleLabel = role === "workspace_admin" ? "Workspace Admin" : "Tenant Account";
   const accountLabel = account.auth_email || "this account";
-  if (!window.confirm(`Change ${accountLabel} to ${nextRoleLabel}?`)) return;
+  if (!await confirmation.value?.ask("Change role", `Change ${accountLabel} to ${nextRoleLabel}?`)) return;
 
   savingRoleId.value = account.id;
   error.value = "";
@@ -256,7 +291,7 @@ const toggleAdminStatus = async () => {
   const target = adminDetailsTarget.value;
   if (!target) return;
   const isActive = !target.is_active;
-  if (!isActive && !window.confirm(`Disable ${target.auth_email || "this Workspace Admin"}?`)) return;
+  if (!isActive && !await confirmation.value?.ask("Disable account", `Disable ${target.auth_email || "this Workspace Admin"}?`)) return;
 
   isSavingAdminDetails.value = true;
   error.value = "";
@@ -319,7 +354,7 @@ const reset = async (id: string) => {
 
 const remove = async (account: WorkspaceAccount) => {
   const accountLabel = account.auth_email || "this Tenant Account";
-  if (!window.confirm(`Remove ${accountLabel}? Existing records are retained.`)) return;
+  if (!await confirmation.value?.ask("Remove account", `Remove ${accountLabel}? Existing records are retained.`)) return;
   accountActionId.value = account.id;
   error.value = "";
   message.value = "";
@@ -343,6 +378,14 @@ onMounted(() => void load());
   color: var(--muted);
 }
 
+.add-account-form .name-mode-picker {
+  padding: 0;
+  width: 100%;
+  margin: 0;
+  border: none;
+}
+.add-account-form legend { margin-bottom: 6px; }
+.add-account-form .mgr-actions { align-self: flex-end; }
 .add-account-form {
   display: flex;
   flex-direction: column;
@@ -350,7 +393,7 @@ onMounted(() => void load());
   align-items: flex-start;
 }
 
-.add-account-form label {
+.add-account-form > label {
   display: grid;
   gap: 0.4rem;
   width: min(100%, 28rem);

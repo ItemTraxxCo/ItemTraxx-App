@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "vue/compiler-sfc";
 
 const coverageCases = [
   {
@@ -30,9 +31,12 @@ const coverageCases = [
     ],
   },
   {
-    name: "workspace primary-admin directory",
-    path: "../pages/super/Workspaces.vue",
-    snippets: ["data-session-replay-mask>{{ workspace.primary_admin_email || 'Not assigned' }}"],
+    name: "workspace and individual primary-admin details",
+    path: "../pages/super/AccountReader.vue",
+    snippets: [
+      "data-session-replay-mask>{{ workspace.primary_admin_email }}",
+      "data-session-replay-mask>{{ workspace.primary_admin_email || 'Not assigned' }}",
+    ],
   },
   {
     name: "super-admin roster",
@@ -56,7 +60,7 @@ const coverageCases = [
     name: "workspace account invitation and member email fields",
     path: "../pages/workspace/admin/Accounts.vue",
     snippets: [
-      '<input v-model.trim="email" type="email" autocomplete="email" data-session-replay-mask required />',
+      '<TextField data-session-replay-mask v-model="email"',
       '<span data-session-replay-mask>{{ account.auth_email || "No email on file" }}</span>',
     ],
   },
@@ -72,7 +76,7 @@ const coverageCases = [
       'class="item-notes-cell" data-session-replay-mask',
       'class="scoped-accounts-cell" data-session-replay-mask',
       'class="item-notes-readonly" data-session-replay-mask',
-      'v-model="editNotes"\n            class="item-notes-input"\n            data-session-replay-mask',
+      'v-model="editNotes"\n              class="item-notes-input"\n              data-session-replay-mask',
       'v-model="notes"\n            data-session-replay-mask',
     ],
   },
@@ -80,8 +84,8 @@ const coverageCases = [
     name: "status and import notes",
     path: "../pages/workspace/admin/ItemStatusTracking.vue",
     snippets: [
-      '<td data-session-replay-mask>{{ item.notes || "-" }}</td>',
-      '<td data-session-replay-mask>{{ event.note || "-" }}</td>',
+      '<td data-session-replay-mask>{{ item.notes || "—" }}</td>',
+      '<td data-session-replay-mask>{{ event.note || "—" }}</td>',
     ],
   },
   {
@@ -132,8 +136,8 @@ const coverageCases = [
   },
   {
     name: "workspace admin home email",
-    path: "../pages/workspace/admin/AdminHome.vue",
-    snippets: ["<span data-session-replay-mask>{{ adminEmail }}</span>"],
+    path: "../components/manager/ManagerShell.vue",
+    snippets: ["<span data-session-replay-mask>{{ auth.email }}<small>"],
   },
   {
     name: "account security secrets",
@@ -155,10 +159,16 @@ const coverageCases = [
 
 describe("session replay sensitive-text coverage", () => {
   it.each(coverageCases)("keeps $name covered by the replay mask", ({ path, snippets }) => {
-    const template = readFileSync(new URL(path, import.meta.url), "utf8").split("<script setup")[0] ?? "";
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    const { descriptor, errors } = parse(source, { filename: path });
+    expect(errors).toEqual([]);
+    const template = descriptor.template?.content;
+    expect(template, `${path} is missing a template`).toBeDefined();
 
+    // Attribute indentation can change when the surrounding dialog is restructured.
+    const normalizeIndent = (value: string) => value.replace(/\n[ \t]+/g, "\n");
     for (const snippet of snippets) {
-      expect(template, `${path} is missing replay masking for ${snippet}`).toContain(snippet);
+      expect(normalizeIndent(template!), `${path} is missing replay masking for ${snippet}`).toContain(normalizeIndent(snippet));
     }
   });
 });

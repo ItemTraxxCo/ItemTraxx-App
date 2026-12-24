@@ -7,8 +7,7 @@
       <h1>Account Settings</h1>
       <p class="admin-hero-copy">Manage security and active sessions for your account.</p>
       <p>
-        <RouterLink class="button-link" to="/account/security">Account Security</RouterLink>
-        ·
+
         <RouterLink class="button-link" to="/settings/organization">Workspace Settings</RouterLink>
       </p>
       <div class="admin-summary-grid">
@@ -19,7 +18,11 @@
       </div>
     </header>
 
-    <OfflinePackSettings />
+    <div id="offline"><OfflinePackSettings /></div>
+    <details class="security-section" @toggle="securityOpen=($event.target as HTMLDetailsElement).open">
+      <summary>Account security</summary>
+      <AccountSecurity v-if="securityOpen" embedded/>
+    </details>
 
     <section class="card admin-section-card">
       <div class="admin-section-header">
@@ -30,7 +33,7 @@
         <button type="button" :disabled="isLoading" @click="loadSessions">Reload</button>
       </div>
 
-      <p v-if="sessionError" class="error" role="alert" v-app-toast-error="{ suppressMessage: toastMessage }">{{ sessionError }}</p>
+      <p v-if="sessionError" class="error" role="alert" v-app-toast-error>{{ sessionError }}</p>
       <p v-if="sessionSuccess" class="success" role="status" v-app-toast-message>{{ sessionSuccess }}</p>
 
       <div class="table-wrap">
@@ -118,14 +121,13 @@
       </div>
     </section>
 
-    <div v-if="toastMessage" class="toast">
-      <div class="toast-title">{{ toastTitle }}</div>
-      <div class="toast-body">{{ toastMessage }}</div>
-    </div>
   </main>
 </template>
 
 <script setup lang="ts">
+import {defineAsyncComponent} from "vue"
+const AccountSecurity=defineAsyncComponent(()=>import("../../AccountSecurity.vue"))
+const securityOpen=ref(false)
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import OfflinePackSettings from "../../../components/OfflinePackSettings.vue";
@@ -144,22 +146,8 @@ const isSaving = ref(false);
 const sessionError = ref("");
 const sessionSuccess = ref("");
 const openSessionMenuId = ref<string | null>(null);
-const toastTitle = ref("");
-const toastMessage = ref("");
-let toastTimer: number | null = null;
 
 const removableSessions = computed(() => sessions.value.filter((session) => !session.is_current));
-
-const showToast = (title: string, message: string) => {
-  toastTitle.value = title;
-  toastMessage.value = message;
-  if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toastTitle.value = "";
-    toastMessage.value = "";
-    toastTimer = null;
-  }, 4000);
-};
 
 const isSsoLoginFlow = (value: AccountSessionItem["login_location"]) =>
   value === "SAML2.0" || value === "OpenID Connect (OIDC)";
@@ -236,7 +224,6 @@ const revokeSession = async (session: AccountSessionItem) => {
   sessionSuccess.value = "";
   try {
     await revokeAccountSession(session.id);
-    showToast("Session revoked", "Selected device has been signed out.");
     await loadSessions();
     if (!sessionError.value) sessionSuccess.value = "Device revoked.";
   } catch (error) {
@@ -254,7 +241,6 @@ const revokeOtherSessions = async () => {
   sessionSuccess.value = "";
   try {
     await revokeAllAccountSessions(false);
-    showToast("Sessions revoked", "All other devices have been signed out.");
     await loadSessions();
     if (!sessionError.value) sessionSuccess.value = "All other devices signed out.";
   } catch (error) {
@@ -273,7 +259,6 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener("click", closeSessionMenu);
   document.removeEventListener("keydown", handleSessionMenuKeydown);
-  if (toastTimer) window.clearTimeout(toastTimer);
 });
 </script>
 

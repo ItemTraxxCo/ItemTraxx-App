@@ -112,21 +112,22 @@
         <button type="button" class="sa-btn" @click="loadBorrowers">Search</button>
       </div>
       <div class="panel-actions inventory-actions">
-        <span class="muted" v-if="!hasJitReadForFilter"
+        <i v-if="isLoading" class="bone" style="width: 210px" />
+        <span class="muted" v-else-if="!hasJitReadForFilter"
           >{{ matchingMetadata.length }} records · Break-glass required for changes</span
         >
-        <button type="button" class="sa-btn" :disabled="!hasJitReadForFilter" @click="exportCsv">
+        <button type="button" class="sa-btn" :disabled="isLoading || !hasJitReadForFilter" @click="exportCsv">
           Export CSV
         </button>
-        <button type="button" class="sa-btn" :disabled="!hasJitReadForFilter" @click="exportPdf">
+        <button type="button" class="sa-btn" :disabled="isLoading || !hasJitReadForFilter" @click="exportPdf">
           Export PDF
         </button>
         <button class="sa-btn primary" @click="creating = true"><Glyph name="plus" />New borrower</button>
       </div>
-      <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="4" label="Loading all borrowers" />
-      <p v-else-if="error" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
+      <p v-if="error && !isLoading" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
       <div v-else-if="!hasJitReadForFilter" class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [38, 25, 14, 23]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Record ID</th>
@@ -135,7 +136,8 @@
               <th>Created</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="4" />
+          <tbody v-else>
             <tr
               v-for="row in matchingMetadata"
               :key="row.id"
@@ -160,6 +162,7 @@
       </div>
       <div v-else class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [36, 35, 29]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Username</th>
@@ -167,7 +170,8 @@
               <th>Borrower ID</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="3" />
+          <tbody v-else>
             <tr
               v-for="item in borrowers"
               :key="item.id"
@@ -231,13 +235,13 @@
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import Glyph from "../../components/manager/Glyph.vue";
-const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
 const props = defineProps<{ scope?: string; currentWorkspace?: SuperWorkspace }>();
+const creating = ref(!props.scope && new URLSearchParams(window.location.search).get("create") === "1");
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import SkeletonLoader from "../../components/SkeletonLoader.vue";
 import StepUpModal from "../../components/StepUpModal.vue";
 import SuperJitAccessBar from "../../components/SuperJitAccessBar.vue";
 import { handleSuperAdminUnauthorized, isUnauthorizedError } from "../../services/authErrorHandling";

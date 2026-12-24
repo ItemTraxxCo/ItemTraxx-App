@@ -2,21 +2,16 @@
 import { onMounted, ref } from "vue";
 import LoadingRows from "../../components/superadmin/LoadingRows.vue";
 
-type Workspace = { name: string; connections: { protocol: string; verified: boolean }[] };
+import { listSsoWorkspaces, type Workspace } from "../../services/ssoOversight";
+const focusId = new URLSearchParams(location.search).get("workspace");
 const rows = ref<Workspace[]>([]);
 const loading = ref(true);
 const failed = ref(false);
-const origin = (import.meta.env.VITE_EDGE_PROXY_URL?.trim() || location.origin).replace(/\/+$/, "");
-
 async function load() {
   loading.value = true;
   failed.value = false;
   try {
-    const response = await fetch(origin + "/api/itemtraxx/sso/providers", { credentials: "include", cache: "no-store" });
-    if (!response.ok) throw new Error();
-    const { oversight } = await response.json();
-    if (!Array.isArray(oversight)) throw new Error();
-    rows.value = oversight;
+    rows.value = await listSsoWorkspaces();
   } catch {
     failed.value = true;
   } finally {
@@ -40,7 +35,7 @@ onMounted(load);
     </div>
     <p v-else-if="!rows.length" class="blank">No workspaces have SSO configured.</p>
     <section v-else aria-label="Workspaces with SSO" data-session-replay-mask>
-      <details v-for="(workspace, index) in rows" :key="index">
+      <details v-for="workspace in rows" :key="workspace.id" :open="workspace.id === focusId">
         <summary>
           <b>{{ workspace.name }}</b>
           <span class="muted">{{ workspace.connections.length }} {{ workspace.connections.length === 1 ? "connection" : "connections" }}</span>

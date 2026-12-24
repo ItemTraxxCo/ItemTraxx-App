@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listSuperAdminSessions: vi.fn(),
   revokeAllSuperAdminSessions: vi.fn(),
   revokeOtherSessions: vi.fn(),
+  listKeys: vi.fn().mockResolvedValue({ data: [] }),
   addPasskey: vi.fn(),
   verifySuperAdminPassword: vi.fn(),
   requestAccountEmailChange: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock("../auth/client", () => ({
   authClient: {
     getSession: vi.fn().mockResolvedValue({ data: { user: { twoFactorEnabled: false } } }),
     passkey: {
-      listUserPasskeys: vi.fn().mockResolvedValue({ data: [] }),
+      listUserPasskeys: mocks.listKeys,
       addPasskey: mocks.addPasskey,
     },
     revokeOtherSessions: mocks.revokeOtherSessions,
@@ -62,6 +63,15 @@ describe("AccountSecurity", () => {
     mocks.revokeOtherSessions.mockResolvedValue({ error: null });
     mocks.addPasskey.mockResolvedValue({ error: null });
     mocks.verifySuperAdminPassword.mockResolvedValue({ verified: true });
+  });
+
+  it("shows a recorded passkey timestamp and leaves unknown usage undated", async () => {
+    const date = "2026-12-23T09:15:00.000Z";
+    mocks.listKeys.mockResolvedValueOnce({ data: [{ id: "a", lastUsedAt: date }, { id: "b" }] });
+    const wrapper = mount(AccountSecurity);
+    await settle();
+    expect(wrapper.get("time").attributes("datetime")).toBe(date);
+    expect(wrapper.text()).toContain("Not recorded");
   });
 
   it("confirms a Super Admin password before enrolling a passkey on the current session", async () => {
@@ -120,6 +130,8 @@ describe("AccountSecurity", () => {
     const wrapper = mount(AccountSecurity);
     await settle();
 
+    expect(wrapper.find(".standalone-security.manager").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Sessions and devices");
     const backButton = wrapper.get("button.back-link");
     expect(backButton.text()).toBe("Back");
     await backButton.trigger("click");

@@ -50,81 +50,8 @@
           ><span class="muted">· {{ workspace.plan_code?.replaceAll("_", " ") || "Unassigned" }}</span
           ><button class="push" @click="managing = true">Manage <Glyph name="settings" /></button>
         </div>
-        <article :key="workspace.id">
-          <h1>{{ workspace.name }}</h1>
-          <a class="muted" :href="workspaceUrl(workspace.slug)" target="_blank" rel="noreferrer"
-            >{{ workspace.slug }}.app.itemtraxx.com</a
-          >
-          <div class="tabs">
-            <button v-for="t in tabs" :key="t" :class="{ on: t === tab }" @click="tab = t">{{ t }}</button>
-          </div>
-          <template v-if="tab === 'Overview'">
-            <div v-if="metrics" class="stats" style="--n: 4">
-              <button class="stat" @click="tab = 'Items'">
-                Items<b>{{ metrics.item_total }}</b>
-              </button>
-              <button class="stat" @click="tab = 'Borrowers'">
-                Borrowers<b>{{ metrics.borrowers_total }}</b>
-              </button>
-              <button class="stat" @click="tab = 'Logs'">
-                Checked out<b>{{ metrics.active_checkouts }}</b>
-              </button>
-              <button class="stat" @click="tab = 'Logs'">
-                Overdue<b>{{ metrics.overdue_items }}</b>
-              </button>
-            </div>
-            <div class="section-title">
-              <h2>Workspace details</h2>
-              <button class="quiet" @click="openEdit(workspace)">Edit</button>
-            </div>
-            <dl>
-              <dt>Primary admin</dt>
-              <dd data-session-replay-mask>{{ workspace.primary_admin_email || 'Not assigned' }}</dd>
-              <dt>Classification</dt>
-              <dd>{{ workspace.account_category }}</dd>
-              <dt>Workspace ID</dt>
-              <dd>{{ workspace.id }}</dd>
-              <dt>Item limit</dt>
-              <dd>{{ workspace.max_items ?? "Unlimited" }}</dd>
-              <dt>Borrower limit</dt>
-              <dd>{{ workspace.max_borrowers ?? "Unlimited" }}</dd>
-              <dt>Checkout due</dt>
-              <dd>{{ workspace.checkout_due_hours ? workspace.checkout_due_hours + " hours" : "—" }}</dd>
-            </dl>
-          </template>
-          <template v-else-if="tab === 'Billing & features'">
-            <div class="section-title">
-              <h2>Billing</h2>
-              <button class="quiet" @click="openEdit(workspace)">Edit</button>
-            </div>
-            <dl data-session-replay-mask>
-              <template v-for="key in billing" :key="key"
-                ><dt>{{ key.replaceAll("_", " ") }}</dt>
-                <dd>{{ workspace[key] || "—" }}</dd></template
-              >
-            </dl>
-            <h2>Feature flags</h2>
-            <dl>
-              <template v-for="(enabled, key) in workspace.feature_flags" :key="key"
-                ><dt>
-                  {{
-                    String(key)
-                      .replace(/^enable_/, "")
-                      .replaceAll("_", " ")
-                  }}
-                </dt>
-                <dd>{{ enabled ? "Enabled" : "Disabled" }}</dd></template
-              >
-            </dl>
-            <RouterLink to="/super-admin/settings/sso">Enterprise SSO oversight</RouterLink>
-          </template>
-          <template v-else-if="tab === 'Accounts'"
-            ><Admins :scope="workspace.id" /><TenantAccounts :scope="workspace.id"
-          /></template>
-          <SuperItems v-else-if="tab === 'Items'" :scope="workspace.id" :current-workspace="workspace" />
-          <SuperBorrowers v-else-if="tab === 'Borrowers'" :scope="workspace.id" :current-workspace="workspace" />
-          <SuperLogs v-else :scope="workspace.id" :current-workspace="workspace" />
-        </article>
+        <AccountReader v-model:tab="tab" :workspace="workspace" :url="workspaceUrl(workspace.slug)"
+          :dashboard="dashboard" :has-sso="ssoIds.has(workspace.id)" @edit="openEdit(workspace)" />
       </template>
       <p v-else-if="selected && !loading && !loadFailed" class="blank">Workspace unavailable. Select another workspace.</p>
     </section>
@@ -239,12 +166,10 @@
 import Glyph from "../../components/manager/Glyph.vue";
 import LoadingRows from "../../components/superadmin/LoadingRows.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
-import Admins from "./Admins.vue";
-import TenantAccounts from "./TenantAccounts.vue";
-import SuperItems from "./SuperItems.vue";
-import SuperBorrowers from "./SuperBorrowers.vue";
-import SuperLogs from "./SuperLogs.vue";
+import AccountReader from "./AccountReader.vue";
 import { fetchSuperDashboard, type SuperDashboard } from "../../services/superAuditService";
+import { listSsoWorkspaces } from "../../services/ssoOversight";
+const ssoIds = ref(new Set<string>());
 const params = new URLSearchParams(window.location.search);
 const creating = ref(params.get("create") === "1"),
   managing = ref(false),
@@ -254,15 +179,6 @@ const creating = ref(params.get("create") === "1"),
   action = ref(""),
   profileId = ref(""),
   loadFailed = ref(false);
-const tabs = ["Overview", "Accounts", "Items", "Borrowers", "Logs", "Billing & features"];
-const billing = [
-  "contact_name",
-  "support_email",
-  "billing_email",
-  "billing_status",
-  "renewal_date",
-  "invoice_reference",
-] as const;
 const state = (w: SuperWorkspace) => (w.archived_at ? "Archived" : w.status === "active" ? "Active" : "Suspended");
 const tone = (w: SuperWorkspace) => (state(w) === "Active" ? "green" : "gold");
 const visible = computed(() =>
@@ -273,9 +189,7 @@ const visible = computed(() =>
 );
 const workspace = computed(() => selected.value ? visible.value.find((w) => w.id === selected.value) : visible.value[0]);
 const dashboard = ref<SuperDashboard>();
-const metrics = computed(() =>
-  dashboard.value?.workspace_metrics?.find((m) => m.workspace_id === workspace.value?.id),
-);
+
 function choose(id: string) {
   selected.value = id;
   reading.value = true;
@@ -308,6 +222,9 @@ function confirmAction(w: SuperWorkspace) {
 }
 onMounted(() => {
   void load();
+  void listSsoWorkspaces().then(rows => {
+    ssoIds.value = new Set(rows.map(row => row.id));
+  }).catch(() => ssoIds.value.clear());
   void fetchSuperDashboard()
     .then((v) => (dashboard.value = v))
     .catch(() => {
@@ -315,7 +232,6 @@ onMounted(() => {
     });
 });
 import { computed, defineComponent, h, onMounted, ref, type PropType } from "vue";
-import { RouterLink } from "vue-router";
 import {
   createWorkspace,
   listWorkspaces,

@@ -23,10 +23,9 @@
     </section>
 
     <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
-    <LoadingRows v-else-if="isLoading" />
-
     <div v-else class="sa-table-wrap">
       <table class="sa-table">
+        <colgroup><col v-for="(width, index) in [44, 30, 26]" :key="index" :style="{ width: width + '%' }" /></colgroup>
         <thead>
           <tr>
             <th>Organization</th>
@@ -34,7 +33,8 @@
             <th>Status</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="isLoading" :columns="3" />
+        <tbody v-else>
           <tr
             v-for="customer in filteredCustomers"
             :key="customer.id"
@@ -142,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
 

@@ -31,7 +31,7 @@ import {
   resolvePasswordResetRedirect,
 } from "./passwordResetRedirect.ts";
 import { sendAccountEmail } from "./accountEmailDelivery.ts";
-import { recordPasskeyUsage } from "./passkeyUsage.ts";
+import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
 import { ensureWorkspaceAdminMembership } from "./workspaceMembership.ts";
 import {
   normalizeBetterAuthCaptchaRequest,
@@ -883,6 +883,7 @@ export const getBetterAuth = (rawEnv: Env) => {
           },
         },
       }),
+      passkeyUsagePlugin,
       twoFactor({ issuer: "ItemTraxx", skipVerificationOnEnable: false }),
       sentinel({ apiKey: env.BETTER_AUTH_API_KEY }),
       sso({
@@ -1033,7 +1034,7 @@ type OversightProvider = {
 };
 
 export const summarizeSso = (
-  workspaces: { name: string; better_auth_organization_id: string | null }[],
+  workspaces: { id: string; name: string; better_auth_organization_id: string | null }[],
   providers: OversightProvider[],
 ) => {
   const groups = new Map<string, { protocol: string; verified: boolean }[]>();
@@ -1048,7 +1049,7 @@ export const summarizeSso = (
   }
   return workspaces.flatMap(row => {
     const connections = groups.get(row.better_auth_organization_id ?? "");
-    return connections ? [{ name: row.name, connections }] : [];
+    return connections ? [{ id: row.id, name: row.name, connections }] : [];
   });
 };
 
@@ -1064,7 +1065,7 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
   if (actor.role === "super_admin" && request.method === "GET") {
     const client = cachedDataClient;
     const providers: OversightProvider[] = [];
-    const workspaces: { name: string; better_auth_organization_id: string | null }[] = [];
+    const workspaces: { id: string; name: string; better_auth_organization_id: string | null }[] = [];
     // Page both lists to avoid silently truncating the directory at the API row limit.
     const size = 250;
     // Filter on config presence so credentials never leave the database for oversight.
@@ -1081,7 +1082,7 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
     }
     while (providers.length) {
       const { data, error } = await client.schema("public").from("workspaces")
-        .select("name,better_auth_organization_id").is("archived_at", null)
+        .select("id,name,better_auth_organization_id").is("archived_at", null)
         .not("better_auth_organization_id", "is", null).order("name").order("id")
         .range(workspaces.length, workspaces.length + size - 1);
       if (error) throw error;

@@ -2377,3 +2377,19 @@ body:has(.sa-shell .sa-modal-backdrop) {
   }
   .manager.sa-shell .log-filters input[type="datetime-local"] { flex: 1; }
 }
+
+.manager.sa-shell table:has(> colgroup) {
+  table-layout: fixed;
+  min-width: 760px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.manager.sa-shell table:has(> colgroup) :is(td, th) {
+  white-space: normal;
+}
+.manager.sa-shell tbody.sa-loading .bone {
+  vertical-align: middle;
+}
+.manager.sa-shell tbody.sa-loading tr:hover {
+  background: transparent;
+}

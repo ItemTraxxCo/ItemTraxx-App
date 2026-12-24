@@ -142,6 +142,117 @@ test.describe("Super admin flows and export actions", () => {
     });
   }
 
+  test("workspace creation never opens embedded creation dialogs and SSO follows workspace id", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await page.route("**/api/itemtraxx/sso/providers", route => route.fulfill({json:{oversight:[{id:"a",name:"School",connections:[{protocol:"SAML",verified:true}]}]}}));
+    await page.route("**/super-workspace-mutate**", route => route.fulfill({json:{data:["a","b"].map(id => ({id,slug:id,name:"School",status:"active"}))}}));
+    await navigateApp(page,"/super-admin/workspaces?create=1");
+    await expect(page.locator(".platform-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    for (const name of ["Accounts","Items","Borrowers","Billing & features"]) {
+      await page.locator(".tabs").getByText(name,{exact:true}).click();
+      await expect(page.locator(".platform-dialog")).toHaveCount(0);
+    }
+    const link = page.getByRole("link",{name:"Enterprise SSO oversight"});
+    await expect(link).toHaveAttribute("href",/workspace=a/);
+    await page.locator(".directory .line").nth(1).click();
+    await page.locator(".tabs").getByText("Billing & features").click();
+    await expect(link).toHaveCount(0);
+  });
+
+  test("individual account detail scopes inventory and keeps table headers stable", async ({page}) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/super-workspace-mutate**",async route => {
+      await ready;
+      await route.fulfill({json:{data:[{id:"tenant-1",name:"Example individual",primary_admin_email:"test@example.org",plan_code:"individual_monthly",status:"active",checkout_due_hours:48,renewal_date:"2027-03-01"}]}});
+    });
+    await navigateApp(page,"/super-admin/individual-accounts");
+    const headers = page.locator(".sa-table th");
+    await expect(headers).toHaveCount(5);
+    await expect(page.locator("tbody.sa-loading tr").first().locator("td")).toHaveCount(5);
+    const widths = () => headers.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().width));
+    const before = await widths();
+    release();
+    await expect(page.getByText("Example individual")).toBeVisible();
+    expect(await widths()).toEqual(before);
+    await page.getByText("Example individual").click();
+    const reader = page.locator(".reader");
+    await expect(reader.getByText("48 hours")).toBeVisible();
+    await expect(reader.getByText("Accounts",{exact:true})).toHaveCount(0);
+    for (const tab of ["Items","Borrowers","Logs"]) {
+      await reader.locator(".tabs").getByText(tab).click();
+      await expect(reader.getByText("Metadata only",{exact:true})).toBeVisible();
+      await expect(reader.getByLabel("Workspace",{exact:true}).first()).toBeDisabled();
+    }
+    await reader.locator(".tabs").getByText("Billing & features").click();
+    await expect(reader.getByText("2027-03-01")).toBeVisible();
+    await expect(reader.getByText(/SSO/)).toHaveCount(0);
+    await reader.getByText("All accounts").click();
+    await expect(headers).toHaveCount(5);
+  });
+
+  test("editing and archiving tenant updates preserves their identity", async ({page}) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    const entry = {id:"notice",title:"Original",message:"Message",level:"info",created_at:"2026-01-01"};
+    let value = {enabled:true,items:[entry],archived:[] as typeof entry[]};
+    await page.route("**/super-ops**",async route => {
+      const {action,payload} = route.request().postDataJSON();
+      if (action === "set_runtime_config") value = payload.value;
+      await route.fulfill({json:{ok:true,data:action === "set_runtime_config" ? payload : {jobs:[],approvals:[],alert_rules:[],runtime_config:{workspace_updates:value}}}});
+    });
+    await navigateApp(page,"/super-admin/broadcasts");
+    const row = page.locator(".line").filter({hasText:"Original"});
+    await row.getByText("Edit").click();
+    await page.getByPlaceholder("What changed?").fill("Revised");
+    await page.getByText("Save changes",{exact:true}).click();
+    await page.locator(".line").filter({hasText:"Revised"}).getByText("Archive").click();
+    await page.getByRole("dialog").getByText("Archive",{exact:true}).click();
+    await expect(page.getByText("No active updates.")).toBeVisible();
+    expect(value.enabled).toBe(false);
+    expect(value.items).toEqual([]);
+    expect(value.archived[0]).toMatchObject({...entry,title:"Revised"});
+  });
+
+  test("log loading keeps the real headers and export toolbar in place", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/super-logs-query**", async route => {
+      await ready;
+      await route.fallback();
+    });
+    await navigateApp(page, "/super-admin/logs");
+    const exportButton = page.getByRole("button", {name:"Export CSV"});
+    const headers = page.locator(".sa-table th");
+    await expect(page.locator("tbody.sa-loading")).toBeVisible();
+    await expect(exportButton).toBeDisabled();
+    const bounds = () => headers.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()));
+    const before = await bounds();
+    release();
+    await expect(exportButton).toBeEnabled();
+    expect(await bounds()).toEqual(before);
+  });
+
+  test("Internal Ops slash shortcut focuses local search and preserves typing", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/ops");
+    const input = page.getByRole("searchbox", { name: "Search Internal Ops" });
+    await expect(input).toBeVisible();
+    await page.keyboard.press("/");
+    await expect(input).toBeFocused();
+    await page.keyboard.type("a/b");
+    await expect(input).toHaveValue("a/b");
+    await page.keyboard.press("Escape");
+    await expect(input).toHaveValue("");
+  });
+
   test("directory geometry, profile hover and create dialog match the desktop layout", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 850 });
     await page.goto("/");

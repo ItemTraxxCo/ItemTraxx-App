@@ -81,9 +81,9 @@
         </button>
       </div>
     </PlatformDialog>
-    <LoadingRows v-if="loading" />
-    <div v-else class="sa-table-wrap">
+    <div class="sa-table-wrap">
       <table class="sa-table">
+        <colgroup><col v-for="(width, index) in [48, 35, 17]" :key="index" :style="{ width: width + '%' }" /></colgroup>
         <thead>
           <tr>
             <th>Email</th>
@@ -91,7 +91,8 @@
             <th>Status</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="loading" :columns="3" />
+        <tbody v-else>
           <tr
             v-for="account in filteredAccounts"
             :key="account.id"
@@ -130,10 +131,10 @@
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import Glyph from "../../components/manager/Glyph.vue";
-const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
 const props = defineProps<{ scope?: string }>();
+const creating = ref(!props.scope && new URLSearchParams(window.location.search).get("create") === "1");
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
 

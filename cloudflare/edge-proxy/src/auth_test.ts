@@ -916,13 +916,13 @@ Deno.test("SSO oversight groups configured workspaces and exposes only summary f
     samlConfig: '{"cert":"private"}', oidcConfig: null, issuer: "sensitive",
   };
   assertEquals(summarizeSso([
-    { name: "School", better_auth_organization_id: "a" },
-    { name: "Empty", better_auth_organization_id: "b" },
-    { name: "Unlinked", better_auth_organization_id: null },
+    { id: "w0", name: "School", better_auth_organization_id: "a" },
+    { id: "w1", name: "Empty", better_auth_organization_id: "b" },
+    { id: "w2", name: "Unlinked", better_auth_organization_id: null },
   ], [
     provider, { ...provider, organizationId: null }, { ...provider, organizationId: "archived" },
     { ...provider, protocol: "OpenID Connect", domainVerified: false },
-  ]), [{ name: "School", connections: [
+  ]), [{ id: "w0", name: "School", connections: [
     { protocol: "SAML 2.0", verified: true }, { protocol: "OpenID Connect", verified: false },
   ] }]);
 });

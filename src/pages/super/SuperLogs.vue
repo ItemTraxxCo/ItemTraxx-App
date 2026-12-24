@@ -65,69 +65,56 @@
       </label>
       <button class="sa-btn" @click="loadLogs">Search</button>
     </section>
-    <div v-if="!error && !isLoading" class="form-actions inventory-actions"><span class="muted">{{ visibleRows.length }} {{ visibleRows.length === 1 ? "record" : "records" }}</span>
-      <button class="sa-btn" @click="exportCsv">Export CSV</button>
-      <button class="sa-btn" @click="exportPdf">Export PDF</button>
+    <div v-if="!error || isLoading" class="form-actions inventory-actions">
+      <i v-if="isLoading" class="bone" style="width: 72px" />
+      <span v-else class="muted">{{ visibleRows.length }} {{ visibleRows.length === 1 ? "record" : "records" }}</span>
+      <button class="sa-btn" :disabled="isLoading" @click="exportCsv">Export CSV</button>
+      <button class="sa-btn" :disabled="isLoading" @click="exportPdf">Export PDF</button>
     </div>
 
-    <BoneyardSkeleton
-      name="super-admin-logs-table"
-      :loading="isLoading"
-      variant="table"
-      :rows="7"
-      :columns="5"
-      label="Loading all logs"
-    >
-      <template #fixture>
-        <BoneyardTableFixture :headers="logFixtureHeaders" :rows="7" />
-      </template>
+    <p v-if="error && !isLoading" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
+    <div v-else class="sa-table-wrap">
+      <table class="sa-table">
+        <colgroup><col v-for="(width, index) in [21, 20, 13, 23, 23]" :key="index" :style="{ width: width + '%' }" /></colgroup>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Workspace</th>
+            <th>Action</th>
+            <th>Item</th>
+            <th>Borrower</th>
+          </tr>
+        </thead>
+        <TableLoading v-if="isLoading" :columns="5" />
+        <tbody v-else>
+          <tr
+            v-for="row in visibleRows"
+            :key="row.id"
+            tabindex="0"
+            aria-haspopup="dialog"
+            @click="recordId = row.id"
+            @keydown.enter.self.prevent="recordId = row.id"
+            @keydown.space.prevent="recordId = row.id"
+          >
+            <td>{{ formatDateTime(row.action_time) }}</td>
+            <td>{{ row.workspace?.name || row.workspace_id }}</td>
+            <td>{{ formatActionLabel(row.action_type) }}</td>
+            <td>{{ row.item ? `${row.item.name} (${row.item.barcode})` : "Redacted (JIT required)" }}</td>
+            <td data-session-replay-mask>
+              {{
+                row.borrower
+                  ? `${row.borrower.username} (${row.borrower.borrower_id})`
+                  : "Redacted (JIT required)"
+              }}
+            </td>
+          </tr>
+          <tr v-if="!visibleRows.length">
+            <td colspan="5" class="muted">No matching records.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-      <div v-if="isLoading">
-        <BoneyardTableFixture :headers="logFixtureHeaders" :rows="7" />
-      </div>
-      <template v-else>
-        <p v-if="error" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
-        <div v-else class="sa-table-wrap">
-          <table class="sa-table">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Workspace</th>
-                <th>Action</th>
-                <th>Item</th>
-                <th>Borrower</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in visibleRows"
-                :key="row.id"
-                tabindex="0"
-                aria-haspopup="dialog"
-                @click="recordId = row.id"
-                @keydown.enter.self.prevent="recordId = row.id"
-                @keydown.space.prevent="recordId = row.id"
-              >
-                <td>{{ formatDateTime(row.action_time) }}</td>
-                <td>{{ row.workspace?.name || row.workspace_id }}</td>
-                <td>{{ formatActionLabel(row.action_type) }}</td>
-                <td>{{ row.item ? `${row.item.name} (${row.item.barcode})` : "Redacted (JIT required)" }}</td>
-                <td data-session-replay-mask>
-                  {{
-                    row.borrower
-                      ? `${row.borrower.username} (${row.borrower.borrower_id})`
-                      : "Redacted (JIT required)"
-                  }}
-                </td>
-              </tr>
-              <tr v-if="!visibleRows.length">
-                <td colspan="5" class="muted">No matching records.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
-    </BoneyardSkeleton>
 
     <div v-if="!error" class="form-actions">
       <button class="sa-btn" @click="prevPage" :disabled="page <= 1 || isLoading">Prev</button>
@@ -143,13 +130,12 @@
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 const props = defineProps<{ scope?: string; currentWorkspace?: SuperWorkspace }>();
 
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import BoneyardSkeleton from "../../components/BoneyardSkeleton.vue";
-import BoneyardTableFixture from "../../components/BoneyardTableFixture.vue";
 import SuperJitAccessBar from "../../components/SuperJitAccessBar.vue";
 import { handleSuperAdminUnauthorized, isUnauthorizedError } from "../../services/authErrorHandling";
 import { listSuperLogs, type SuperLogEntry } from "../../services/superLogsService";
@@ -181,9 +167,6 @@ const isLoading = ref(false);
 const error = ref("");
 const toastTitle = ref("");
 const toastMessage = ref("");
-const logFixtureHeaders = ["Time", "Workspace", "Action", "Item", "Borrower"];
-const isBoneyardCapture =
-  import.meta.env.VITE_E2E_TEST_UTILS === "true" && new URLSearchParams(window.location.search).has("boneyard");
 let toastTimer: number | null = null;
 
 const showToast = (title: string, message: string) => {
@@ -335,7 +318,7 @@ const initialize = async () => {
 };
 
 onMounted(() => {
-  if (!isBoneyardCapture) void initialize();
+  void initialize();
 });
 </script>
 

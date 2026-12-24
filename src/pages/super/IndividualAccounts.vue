@@ -1,5 +1,28 @@
 <template>
-  <main class="page">
+  <main v-if="selectedAccount && scope" class="split directory reading">
+    <section>
+      <div class="section-title">
+        <h1>Individual accounts</h1>
+        <button class="quiet square" aria-label="New individual account" @click="creating = true"><Glyph name="plus" /></button>
+      </div>
+      <input type="search" v-model="directorySearch" placeholder="Find by name or email" aria-label="Find by name or email" />
+      <button v-for="account in matches" :key="account.id" class="line" :class="{selected: account.id === selectedAccount.id}" @click="inspect(account)">
+        <span class="mark"><Glyph name="user" /></span>
+        <span class="text"><b>{{ account.name }}</b><small data-session-replay-mask>{{ account.primary_admin_email }}</small></span>
+        <i class="dot push" :class="account.archived_at || account.status !== 'active' ? 'gold' : 'green'" />
+      </button>
+      <p class="blank" v-if="!matches.length">No matching accounts.</p>
+    </section>
+    <section class="reader">
+      <div class="row">
+        <button class="quiet" @click="selectedAccount = null"><Glyph name="back" /> All accounts</button>
+        <span class="muted">{{ selectedAccount.archived_at ? "Archived" : selectedAccount.status }}</span>
+        <button class="push" @click="managing = true">Manage <Glyph name="settings" /></button>
+      </div>
+      <AccountReader individual v-model:tab="tab" :workspace="scope" :dashboard="dashboard" @edit="openEdit(selectedAccount)" />
+    </section>
+  </main>
+  <main v-else class="page">
     <div class="sa-toolbar">
       <div>
         <h1 class="sa-toolbar-title">Individual accounts</h1>
@@ -13,51 +36,22 @@
 
     <div class="sa-stat-strip" aria-label="Individual account summary">
       <div class="sa-stat">
-        <div class="n">{{ accounts.length }}</div>
+        <div class="n"><i v-if="loading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ accounts.length }}</template></div>
         <div class="l">Total</div>
       </div>
       <div class="sa-stat">
-        <div class="n">{{ activeCount }}</div>
+        <div class="n"><i v-if="loading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ activeCount }}</template></div>
         <div class="l">Active</div>
       </div>
       <div class="sa-stat">
-        <div class="n">{{ suspendedCount }}</div>
+        <div class="n"><i v-if="loading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ suspendedCount }}</template></div>
         <div class="l">Suspended</div>
       </div>
       <div class="sa-stat">
-        <div class="n">{{ archivedCount }}</div>
+        <div class="n"><i v-if="loading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ archivedCount }}</template></div>
         <div class="l">Archived</div>
       </div>
     </div>
-
-    <PlatformDialog
-      v-if="creating"
-      form
-      wide
-      title="New individual account"
-      @close="
-        creating = false;
-        draft = blankDraft();
-      "
-    >
-      <form id="individual-create" @submit.prevent="create">
-        <AccountFields v-model="draft" :include-credentials="true" />
-      </form>
-      <template #actions>
-        <button
-          type="button"
-          @click="
-            creating = false;
-            draft = blankDraft();
-          "
-        >
-          Cancel <kbd>Esc</kbd>
-        </button>
-        <button class="sa-btn primary" :disabled="saving" type="submit" form="individual-create">
-          Create individual account
-        </button>
-      </template></PlatformDialog
-    >
 
     <section class="sa-panel sa-filters compact-filters">
       <label>Search <input v-model="search" placeholder="Search individual accounts" @keyup.enter="load" /></label>
@@ -73,73 +67,9 @@
       <button class="sa-btn" :disabled="loading" @click="load">Search</button>
     </section>
 
-    <p v-if="message" class="sa-notice" role="status" v-app-toast-message>{{ message }}</p>
-    <p v-if="error" class="sa-error" role="alert" v-app-toast-error>{{ error }}</p>
-
-    <PlatformDialog v-if="selectedAccount" :title="selectedAccount.name" @close="selectedAccount = null">
-      <dl>
-        <dt>Email</dt>
-        <dd>{{ selectedAccount.primary_admin_email || "Not assigned" }}</dd>
-        <dt>Plan</dt>
-        <dd>{{ selectedAccount.plan_code }}</dd>
-        <dt>Status</dt>
-        <dd>{{ selectedAccount.archived_at ? "Archived" : selectedAccount.status }}</dd>
-        <dt>Billing</dt>
-        <dd>{{ selectedAccount.billing_status }}</dd>
-        <dt>Item limit</dt>
-        <dd>{{ selectedAccount.max_items ?? "Unlimited" }}</dd>
-        <dt>Borrower limit</dt>
-        <dd>{{ selectedAccount.max_borrowers ?? "Unlimited" }}</dd>
-      </dl>
-      <div class="actions">
-        <button
-          class="sa-btn"
-          @click="
-            openEdit(selectedAccount);
-            selectedAccount = null;
-          "
-        >
-          Edit
-        </button>
-        <button
-          class="sa-btn"
-          @click="
-            toggle(selectedAccount);
-            selectedAccount = null;
-          "
-        >
-          {{
-            selectedAccount.archived_at
-              ? "Reactivate"
-              : selectedAccount.status === "active"
-                ? "Suspend"
-                : "Activate"
-          }}
-        </button>
-        <button
-          class="sa-btn danger"
-          :disabled="!!selectedAccount.archived_at"
-          @click="
-            archiveTarget = selectedAccount;
-            selectedAccount = null;
-          "
-        >
-          Archive
-        </button>
-        <button
-          class="sa-btn"
-          @click="
-            reset(selectedAccount);
-            selectedAccount = null;
-          "
-        >
-          Reset password
-        </button>
-      </div>
-    </PlatformDialog>
-    <LoadingRows v-if="loading" />
-    <div v-else class="sa-table-wrap">
+    <div class="sa-table-wrap">
       <table class="sa-table">
+        <colgroup><col v-for="(width, index) in [21, 26, 23, 17, 13]" :key="index" :style="{ width: width + '%' }" /></colgroup>
         <thead>
           <tr>
             <th>Name</th>
@@ -149,12 +79,12 @@
             <th>Status</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="loading" :columns="5" />
+        <tbody v-else>
           <tr
             v-for="account in accounts"
             :key="account.id"
             tabindex="0"
-            aria-haspopup="dialog"
             @click="inspect(account)"
             @keydown.enter.self.prevent="inspect(account)"
             @keydown.space.self.prevent="inspect(account)"
@@ -184,6 +114,86 @@
       </table>
     </div>
 
+  </main>
+    <PlatformDialog
+      v-if="creating"
+      form
+      wide
+      title="New individual account"
+      @close="
+        creating = false;
+        draft = blankDraft();
+      "
+    >
+      <form id="individual-create" @submit.prevent="create">
+        <AccountFields v-model="draft" :include-credentials="true" />
+      </form>
+      <template #actions>
+        <button
+          type="button"
+          @click="
+            creating = false;
+            draft = blankDraft();
+          "
+        >
+          Cancel <kbd>Esc</kbd>
+        </button>
+        <button class="sa-btn primary" :disabled="saving" type="submit" form="individual-create">
+          Create individual account
+        </button>
+      </template></PlatformDialog
+    >
+
+    <p v-if="message" class="sa-notice" role="status" v-app-toast-message>{{ message }}</p>
+    <p v-if="error" class="sa-error" role="alert" v-app-toast-error>{{ error }}</p>
+
+    <PlatformDialog v-if="selectedAccount && managing" :title="selectedAccount.name" @close="managing = false">
+      <div class="actions">
+        <button
+          class="sa-btn"
+          @click="
+            openEdit(selectedAccount);
+            managing = false;
+          "
+        >
+          Edit
+        </button>
+        <button
+          class="sa-btn"
+          @click="
+            toggle(selectedAccount);
+            managing = false;
+          "
+        >
+          {{
+            selectedAccount.archived_at
+              ? "Reactivate"
+              : selectedAccount.status === "active"
+                ? "Suspend"
+                : "Activate"
+          }}
+        </button>
+        <button
+          class="sa-btn danger"
+          :disabled="!!selectedAccount.archived_at"
+          @click="
+            archiveTarget = selectedAccount;
+            managing = false;
+          "
+        >
+          Archive
+        </button>
+        <button
+          class="sa-btn"
+          @click="
+            reset(selectedAccount);
+            managing = false;
+          "
+        >
+          Reset password
+        </button>
+      </div>
+    </PlatformDialog>
     <PlatformDialog wide v-if="editing" @close="editing = null" title="Edit individual account">
       <AccountFields v-model="editDraft" :show-email="true" />
       <div class="panel-actions">
@@ -198,11 +208,10 @@
         ><button class="danger" @click="archiveAccount(archiveTarget)">Archive</button></template
       >
     </PlatformDialog>
-  </main>
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import Glyph from "../../components/manager/Glyph.vue";
 const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
@@ -408,17 +417,29 @@ const run = async (operation: () => Promise<void>, success: string) => {
     saving.value = false;
   }
 };
+import AccountReader from "./AccountReader.vue";
+import { fetchSuperDashboard, type SuperDashboard } from "../../services/superAuditService";
+const tab = ref("Overview");
+const managing = ref(false);
+const directorySearch = ref("");
+const matches = computed(() => accounts.value.filter(a => (a.name + " " + a.primary_admin_email).toLowerCase().includes(directorySearch.value.trim().toLowerCase())));
+const dashboard = ref<SuperDashboard>();
+const scope = computed(() => selectedAccount.value ? { ...selectedAccount.value, slug: "" } : undefined);
 type AccountRow = (typeof accounts.value)[number];
 const selectedAccount = ref<AccountRow | null>(null);
 function inspect(entry: AccountRow) {
-  selectedAccount.value = { ...entry };
+  if (!selectedAccount.value) directorySearch.value = "";
+  tab.value = "Overview";
+  selectedAccount.value = entry;
+  if (!dashboard.value) void fetchSuperDashboard().then(data => dashboard.value = data).catch(() => { /* Optional summary */ });
 }
 const load = async () => {
-  selectedAccount.value = null;
+  const current = selectedAccount.value?.id;
   loading.value = true;
   error.value = "";
   try {
     accounts.value = await listIndividualAccounts(search.value, status.value);
+    selectedAccount.value = accounts.value.find(account => account.id === current) ?? null;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Unable to load individual accounts.";
   } finally {
@@ -484,7 +505,7 @@ const saveEdit = () =>
   }, "Individual account updated.");
 const toggle = (account: SuperIndividualAccount) =>
   run(async () => {
-    await setIndividualAccountStatus(account.id, account.status === "active" ? "suspended" : "active");
+    await setIndividualAccountStatus(account.id, !account.archived_at && account.status === "active" ? "suspended" : "active");
     await load();
   }, "Individual account status updated.");
 const archiveTarget = ref<SuperIndividualAccount | null>(null);

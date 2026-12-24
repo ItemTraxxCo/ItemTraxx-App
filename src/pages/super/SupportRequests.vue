@@ -11,7 +11,7 @@
 
     <div class="sa-stat-strip" aria-label="Support request summary">
       <div v-for="option in statusOptions" :key="option.value" class="sa-stat">
-        <div class="n">{{ countByStatus(option.value) }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ countByStatus(option.value) }}</template></div>
         <div class="l">{{ option.label }}</div>
       </div>
     </div>
@@ -37,15 +37,14 @@
           </select>
         </label>
         <button class="sa-btn" type="button" :disabled="isLoading" @click="loadRequests">
-          {{ isLoading ? "Loading..." : "Search" }}
+          Search
         </button>
       </div>
 
       <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
-      <LoadingRows v-else-if="isLoading" />
-
       <div v-else class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [30, 15, 25, 13, 17]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Requester</th>
@@ -55,7 +54,8 @@
               <th>Created</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="5" />
+          <tbody v-else>
             <tr
               v-for="request in requests"
               :key="request.id"
@@ -226,7 +226,7 @@
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { onMounted, ref } from "vue";
 

@@ -9,7 +9,7 @@
 
     <div class="sa-stat-strip" aria-label="Lead stage summary">
       <div v-for="option in stageOptions" :key="option.value" class="sa-stat">
-        <div class="n">{{ countByStage(option.value) }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ countByStage(option.value) }}</template></div>
         <div class="l">{{ option.label }}</div>
       </div>
     </div>
@@ -32,10 +32,9 @@
     </section>
 
     <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
-    <LoadingRows v-else-if="isLoading" />
-
     <div v-else class="sa-table-wrap">
       <table class="sa-table">
+        <colgroup><col v-for="(width, index) in [14, 18, 23, 28, 17]" :key="index" :style="{ width: width + '%' }" /></colgroup>
         <thead>
           <tr>
             <th>Plan</th>
@@ -45,7 +44,8 @@
             <th>Stage</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="isLoading" :columns="5" />
+        <tbody v-else>
           <tr
             v-for="lead in filteredLeads"
             :key="lead.id"
@@ -161,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
 

@@ -12,15 +12,15 @@
 
     <div class="sa-stat-strip" aria-label="Super admin summary">
       <div class="sa-stat">
-        <div class="n">{{ admins.length }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ admins.length }}</template></div>
         <div class="l">Total super admins</div>
       </div>
       <div class="sa-stat">
-        <div class="n">{{ activeAdminCount }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ activeAdminCount }}</template></div>
         <div class="l">Active</div>
       </div>
       <div class="sa-stat">
-        <div class="n">{{ disabledAdminCount }}</div>
+        <div class="n"><i v-if="isLoading" class="bone" style="width: 38px; height: 20px" /><template v-else>{{ disabledAdminCount }}</template></div>
         <div class="l">Disabled</div>
       </div>
     </div>
@@ -84,10 +84,10 @@
           ><button type="button" class="sa-btn" @click="loadAdmins">Search</button>
         </div>
 
-        <LoadingRows v-if="isLoading" />
-        <p v-else-if="error" class="sa-error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+        <p v-if="error && !isLoading" class="sa-error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
         <div v-else class="sa-table-wrap">
           <table class="sa-table">
+            <colgroup><col v-for="(width, index) in [50, 22, 28]" :key="index" :style="{ width: width + '%' }" /></colgroup>
             <thead>
               <tr>
                 <th>Email</th>
@@ -95,7 +95,8 @@
                 <th>Created</th>
               </tr>
             </thead>
-            <tbody>
+            <TableLoading v-if="isLoading" :columns="3" />
+            <tbody v-else>
               <tr
                 v-for="admin in filteredAccounts"
                 :key="admin.id"
@@ -162,7 +163,7 @@
 </template>
 
 <script setup lang="ts">
-import LoadingRows from "../../components/superadmin/LoadingRows.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import Glyph from "../../components/manager/Glyph.vue";
 const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";

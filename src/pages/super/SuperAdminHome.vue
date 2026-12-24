@@ -1,5 +1,5 @@
 <template>
-  <LoadingRows v-if="isLoading" :split="review" :class="{ page: !review }" />
+  <LoadingRows v-if="isLoading && review" split />
   <main v-else-if="error" class="page">
     <p role="alert">{{ error }}</p>
     <button @click="loadAll">Retry</button>
@@ -101,7 +101,7 @@
           class="stat"
           @click="router.push('/super-admin/' + stat.to)"
         >
-          {{ stat.label }}<b>{{ stat.value }}</b>
+          {{ stat.label }}<b><i v-if="isLoading" class="bone" style="width: 42px; height: 22px" /><template v-else>{{ stat.value }}</template></b>
         </button>
       </div>
       <section class="sep">
@@ -135,8 +135,11 @@
               View inbox <Glyph name="right" />
             </button>
           </div>
+          <template v-if="isLoading">
+            <div v-for="i in 3" :key="i" class="line"><i class="bone" style="width: 48%" /></div>
+          </template>
           <button
-            v-for="row in entries.slice(0, 5)"
+            v-for="row in isLoading ? [] : entries.slice(0, 5)"
             :key="row.key"
             class="line"
             @click="router.push({ name: 'super-admin-review', query: { entry: row.key } })"
@@ -166,13 +169,16 @@
             {{ failedJobs === 1 ? "job" : "jobs" }}
           </button>
           <p v-if="supportError" class="muted">{{ supportError }}</p>
-          <p v-else-if="!entries.length && !dashboard?.suspended_workspaces && !failedJobs">All caught up</p>
+          <p v-else-if="!isLoading && !entries.length && !dashboard?.suspended_workspaces && !failedJobs">All caught up</p>
         </div>
         <div>
           <div class="section-title">
             <h2>Recent privileged actions</h2>
             <button class="quiet" @click="auditOpen = true">View all <Glyph name="right" /></button>
           </div>
+          <template v-if="isLoading">
+            <div v-for="i in 3" :key="i" class="line"><i class="bone" style="width: 48%" /></div>
+          </template>
           <button
             v-for="row in dashboard?.recent_actions?.slice(0, 5)"
             :key="row.id"
@@ -196,7 +202,7 @@
               ><small data-session-replay-mask>{{ row.actor_email || row.actor_id }}</small></span
             ><span class="suffix">{{ new Date(row.created_at).toLocaleDateString() }}</span>
           </button>
-          <p v-if="!dashboard?.recent_actions?.length" class="muted">No recent actions.</p>
+          <p v-if="!isLoading && !dashboard?.recent_actions?.length" class="muted">No recent actions.</p>
         </div>
       </section>
       <section class="sep">
@@ -218,7 +224,8 @@
                 <th>Transactions · 7d</th>
               </tr>
             </thead>
-            <tbody>
+            <TableLoading v-if="isLoading" :columns="6" :rows="4" />
+            <tbody v-else>
               <tr v-for="w in dashboard?.workspace_metrics" :key="w.workspace_id">
                 <td>
                   <RouterLink :to="{ name: 'super-admin-workspaces', query: { workspace: w.workspace_id } }">{{
@@ -234,10 +241,10 @@
             </tbody>
           </table>
         </div>
-        <p v-if="!dashboard?.workspace_metrics?.length" class="muted">No workspace metrics available.</p>
+        <p v-if="!isLoading && !dashboard?.workspace_metrics?.length" class="muted">No workspace metrics available.</p>
       </section>
     </div>
-    <template v-else>
+    <section v-else :inert="isLoading">
       <div class="sa-toolbar"><h1>Control center</h1></div>
       <section class="sep">
         <h2>System status override</h2>
@@ -265,7 +272,8 @@
                 <th>Status</th>
               </tr>
             </thead>
-            <tbody>
+            <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+            <tbody v-else>
               <tr
                 v-for="r in controlCenter?.alert_rules"
                 :key="r.id"
@@ -291,8 +299,7 @@
             <p class="muted">Live signals from the platform rules you have configured.</p>
           </div>
         </div>
-        <p v-if="isLoading" class="muted">Loading dashboard...</p>
-        <p v-else-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
+        <p v-if="error" class="error" v-app-toast-error="{ suppressMessage: toastMessage }">{{ error }}</p>
         <table v-else class="table">
           <thead>
             <tr>
@@ -303,7 +310,8 @@
               <th>Severity</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="5" :rows="4" />
+          <tbody v-else>
             <tr v-for="item in dashboard?.alert_events ?? []" :key="item.id">
               <td>{{ item.name }}</td>
               <td>{{ item.metric_key }}</td>
@@ -337,7 +345,8 @@
               <th>Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isLoading" :columns="5" :rows="4" />
+          <tbody v-else>
             <tr v-for="item in controlCenter?.approvals ?? []" :key="item.id">
               <td>{{ formatDateTime(item.created_at) }}</td>
               <td>{{ formatActionLabel(item.action_type) }}</td>
@@ -360,7 +369,7 @@
           </tbody>
         </table>
       </section>
-    </template>
+    </section>
     <section id="recent-jobs" ref="jobs" class="report-card report-card-wide">
       <div class="report-card-header">
         <div>
@@ -377,7 +386,8 @@
             <th>Details</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+        <tbody v-else>
           <tr
             v-for="item in controlCenter?.jobs ?? []"
             :key="item.id"
@@ -407,7 +417,8 @@
             <th>Target</th>
           </tr>
         </thead>
-        <tbody>
+        <TableLoading v-if="isLoading" :columns="4" :rows="4" />
+        <tbody v-else>
           <tr v-for="item in dashboard?.recent_actions ?? []" :key="item.id">
             <td>{{ formatDateTime(item.created_at) }}</td>
             <td>{{ formatActionLabel(item.action_type) }}</td>
@@ -583,6 +594,7 @@ const showToast = (title: string, message: string) => {
 
 import { useRoute, useRouter } from "vue-router";
 import Glyph from "../../components/manager/Glyph.vue";
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import LoadingRows from "../../components/superadmin/LoadingRows.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { shortcuts } from "../../components/superadmin/navigation";

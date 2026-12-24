@@ -48,6 +48,7 @@
       </div>
       <div class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [40, 30, 30]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Name</th>
@@ -55,17 +56,14 @@
               <th>Last used</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isPasskeyLoading" :columns="3" :rows="2" />
+          <tbody v-else>
             <tr v-for="passkey in passkeys" :key="passkey.id">
               <td>{{ passkey.name?.trim() || "Unnamed passkey" }}</td>
               <td>{{ formatDate(passkey.created_at) }}</td>
               <td>{{ formatLastUsed(passkey.last_used_at) }}</td>
             </tr>
-            <tr v-if="isPasskeyLoading" role="status">
-              <td colspan="3" class="muted">
-                <i class="bone" aria-label="Loading passkeys" style="width: 100%; height: 48px" />
-              </td>
-            </tr>
+
             <tr v-if="!isPasskeyLoading && !passkeyError && !passkeys.length">
               <td colspan="3" class="muted">No passkeys registered.</td>
             </tr>
@@ -90,6 +88,7 @@
       <p class="sa-toolbar-sub">Review and revoke active super admin sessions for this account.</p>
       <div class="sa-table-wrap">
         <table class="sa-table">
+          <colgroup><col v-for="(width, index) in [14, 13, 14, 21, 23, 15]" :key="index" :style="{ width: width + '%' }" /></colgroup>
           <thead>
             <tr>
               <th>Device</th>
@@ -100,7 +99,8 @@
               <th>Status</th>
             </tr>
           </thead>
-          <tbody>
+          <TableLoading v-if="isSessionLoading" :columns="6" :rows="2" />
+          <tbody v-else>
             <tr
               v-for="session in sessions"
               :key="session.id"
@@ -117,11 +117,7 @@
               <td>{{ formatDate(session.last_seen_at) }}</td>
               <td>{{ session.is_current ? "Current" : "Active" }}</td>
             </tr>
-            <tr v-if="isSessionLoading" role="status">
-              <td colspan="6" class="muted">
-                <i class="bone" aria-label="Loading active sessions" style="width: 100%; height: 48px" />
-              </td>
-            </tr>
+
             <tr v-if="!isSessionLoading && !sessionError && !sessions.length">
               <td colspan="6" class="muted">No active sessions found.</td>
             </tr>
@@ -194,6 +190,7 @@
 </template>
 
 <script setup lang="ts">
+import TableLoading from "../../components/superadmin/TableLoading.vue";
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 const device = ref<SuperAdminSessionItem | null>(null);
 const keySection = ref<HTMLElement>(),

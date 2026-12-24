@@ -334,7 +334,9 @@ Deno.test("resolveRateLimitResult unwraps array and object row shapes", () => {
 
 const withTurnstileSecret = async (run: () => Promise<void>) => {
   const previous = Deno.env.get("ITX_TURNSTILE_SECRET");
+  const previousAllowedOrigins = Deno.env.get("ITX_ALLOWED_ORIGINS");
   Deno.env.set("ITX_TURNSTILE_SECRET", "turnstile-test-secret");
+  Deno.env.set("ITX_ALLOWED_ORIGINS", "https://itemtraxx.com");
   try {
     await run();
   } finally {
@@ -342,6 +344,11 @@ const withTurnstileSecret = async (run: () => Promise<void>) => {
       Deno.env.delete("ITX_TURNSTILE_SECRET");
     } else {
       Deno.env.set("ITX_TURNSTILE_SECRET", previous);
+    }
+    if (previousAllowedOrigins === undefined) {
+      Deno.env.delete("ITX_ALLOWED_ORIGINS");
+    } else {
+      Deno.env.set("ITX_ALLOWED_ORIGINS", previousAllowedOrigins);
     }
   }
 };
@@ -372,7 +379,7 @@ Deno.test("verifyTurnstileToken fails closed when no secret is configured", asyn
         return new Response(JSON.stringify({ success: true }), { status: 200 });
       },
       async () => {
-        const result = await verifyTurnstileToken("token", "203.0.113.1", "ctx");
+        const result = await verifyTurnstileToken("token", "203.0.113.1", "ctx", "auth");
         assert(!result, "expected missing-secret verification to fail");
       },
     );
@@ -389,14 +396,76 @@ Deno.test("verifyTurnstileToken accepts a successful initial verification", asyn
   await withTurnstileSecret(async () => {
     await withStubbedFetch(
       async () =>
-        new Response(JSON.stringify({ success: true }), { status: 200 }),
+        new Response(
+          JSON.stringify({ success: true, action: "auth", hostname: "itemtraxx.com" }),
+          { status: 200 },
+        ),
       async () => {
         const result = await verifyTurnstileToken(
           "good-token",
           "203.0.113.1",
           "ctx",
+          "auth",
         );
         assert(result, "expected successful verification to pass");
+      },
+    );
+  });
+});
+
+Deno.test("verifyTurnstileToken fails closed without a hostname allowlist", async () => {
+  await withTurnstileSecret(async () => {
+    const previous = Deno.env.get("ITX_ALLOWED_ORIGINS");
+    Deno.env.delete("ITX_ALLOWED_ORIGINS");
+    let fetchCalled = false;
+    try {
+      await withStubbedFetch(
+        async () => {
+          fetchCalled = true;
+          return new Response(
+            JSON.stringify({ success: true, action: "auth", hostname: "itemtraxx.com" }),
+            { status: 200 },
+          );
+        },
+        async () => {
+          const result = await verifyTurnstileToken("good-token", "", "ctx", "auth");
+          assert(!result, "expected missing hostname allowlist to fail closed");
+        },
+      );
+    } finally {
+      if (previous !== undefined) Deno.env.set("ITX_ALLOWED_ORIGINS", previous);
+    }
+    assert(!fetchCalled, "expected no verification request without allowed hostnames");
+  });
+});
+
+Deno.test("verifyTurnstileToken rejects a successful token with the wrong action", async () => {
+  await withTurnstileSecret(async () => {
+    await withStubbedFetch(
+      async () =>
+        new Response(
+          JSON.stringify({ success: true, action: "contact_sales", hostname: "itemtraxx.com" }),
+          { status: 200 },
+        ),
+      async () => {
+        const result = await verifyTurnstileToken("wrong-action-token", "", "ctx", "auth");
+        assert(!result, "expected action mismatch to fail closed");
+      },
+    );
+  });
+});
+
+Deno.test("verifyTurnstileToken rejects a successful token from an unapproved hostname", async () => {
+  await withTurnstileSecret(async () => {
+    await withStubbedFetch(
+      async () =>
+        new Response(
+          JSON.stringify({ success: true, action: "auth", hostname: "attacker.example" }),
+          { status: 200 },
+        ),
+      async () => {
+        const result = await verifyTurnstileToken("wrong-host-token", "", "ctx", "auth");
+        assert(!result, "expected hostname mismatch to fail closed");
       },
     );
   });
@@ -408,10 +477,13 @@ Deno.test("verifyTurnstileToken rejects an empty token without contacting Turnst
     await withStubbedFetch(
       async () => {
         fetchCalled = true;
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        return new Response(
+          JSON.stringify({ success: true, action: "auth", hostname: "itemtraxx.com" }),
+          { status: 200 },
+        );
       },
       async () => {
-        const result = await verifyTurnstileToken("   ", "203.0.113.1", "ctx");
+        const result = await verifyTurnstileToken("   ", "203.0.113.1", "ctx", "auth");
         assert(!result, "expected whitespace-only token to fail closed");
       },
     );
@@ -432,6 +504,7 @@ Deno.test("verifyTurnstileToken rejects a synthetic token returned as invalid", 
           "synthetic-turnstile-token",
           "",
           "ctx",
+          "auth",
         );
         assert(!result, "expected synthetic token to fail closed");
       },
@@ -448,7 +521,7 @@ Deno.test("verifyTurnstileToken rejects malformed tokens", async () => {
           { status: 200 },
         ),
       async () => {
-        const result = await verifyTurnstileToken("not-a-turnstile-token", "", "ctx");
+        const result = await verifyTurnstileToken("not-a-turnstile-token", "", "ctx", "auth");
         assert(!result, "expected malformed token to fail closed");
       },
     );
@@ -464,7 +537,7 @@ Deno.test("verifyTurnstileToken rejects expired or replayed tokens", async () =>
           { status: 200 },
         ),
       async () => {
-        const result = await verifyTurnstileToken("expired-token", "", "ctx");
+        const result = await verifyTurnstileToken("expired-token", "", "ctx", "auth");
         assert(!result, "expected expired token to fail closed");
       },
     );
@@ -480,7 +553,9 @@ Deno.test("verifyTurnstileToken retries without remote IP and succeeds", async (
         const body = new URLSearchParams(String(init?.body ?? ""));
         const usedRemoteIp = body.has("remoteip");
         return new Response(
-          JSON.stringify({ success: !usedRemoteIp }),
+          JSON.stringify(usedRemoteIp
+            ? { success: false }
+            : { success: true, action: "auth", hostname: "itemtraxx.com" }),
           { status: 200 },
         );
       },
@@ -489,6 +564,7 @@ Deno.test("verifyTurnstileToken retries without remote IP and succeeds", async (
           "retry-token",
           "203.0.113.1",
           "ctx",
+          "auth",
         );
         assert(result, "expected the no-remote-ip retry to succeed");
         assert(callCount === 2, "expected exactly one retry attempt");
@@ -510,6 +586,7 @@ Deno.test("verifyTurnstileToken fails when both attempts are rejected", async ()
           "bad-token",
           "203.0.113.1",
           "ctx",
+          "auth",
         );
         assert(!result, "expected both failed attempts to reject the token");
       },
@@ -526,7 +603,7 @@ Deno.test("verifyTurnstileToken fails closed without a retry when remote IP is a
         return new Response(JSON.stringify({ success: false }), { status: 200 });
       },
       async () => {
-        const result = await verifyTurnstileToken("bad-token", "", "ctx");
+        const result = await verifyTurnstileToken("bad-token", "", "ctx", "auth");
         assert(!result, "expected verification to fail without a remote IP retry");
         assert(callCount === 1, "expected no retry when no remote IP was supplied");
       },
@@ -539,7 +616,7 @@ Deno.test("verifyTurnstileToken treats a non-OK verification response as a failu
     await withStubbedFetch(
       async () => new Response("upstream error", { status: 502 }),
       async () => {
-        const result = await verifyTurnstileToken("token", "", "ctx");
+        const result = await verifyTurnstileToken("token", "", "ctx", "auth");
         assert(!result, "expected a non-OK upstream response to fail closed");
       },
     );
@@ -574,7 +651,11 @@ Deno.test("verifyAndConsumeTurnstileToken rejects replay across public endpoints
         providerCalls += 1;
         // Model the runtime behavior in the attack analysis: Siteverify says
         // success for both requests, so the local atomic gate must stop replay.
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        const action = providerCalls === 1 ? "contact_support" : "contact_sales";
+        return new Response(
+          JSON.stringify({ success: true, action, hostname: "itemtraxx.com" }),
+          { status: 200 },
+        );
       },
       async () => {
         const first = await verifyAndConsumeTurnstileToken(
@@ -582,12 +663,14 @@ Deno.test("verifyAndConsumeTurnstileToken rejects replay across public endpoints
           "reused-token",
           "203.0.113.1",
           "contact-support-submit",
+          "contact_support",
         );
         const replay = await verifyAndConsumeTurnstileToken(
           client,
           "reused-token",
           "203.0.113.1",
           "contact-sales-submit",
+          "contact_sales",
         );
 
         assert(first, "expected first token redemption to pass");
@@ -615,13 +698,17 @@ Deno.test("verifyAndConsumeTurnstileToken fails closed when the replay store is 
     };
     await withStubbedFetch(
       async () =>
-        new Response(JSON.stringify({ success: true }), { status: 200 }),
+        new Response(
+          JSON.stringify({ success: true, action: "contact_support", hostname: "itemtraxx.com" }),
+          { status: 200 },
+        ),
       async () => {
         const result = await verifyAndConsumeTurnstileToken(
           client,
           "valid-token",
           "203.0.113.1",
           "contact-support-submit",
+          "contact_support",
         );
         assert(
           !result,

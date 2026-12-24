@@ -90,7 +90,7 @@ const {
   containerRef: turnstileContainerRef,
   token: turnstileToken,
   reset: resetTurnstile,
-} = useTurnstile(turnstileSiteKey);
+} = useTurnstile(turnstileSiteKey, undefined, "auth");
 
 const setTurnstileContainerRef = (el: Element | { $el?: Element } | null) => {
   if (el instanceof HTMLElement) {

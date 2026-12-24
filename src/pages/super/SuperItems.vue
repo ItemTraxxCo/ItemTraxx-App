@@ -91,7 +91,7 @@
         <button class="sa-btn primary" @click="creating = true"><Glyph name="plus" />New item</button>
       </div>
       <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="5" label="Loading all items" />
-      <p v-else-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
+      <p v-else-if="error" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
       <div v-else-if="!hasJitReadForFilter" class="sa-table-wrap">
         <table class="sa-table">
           <thead>
@@ -208,7 +208,7 @@
 <script setup lang="ts">
 import Glyph from "../../components/manager/Glyph.vue";
 const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
-const props = defineProps<{ scope?: string }>();
+const props = defineProps<{ scope?: string; currentWorkspace?: SuperWorkspace }>();
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -328,15 +328,21 @@ const showToast = (title: string, message: string) => {
 };
 
 const loadTenants = async () => {
+  if (props.currentWorkspace && props.currentWorkspace.id === props.scope) {
+    workspaces.value = [props.currentWorkspace];
+    return true;
+  }
   try {
     workspaces.value = (await listWorkspaces("", "all")).filter((w) => !props.scope || w.id === props.scope);
+    return true;
   } catch (err) {
     if (isUnauthorizedError(err)) {
       error.value = "Your session expired. Sign in again.";
       await handleSuperAdminUnauthorized(router);
       return;
     }
-    throw err;
+    error.value = toUserFacingErrorMessage(err, "Unable to load workspaces.");
+    return false;
   }
 };
 
@@ -516,11 +522,15 @@ const confirmStepUp = async (payload: { superPassword: string; confirmPhrase: st
   }
 };
 
+const initialize = async () => {
+  isLoading.value = true;
+  error.value = "";
+  if (await loadTenants()) await loadItem();
+  else isLoading.value = false;
+};
+
 onMounted(() => {
-  void (async () => {
-    await loadTenants();
-    await loadItem();
-  })();
+  void initialize();
 });
 </script>
 

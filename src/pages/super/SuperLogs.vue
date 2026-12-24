@@ -65,7 +65,7 @@
       </label>
       <button class="sa-btn" @click="loadLogs">Search</button>
     </section>
-    <div class="form-actions inventory-actions"><span class="muted">{{ visibleRows.length }} {{ visibleRows.length === 1 ? "record" : "records" }}</span>
+    <div v-if="!error && !isLoading" class="form-actions inventory-actions"><span class="muted">{{ visibleRows.length }} {{ visibleRows.length === 1 ? "record" : "records" }}</span>
       <button class="sa-btn" @click="exportCsv">Export CSV</button>
       <button class="sa-btn" @click="exportPdf">Export PDF</button>
     </div>
@@ -86,7 +86,7 @@
         <BoneyardTableFixture :headers="logFixtureHeaders" :rows="7" />
       </div>
       <template v-else>
-        <p v-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
+        <p v-if="error" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
         <div v-else class="sa-table-wrap">
           <table class="sa-table">
             <thead>
@@ -129,7 +129,7 @@
       </template>
     </BoneyardSkeleton>
 
-    <div class="form-actions">
+    <div v-if="!error" class="form-actions">
       <button class="sa-btn" @click="prevPage" :disabled="page <= 1 || isLoading">Prev</button>
       <span class="muted">Page {{ page }}</span>
       <button class="sa-btn" @click="nextPage" :disabled="isLoading">Next</button>
@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
-const props = defineProps<{ scope?: string }>();
+const props = defineProps<{ scope?: string; currentWorkspace?: SuperWorkspace }>();
 
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -204,15 +204,21 @@ const formatDateTime = (value: string) => {
 };
 
 const loadTenants = async () => {
+  if (props.currentWorkspace && props.currentWorkspace.id === props.scope) {
+    workspaces.value = [props.currentWorkspace];
+    return true;
+  }
   try {
     workspaces.value = (await listWorkspaces("", "all")).filter((w) => !props.scope || w.id === props.scope);
+    return true;
   } catch (err) {
     if (isUnauthorizedError(err)) {
       error.value = "Your session expired. Sign in again.";
       await handleSuperAdminUnauthorized(router);
       return;
     }
-    throw err;
+    error.value = toUserFacingErrorMessage(err, "Unable to load workspaces.");
+    return false;
   }
 };
 
@@ -321,12 +327,15 @@ const exportPdf = async () => {
   );
 };
 
+const initialize = async () => {
+  isLoading.value = true;
+  error.value = "";
+  if (await loadTenants()) await loadLogs();
+  else isLoading.value = false;
+};
+
 onMounted(() => {
-  if (isBoneyardCapture) return;
-  void (async () => {
-    await loadTenants();
-    await loadLogs();
-  })();
+  if (!isBoneyardCapture) void initialize();
 });
 </script>
 

@@ -22,7 +22,7 @@ type EdgeFunctionResult<TData> = {
   error: string;
   requestId?: string;
 };
-import { clearAdminVerification, clearAuthState } from "../store/authState";
+import { clearAdminVerification, clearAuthState, getAuthState, setSecondaryAuth } from "../store/authState";
 import { observeEdgeDowntimePayload } from "../store/edgeDowntime";
 import { getEdgeFunctionsBaseUrl } from "./edgeUrls";
 import { captureHandledRequestFailure, capturePostHogLog } from "./posthogDiagnostics";
@@ -132,6 +132,10 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
         clearAuthState(true);
       }
       const errorMessage = payload?.error || payload?.message || "Request failed. Please try again.";
+      if (response.status === 403 && functionName.startsWith("super-") &&
+          errorMessage === "Super admin verification required." && getAuthState().role === "super_admin") {
+        setSecondaryAuth(false);
+      }
       void captureHandledRequestFailure({
         area: "edge_function",
         name: functionName,

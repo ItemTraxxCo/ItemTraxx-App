@@ -124,7 +124,7 @@
         <button class="sa-btn primary" @click="creating = true"><Glyph name="plus" />New borrower</button>
       </div>
       <SkeletonLoader v-if="isLoading" variant="table" :rows="6" :columns="4" label="Loading all borrowers" />
-      <p v-else-if="error" class="sa-error" v-app-toast-error>{{ error }}</p>
+      <p v-else-if="error" class="sa-error" role="alert">{{ error }} <button class="sa-btn" @click="initialize">Retry</button></p>
       <div v-else-if="!hasJitReadForFilter" class="sa-table-wrap">
         <table class="sa-table">
           <thead>
@@ -233,7 +233,7 @@
 <script setup lang="ts">
 import Glyph from "../../components/manager/Glyph.vue";
 const creating = ref(new URLSearchParams(window.location.search).get("create") === "1");
-const props = defineProps<{ scope?: string }>();
+const props = defineProps<{ scope?: string; currentWorkspace?: SuperWorkspace }>();
 import PlatformDialog from "../../components/superadmin/PlatformDialog.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -353,10 +353,15 @@ const showToast = (title: string, message: string) => {
 };
 
 const loadTenants = async () => {
+  if (props.currentWorkspace && props.currentWorkspace.id === props.scope) {
+    workspaces.value = [props.currentWorkspace];
+    return true;
+  }
   const version = sessionVersion;
   try {
     const rows = await listWorkspaces("", "all");
     if (version === sessionVersion) workspaces.value = rows.filter((w) => !props.scope || w.id === props.scope);
+    return true;
   } catch (err) {
     if (version !== sessionVersion) return;
     if (isUnauthorizedError(err)) {
@@ -364,7 +369,8 @@ const loadTenants = async () => {
       await handleSuperAdminUnauthorized(router);
       return;
     }
-    throw err;
+    error.value = toUserFacingErrorMessage(err, "Unable to load workspaces.");
+    return false;
   }
 };
 
@@ -564,12 +570,16 @@ onUnmounted(() => {
   workspaces.value = [];
 });
 
+const initialize = async () => {
+  isLoading.value = true;
+  error.value = "";
+  const version = sessionVersion;
+  if (await loadTenants() && version === sessionVersion) await loadBorrowers();
+  else isLoading.value = false;
+};
+
 onMounted(() => {
-  void (async () => {
-    const version = sessionVersion;
-    await loadTenants();
-    if (version === sessionVersion) await loadBorrowers();
-  })();
+  void initialize();
 });
 </script>
 

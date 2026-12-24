@@ -141,7 +141,8 @@ serve((req) => withRequestSpan(req, "GET /functions/super-dashboard", async (spa
 
     const totalWorkspacesResult = await adminClient
       .from("workspaces")
-      .select("id", { count: "exact", head: true });
+      .select("id", { count: "exact", head: true })
+      .is("archived_at", null);
     const totalWorkspaces =
       totalWorkspacesResult.error === null ? totalWorkspacesResult.count ?? 0 : 0;
 
@@ -150,10 +151,12 @@ serve((req) => withRequestSpan(req, "GET /functions/super-dashboard", async (spa
     const activeResult = await adminClient
       .from("workspaces")
       .select("id", { count: "exact", head: true })
+      .is("archived_at", null)
       .eq("status", "active");
     const suspendedResult = await adminClient
       .from("workspaces")
       .select("id", { count: "exact", head: true })
+      .is("archived_at", null)
       .eq("status", "suspended");
     if (!activeResult.error && !suspendedResult.error) {
       activeWorkspaces = activeResult.count ?? 0;

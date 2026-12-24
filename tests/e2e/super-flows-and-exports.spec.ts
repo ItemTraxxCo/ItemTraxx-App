@@ -181,6 +181,69 @@ test.describe("Super admin flows and export actions", () => {
     await expect(tabs.locator(".on")).toHaveCSS("border-radius", "6px");
   });
 
+  test("archived workspaces appear only in the archived view", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await page.route("**/super-workspace-mutate**", route => route.fulfill({ json: { data: [
+      { id: "a", name: "Archived school", slug: "old", status: "suspended", archived_at: "2026-12-23" },
+      { id: "b", name: "Current school", slug: "new", status: "active", archived_at: null },
+      { id: "c", name: "Paused school", slug: "paused", status: "suspended", archived_at: null },
+    ] } }));
+    await navigateApp(page, "/super-admin/workspaces");
+    const status = page.getByLabel("Workspace status");
+    const rows = page.locator(".directory .line");
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator(".reader h1")).toHaveText("Current school");
+    await status.selectOption("suspended");
+    await expect(rows).toHaveCount(1);
+    await expect(page.locator(".reader h1")).toHaveText("Paused school");
+    await status.selectOption("archived");
+    await expect(page.locator(".reader h1")).toHaveText("Archived school");
+    await status.selectOption("all");
+    await expect(page.getByText("Archived school")).toHaveCount(0);
+  });
+
+  test("workspace logs retain scope and recover from a failed query", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/workspaces");
+    await expect(page.locator(".reader h1")).toHaveText("Demo Tenant");
+    await page.route("**/super-logs-query**", route => route.fulfill({ status: 500, json: { error: "Unavailable" } }), { times: 1 });
+    await page.getByRole("button", { name: "Logs", exact: true }).click();
+    await expect(page.locator(".reader .sa-filters select").first()).toHaveValue("tenant-1");
+    await expect(page.getByText("No matching records.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.locator(".reader tbody")).toContainText("Checkout");
+    await expect(page.locator(".reader tbody")).toContainText("Redacted (JIT required)");
+    await expect(page.locator(".reader tbody")).not.toContainText("Camera A");
+  });
+
+  test("workspace Logs requests re-verification instead of showing zero records", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await navigateApp(page, "/super-admin/workspaces");
+    await expect(page.locator(".reader h1")).toHaveText("Demo Tenant");
+    await page.route("**/super-logs-query**", route => route.fulfill({
+      status: 403, json: { error: "Super admin verification required." },
+    }));
+    await page.getByRole("button", { name: "Logs", exact: true }).click();
+    await expect(page.getByText(/Your verification expired/)).toBeVisible();
+  });
+
+  test("expired super verification during workspace lookup opens verification", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    const errors: string[] = [];
+    page.on("pageerror", err => errors.push(err.message));
+    await page.route("**/super-workspace-mutate**", route => route.fulfill({
+      status: 403, json: { error: "Super admin verification required." },
+    }));
+    await navigateApp(page, "/super-admin/logs");
+    await expect(page).toHaveURL(/super-auth\?reason=verification-required/);
+    await expect(page.getByText(/Your verification expired/)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("hovering the collapsed rail keeps every navigation icon in place", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/");

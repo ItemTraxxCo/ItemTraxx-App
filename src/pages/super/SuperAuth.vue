@@ -9,7 +9,7 @@
 
         <h1>Super admin verification</h1>
         <p class="super-auth-subtitle">
-          Enter your super admin credentials to start verification.
+          {{ $route.query.reason === "verification-required" ? "Your verification expired. Sign in again to continue." : "Enter your super admin credentials to start verification." }}
         </p>
       </div>
 

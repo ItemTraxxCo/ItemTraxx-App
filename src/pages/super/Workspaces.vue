@@ -19,7 +19,7 @@
       />
       <select v-model="status" aria-label="Workspace status" class="directory-status" @change="selected = null; load()">
         <option v-for="s in ['all', 'active', 'suspended', 'archived']" :key="s" :value="s">
-          {{ s[0].toUpperCase() + s.slice(1) }}
+          {{ s === "all" ? "All non-archived" : s === "archived" ? "View archived workspaces" : s[0].toUpperCase() + s.slice(1) }}
         </option>
       </select>
       <LoadingRows v-if="loading" />
@@ -121,9 +121,9 @@
           <template v-else-if="tab === 'Accounts'"
             ><Admins :scope="workspace.id" /><TenantAccounts :scope="workspace.id"
           /></template>
-          <SuperItems v-else-if="tab === 'Items'" :scope="workspace.id" />
-          <SuperBorrowers v-else-if="tab === 'Borrowers'" :scope="workspace.id" />
-          <SuperLogs v-else :scope="workspace.id" />
+          <SuperItems v-else-if="tab === 'Items'" :scope="workspace.id" :current-workspace="workspace" />
+          <SuperBorrowers v-else-if="tab === 'Borrowers'" :scope="workspace.id" :current-workspace="workspace" />
+          <SuperLogs v-else :scope="workspace.id" :current-workspace="workspace" />
         </article>
       </template>
       <p v-else-if="selected && !loading && !loadFailed" class="blank">Workspace unavailable. Select another workspace.</p>
@@ -267,6 +267,7 @@ const state = (w: SuperWorkspace) => (w.archived_at ? "Archived" : w.status === 
 const tone = (w: SuperWorkspace) => (state(w) === "Active" ? "green" : "gold");
 const visible = computed(() =>
   workspaces.value.filter((w) =>
+    (status.value === "archived" ? !!w.archived_at : !w.archived_at && (status.value === "all" || w.status === status.value)) &&
     (w.name + " " + w.slug).toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
 );
@@ -295,6 +296,9 @@ function confirmAction(w: SuperWorkspace) {
   } else if (action.value === "Archive")
     void run(async () => {
       await setWorkspaceStatus(w.id, "archived");
+      selected.value = null;
+      reading.value = false;
+      tab.value = "Overview";
       await load();
     }, "Workspace archived. Remove its origin from Cloudflare and redeploy the worker.");
   else if (action.value === "Change status") void toggle(w);

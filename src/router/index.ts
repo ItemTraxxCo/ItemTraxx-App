@@ -598,7 +598,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: "settings/sso",
         name: "super-admin-sso",
-        component: () => import("../pages/EnterpriseSsoSettings.vue"),
+        component: () => import("../pages/super/SsoOversight.vue"),
         meta: { requiresSession: true, requiresRole: "super_admin", requiresSuperAuth: true, title: "Enterprise SSO | ItemTraxx" },
       },
       {

@@ -125,20 +125,37 @@ test.describe("Better Auth authorization boundaries", () => {
     await expect(page).toHaveURL(/\/access-denied\?redirect=\/super-admin$/);
   });
 
-  test("super admins retain global SSO oversight", async ({ page }) => {
+  test("super admins inspect SSO connections without opening setup or changing providers", async ({ page }) => {
     await setSuperAdminSession(page);
-    await page.route("**/api/itemtraxx/sso/providers", (route) => route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        organizationId: null,
-        providers: [],
-        workspaces: [{ id: "workspace-a", name: "Workspace A", organizationId: "workspace-a" }],
-      }),
-    }));
+    const requests: string[] = [];
+    await page.route("**/api/**/sso/**", route => {
+      requests.push(route.request().method() + " " + new URL(route.request().url()).pathname);
+      return route.fulfill({ json: { oversight: [{ name: "Workspace A", connections: [
+        { protocol: "SAML 2.0", verified: true }, { protocol: "OpenID Connect", verified: false },
+      ] }] } });
+    });
     await navigateApp(page, "/super-admin/settings/sso");
-    await expect(page.getByRole("heading", { name: "Enterprise SSO" })).toBeVisible();
-    await expect(page.getByRole("option", { name: "Workspace A" })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Enterprise SSO oversight" })).toBeVisible();
+    await expect(page.locator("main form, main select")).toHaveCount(0);
+    await page.getByText("Workspace A", { exact: true }).click();
+    await expect(page.getByText("SAML 2.0")).toBeVisible();
+    await expect(page.getByText("Domain verified")).toBeVisible();
+    await expect(page.getByText("OpenID Connect")).toBeVisible();
+    await expect(page.getByText("Domain unverified")).toBeVisible();
+    await page.getByText("Workspace A", { exact: true }).click();
+    await expect(page.getByText("Domain verified")).toBeHidden();
+    expect(requests).toEqual(["GET /api/itemtraxx/sso/providers"]);
+  });
+
+  test("SSO oversight distinguishes load failures from an empty directory", async ({ page }) => {
+    await setSuperAdminSession(page);
+    let attempts = 0;
+    await page.route("**/api/itemtraxx/sso/providers", route => route.fulfill(
+      attempts++ ? { json: { oversight: [] } } : { status: 503 },
+    ));
+    await navigateApp(page, "/super-admin/settings/sso");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByText("No workspaces have SSO configured.")).toBeVisible();
   });
 
   test("super-auth uses credential re-verification instead of the retired email-code flow", async ({ page }) => {

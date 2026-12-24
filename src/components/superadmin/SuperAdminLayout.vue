@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, provide, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { getAuthState } from "../../store/authState";
+import { useRoute, useRouter } from "vue-router";
 import { useTheme } from "../../composables/useTheme";
 import Glyph from "../manager/Glyph.vue";
 import SuperAdminSidebar from "./SuperAdminSidebar.vue";
@@ -12,6 +13,13 @@ import "../../styles/superadmin-ui.css";
 import "../../styles/platform.css";
 
 const route = useRoute();
+const router = useRouter();
+const auth = getAuthState();
+watch(() => auth.hasSecondaryAuth, verified => {
+  if (!verified && auth.isAuthenticated && auth.role === "super_admin") {
+    void router.replace({ name: "super-auth", query: { reason: "verification-required" } });
+  }
+});
 const { theme, toggleTheme, themeLabel } = useTheme();
 const inboxCount = ref<number>();
 provide("platformInboxCount", inboxCount);
@@ -37,7 +45,7 @@ const matches = computed(() => {
     ...links.map(([key, label, icon]) => ({ label, icon, to: pathFor(key) })),
     ...shortcuts.filter((s) => s.label.startsWith("New ")),
     ...workspaces.value
-      .filter((w) => w.account_category !== "individual")
+      .filter((w) => !w.archived_at && w.account_category !== "individual")
       .map((w) => ({
         label: w.name,
         icon: "team",

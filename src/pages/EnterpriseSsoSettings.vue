@@ -1,24 +1,12 @@
 <template>
   <main class="page sso-settings">
-    <template v-if="!isSuperAdminSettings">
-      <h1>Workspace settings</h1>
-      <WorkspaceTabs />
-    </template>
-    <RouterLink v-else class="back-link" :to="backTarget">{{ backLabel }}</RouterLink>
+    <h1>Workspace settings</h1>
+    <WorkspaceTabs />
     <header class="page-heading">
       <p class="eyebrow">WORKSPACE ACCESS</p>
-      <component :is="isSuperAdminSettings ? 'h1' : 'h2'">Enterprise SSO</component>
+      <h2>Enterprise SSO</h2>
       <p class="muted">Connect your identity provider to sign users in to this ItemTraxx workspace.</p>
     </header>
-
-    <label v-if="workspaces.length" class="workspace-picker">
-      Workspace
-      <select v-model="organizationId" @change="refreshProviders">
-        <option v-for="workspace in workspaces" :key="workspace.id" :value="workspace.organizationId ?? ''">
-          {{ workspace.name }}
-        </option>
-      </select>
-    </label>
 
     <section class="card wizard-card" aria-labelledby="wizard-title">
       <div class="wizard-heading">
@@ -232,12 +220,10 @@
 <script setup lang="ts">
 import WorkspaceTabs from "../components/manager/WorkspaceTabs.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
-import { RouterLink, useRoute } from "vue-router";
 import { authClient } from "../auth/client";
 import { registerPrivilegedAdminStepUp } from "../services/privilegedStepUpService";
 
 type Provider = { providerId: string; domain: string; domainVerified: boolean; organizationId: string | null; samlConfig: { idpInitiatedCallbackUrl?: string | null } | null; oidcConfig: object | null };
-type Workspace = { id: string; name: string; organizationId: string | null };
 type WizardKey = "protocol" | "providerId" | "domain" | "issuer" | "entryPoint" | "certificate" | "discoveryEndpoint" | "clientId" | "clientSecret" | "review";
 type WizardStep = {
   key: WizardKey;
@@ -256,18 +242,13 @@ type WizardStep = {
 };
 
 const edgeOrigin = ((import.meta.env.VITE_EDGE_PROXY_URL as string | undefined)?.trim() || location.origin).replace(/\/+$/, "");
-const providers = ref<Provider[]>([]), workspaces = ref<Workspace[]>([]), organizationId = ref("");
+const providers = ref<Provider[]>([]), organizationId = ref("");
 const protocol = ref<"saml" | "oidc">("saml"), providerId = ref(""), domain = ref(""), providerIssuer = ref("");
 const entryPoint = ref(""), certificate = ref(""), discoveryEndpoint = ref(""), clientId = ref(""), clientSecret = ref("");
 const currentStep = ref(0), currentInput = ref<HTMLInputElement | HTMLTextAreaElement | null>(null);
 const saving = ref(false), message = ref(""), error = ref(false), connectionCreated = ref(false), revealSecret = ref(false), stepError = ref("");
 const domainVerificationToken = ref(""), domainVerificationProviderId = ref(""), domainVerificationDomain = ref("");
 const domainVerificationProtocol = ref<"saml" | "oidc">("saml");
-const route = useRoute();
-
-const isSuperAdminSettings = computed(() => route.path.startsWith("/super-admin"));
-const backTarget = computed(() => isSuperAdminSettings.value ? "/super-admin/settings" : "/settings/organization");
-const backLabel = computed(() => isSuperAdminSettings.value ? "Back to super admin settings" : "Back to organization settings");
 const protocolLabel = computed(() => protocol.value === "saml" ? "SAML 2.0" : "OpenID Connect (OIDC)");
 const metadataUrl = (id: string) => `${edgeOrigin}/api/auth/sso/saml2/sp/metadata?providerId=${encodeURIComponent(id)}`;
 const metadataUrlForCreatedProvider = computed(() => domainVerificationProviderId.value && domainVerificationProtocol.value === "saml"
@@ -577,10 +558,9 @@ const fetchProviders = async () => {
   const query = organizationId.value ? `?organizationId=${encodeURIComponent(organizationId.value)}` : "";
   const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers${query}`, { credentials: "include" });
   if (!response.ok) throw new SsoManagementRequestError(response.status);
-  const data = await response.json() as { organizationId?: string | null; providers?: Provider[]; workspaces?: Workspace[] };
+  const data = await response.json() as { organizationId?: string | null; providers?: Provider[] };
   providers.value = data.providers ?? [];
-  workspaces.value = data.workspaces ?? workspaces.value;
-  if (!organizationId.value) organizationId.value = data.organizationId ?? workspaces.value[0]?.organizationId ?? "";
+  if (!organizationId.value) organizationId.value = data.organizationId ?? "";
 };
 
 const initializeWorkspaceSsoReturnUrls = async () => {
@@ -628,15 +608,6 @@ const loadProviders = async () => {
 
   await initializeWorkspaceSsoReturnUrls();
 };
-
-function refreshProviders() {
-  message.value = "";
-  error.value = false;
-  void loadProviders().catch((cause) => {
-    error.value = true;
-    message.value = cause instanceof Error ? cause.message : "Unable to load SSO configuration";
-  });
-}
 
 async function submitConnection() {
   if (connectionCreated.value || activeStep.value.key !== "review") return;
@@ -777,11 +748,6 @@ onMounted(() => void loadProviders().catch((cause) => { error.value = true; mess
   max-width: 58rem;
 }
 
-.back-link {
-  display: inline-block;
-  margin-bottom: 1rem;
-}
-
 .page-heading {
   margin-bottom: 1.4rem;
 }
@@ -799,13 +765,6 @@ onMounted(() => void loadProviders().catch((cause) => { error.value = true; mess
   font-size: 0.72rem;
   font-weight: 750;
   letter-spacing: 0.1em;
-}
-
-.workspace-picker {
-  display: grid;
-  gap: 0.4rem;
-  max-width: 24rem;
-  margin: 0 0 1.25rem;
 }
 
 .wizard-card {

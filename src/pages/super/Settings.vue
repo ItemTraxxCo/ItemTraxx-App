@@ -2,7 +2,7 @@
   <main class="page">
     <div class="section-title">
       <h1>Settings</h1>
-      <RouterLink class="sa-btn" to="/super-admin/settings/sso">Enterprise SSO ›</RouterLink>
+      <RouterLink class="sa-btn" to="/super-admin/settings/sso">Enterprise SSO oversight ›</RouterLink>
     </div>
     <p class="muted" data-session-replay-mask>{{ auth.email }}</p>
     <div class="stats" style="--n: 2" aria-label="Settings summary">

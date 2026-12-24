@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.1";
 import {
   isMissingPostgrestRelation,
   type PostgrestErrorLike,

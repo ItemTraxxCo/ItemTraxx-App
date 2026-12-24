@@ -5,7 +5,7 @@ import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
 import { readJsonBody } from "../_shared/requestBody.ts";
 import { callBetterAuthAdmin } from "../_shared/betterAuthAdmin.ts";
 import { sha256Hex } from "../_shared/sha256.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import {
   enforcePreloginRateLimit,
   resolveClientFingerprint,

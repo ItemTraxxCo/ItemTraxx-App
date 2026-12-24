@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.1';
 import { getExternalAuthUser } from '../_shared/externalAuth.ts';
 import { resolveCorsHeaders } from '../_shared/cors.ts';
 import { requireTrustedEdgeIngress } from '../_shared/trustedIngress.ts';

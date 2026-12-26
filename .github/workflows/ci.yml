@@ -22,6 +22,9 @@ jobs:
     # GitHub-hosted runners receive a Cloudflare challenge (HTTP 403) from
     # the edge system-status URL. Use the direct Supabase origin while
     # keeping CI fail-closed on an unknown state.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/kill-switch-preflight.yml
     with:
       status_source: supabase

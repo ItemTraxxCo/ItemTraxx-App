@@ -27,6 +27,9 @@ jobs:
 
   kill-switch-preflight:
     needs: require-trusted-ref
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/kill-switch-preflight.yml
     # GitHub-hosted runners receive Cloudflare's managed challenge before the
     # public edge can return the application status response. Read the

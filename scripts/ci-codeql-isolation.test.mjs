@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import * as yaml from "js-yaml";
 
@@ -9,6 +9,25 @@ const ciValidation = workflow("../.github/workflows/ci-validation.yml");
 const codeql = workflow("../.github/workflows/codeql.yml");
 const denoLockSync = workflow("../.github/workflows/dependabot-deno-lock-sync.yml");
 const failureNotification = workflow("../.github/workflows/ci-failure-notify.yml");
+const killSwitchPreflight = workflow("../.github/workflows/kill-switch-preflight.yml");
+
+const oidcPreflightPermissions = {
+  contents: "read",
+  "id-token": "write",
+};
+const directStatusPreflights = readdirSync(
+  new URL("../.github/workflows/", import.meta.url),
+)
+  .filter((file) => file.endsWith(".yml"))
+  .flatMap((file) => {
+    const parsed = workflow(`../.github/workflows/${file}`);
+    return Object.entries(parsed.jobs ?? {})
+      .filter(([, job]) =>
+        job.uses === "./.github/workflows/kill-switch-preflight.yml" &&
+        job.with?.status_source === "supabase"
+      )
+      .map(([jobName, job]) => ({ file, jobName, job }));
+  });
 
 const usesCodeQlAction = (step) =>
   typeof step.uses === "string" && step.uses.startsWith("github/codeql-action/");
@@ -20,7 +39,11 @@ test("PR validation and Dependabot follow-up stay in pull_request cache scope", 
     "pull-requests": "read",
   });
   for (const [jobName, job] of Object.entries(ci.jobs ?? {})) {
-    assert.equal(job.permissions, undefined, `${jobName} must inherit CI’s read-only permissions`);
+    if (jobName === "kill-switch-preflight") {
+      assert.deepEqual(job.permissions, oidcPreflightPermissions);
+    } else {
+      assert.equal(job.permissions, undefined, `${jobName} must inherit CI’s read-only permissions`);
+    }
   }
   assert.ok(Object.hasOwn(ci.on ?? {}, "pull_request"));
   assert.equal(ci.jobs?.validate?.uses, "./.github/workflows/ci-validation.yml");
@@ -100,6 +123,7 @@ test("CodeQL analyzes PR source without a privileged pull_request_target checkou
   const preflight = codeql.jobs?.["kill-switch-preflight"];
   assert.equal(preflight?.uses, "./.github/workflows/kill-switch-preflight.yml");
   assert.equal(preflight?.with?.status_source, "supabase");
+  assert.deepEqual(preflight?.permissions, oidcPreflightPermissions);
 
   const analyze = codeql.jobs?.analyze;
   assert.ok(analyze?.needs?.includes("kill-switch-preflight"));
@@ -111,7 +135,7 @@ test("CodeQL analyzes PR source without a privileged pull_request_target checkou
     "security-events": "write",
   });
   for (const [jobName, job] of Object.entries(codeql.jobs ?? {})) {
-    if (jobName !== "analyze") {
+    if (jobName !== "analyze" && jobName !== "kill-switch-preflight") {
       assert.equal(job.permissions, undefined, `${jobName} must not override the read-only workflow permissions`);
     }
   }
@@ -133,4 +157,27 @@ test("CodeQL analyzes PR source without a privileged pull_request_target checkou
   assert.equal(init?.with?.["build-mode"], "none");
   assert.match(upload?.with?.ref ?? "", /refs\/pull\/\{0\}\/merge/);
   assert.equal(upload?.with?.sha, "${{ github.sha }}");
+});
+
+test("direct status preflights use a run-scoped GitHub OIDC identity", () => {
+  assert.deepEqual(killSwitchPreflight.permissions, oidcPreflightPermissions);
+  const statusStep = killSwitchPreflight.jobs?.check?.steps?.find(
+    (step) => step.id === "kill-switch",
+  );
+  assert.match(
+    statusStep?.run ?? "",
+    /ACTIONS_ID_TOKEN_REQUEST_URL.*audience=itemtraxx-system-status/s,
+  );
+  assert.match(
+    statusStep?.run ?? "",
+    /x-itx-github-oidc: \$WORKFLOW_OIDC_TOKEN/,
+  );
+  assert.ok(directStatusPreflights.length > 0);
+  for (const { file, jobName, job } of directStatusPreflights) {
+    assert.deepEqual(
+      job.permissions,
+      oidcPreflightPermissions,
+      `${file}:${jobName} must grant OIDC only to the direct status preflight`,
+    );
+  }
 });

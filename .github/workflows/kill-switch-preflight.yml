@@ -2,6 +2,7 @@ name: Kill Switch Preflight
 
 permissions:
   contents: read
+  id-token: write
 
 on:
   workflow_call:
@@ -35,6 +36,7 @@ jobs:
           set -euo pipefail
 
           STATUS_BODY="$(mktemp)"
+          WORKFLOW_AUTH_ARGS=()
           write_unknown_output() {
             local message="$1"
             {
@@ -51,6 +53,30 @@ jobs:
               ;;
             supabase)
               STATUS_URL="https://mlaspkufocikfcbjgpof.supabase.co/functions/v1/system-status"
+              if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+                echo "GitHub Actions OIDC is unavailable; protected work will remain blocked."
+                write_unknown_output "Kill-switch preflight authentication was unavailable; protected work was blocked."
+                exit 0
+              fi
+
+              set +e
+              OIDC_RESPONSE="$(curl -sS \
+                --connect-timeout 5 \
+                --max-time 15 \
+                -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=itemtraxx-system-status")"
+              OIDC_EC="$?"
+              set -e
+              if [ "$OIDC_EC" -ne 0 ] || ! WORKFLOW_OIDC_TOKEN="$(
+                printf '%s' "$OIDC_RESPONSE" | jq -er \
+                  '.value | select(type == "string" and length > 0)'
+              )"; then
+                echo "GitHub Actions OIDC token request failed; protected work will remain blocked."
+                write_unknown_output "Kill-switch preflight authentication failed; protected work was blocked."
+                exit 0
+              fi
+              echo "::add-mask::$WORKFLOW_OIDC_TOKEN"
+              WORKFLOW_AUTH_ARGS=(-H "x-itx-github-oidc: $WORKFLOW_OIDC_TOKEN")
               ;;
             *)
               echo "Unknown kill-switch preflight status source: $STATUS_SOURCE; protected work will remain blocked."
@@ -68,6 +94,7 @@ jobs:
             --retry-all-errors \
             -H "Accept: application/json" \
             -H "Origin: https://itemtraxx.com" \
+            "${WORKFLOW_AUTH_ARGS[@]}" \
             "$STATUS_URL")"
           CURL_EC="$?"
           set -e

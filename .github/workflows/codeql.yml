@@ -23,6 +23,9 @@ permissions:
 
 jobs:
   kill-switch-preflight:
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/kill-switch-preflight.yml
     with:
       status_source: supabase

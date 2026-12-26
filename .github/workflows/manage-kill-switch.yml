@@ -41,6 +41,8 @@ jobs:
 
   kill-switch-preflight:
     needs: require-trusted-ref
+    permissions:
+      contents: read
     uses: ./.github/workflows/kill-switch-preflight.yml
 
   slack-notify-start:

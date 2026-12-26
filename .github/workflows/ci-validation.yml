@@ -153,6 +153,8 @@ jobs:
           supabase/functions/super-ops/index.ts
           supabase/functions/super-workspace-mutate/index.ts
           supabase/functions/admin-ops/index.ts
+          supabase/functions/system-status/index.ts
+          supabase/functions/_shared/githubActionsStatusAuth_test.ts
           supabase/functions/_shared/cors_test.ts
           supabase/functions/_shared/accountSessions_test.ts
           supabase/functions/_shared/preloginGuards_test.ts

@@ -10,6 +10,9 @@ import {
   enforcePreloginRateLimit,
   resolvePublicStatusClient,
 } from "../_shared/preloginGuards.ts";
+import {
+  resolveGithubActionsStatusAuth,
+} from "../_shared/githubActionsStatusAuth.ts";
 import { buildPublicRateLimitHeaders } from "../_shared/publicRateLimit.ts";
 import { resolveSystemStatusOverride } from "../_shared/systemStatusOverride.ts";
 import { hasTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
@@ -100,15 +103,33 @@ serve((req) => withRequestSpan(req, "GET /functions/system-status", async (span,
     ).catch(() => false);
     // The edge proxy already applies PUBLIC_STATUS_RATE_LIMITER before it
     // forwards trusted requests. Keep direct origin access bounded by the
-    // fixed database bucket, but don't make maintenance reporting depend on a
+    // database limiter, but isolate authenticated automation from the public
+    // aggregate bucket. Don't make edge maintenance reporting depend on a
     // second rate-limit RPC to the database.
     if (!trustedEdgeIngress) {
-      const statusClient = resolvePublicStatusClient(req, false);
+      const workflowAuth = await resolveGithubActionsStatusAuth(req);
+      if (workflowAuth.kind === "invalid") {
+        return jsonResponse(401, {
+          status: "unknown",
+          checks: { config: "ok", db: "unknown" },
+          incident_summary: "workflow authentication failed",
+          duration_ms: Date.now() - startedAt,
+          checked_at: new Date().toISOString(),
+        });
+      }
+      const authenticatedWorkflow = workflowAuth.kind === "authenticated";
+      const statusClient = authenticatedWorkflow
+        ? workflowAuth
+        : resolvePublicStatusClient(req, false);
       const rateLimit = await enforcePreloginRateLimit(
         adminClient,
         statusClient.key,
-        "system-status-direct-global",
-        STATUS_DIRECT_GLOBAL_LIMIT_PER_MINUTE,
+        authenticatedWorkflow
+          ? "system-status-direct"
+          : "system-status-direct-global",
+        authenticatedWorkflow
+          ? STATUS_RATE_LIMIT_PER_MINUTE
+          : STATUS_DIRECT_GLOBAL_LIMIT_PER_MINUTE,
         STATUS_RATE_LIMIT_WINDOW_SECONDS,
       );
       if (rateLimit.error) {

@@ -11,3 +11,14 @@ export function checkoutBatchEnabled(
   const ids = cohort.split(",").map((id) => id.trim().toLowerCase());
   return ids.every((id) => UUID_PATTERN.test(id)) && ids.includes(workspaceId.toLowerCase());
 }
+
+// Only online checkout supports a fleet-wide rollout. Offline replay must
+// continue to use an explicit list, even when online batching is global.
+export function onlineCheckoutBatchEnabled(
+  workspaceId: string,
+  enabled: string | undefined,
+  cohort: string | undefined,
+): boolean {
+  if (cohort === "all") return enabled === "true" && UUID_PATTERN.test(workspaceId);
+  return checkoutBatchEnabled(workspaceId, enabled, cohort);
+}

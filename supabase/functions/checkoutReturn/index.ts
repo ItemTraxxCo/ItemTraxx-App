@@ -1,4 +1,4 @@
-import { checkoutBatchEnabled } from "../_shared/checkoutBatch.ts";
+import { onlineCheckoutBatchEnabled } from "../_shared/checkoutBatch.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
@@ -282,7 +282,7 @@ serve((req) => withRequestSpan(req, "POST /functions/checkoutReturn", async (spa
     let auditCount = 0;
     const skippedBarcodes: string[] = [];
 
-    if (checkoutBatchEnabled(
+    if (onlineCheckoutBatchEnabled(
         callerProfile.workspace_id,
         Deno.env.get("ITX_CHECKOUT_BATCH_ENABLED"),
         Deno.env.get("ITX_CHECKOUT_BATCH_WORKSPACES"),

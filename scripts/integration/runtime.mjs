@@ -179,10 +179,10 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
     BETTER_AUTH_JWKS_URL: edge + '/api/auth/.well-known/jwks.json',
     ITX_LOGIN_NOTIFY_ENABLED: 'false', ITX_TRUSTED_INGRESS_REPLAY_STORE: 'database',
   };
-  const startEngine = ({ online, offline }) => startDeno(scope, {
+  const startEngine = ({ online, offline }, onlineScope = 'all') => startDeno(scope, {
     ...functionBindings,
     ...(online === 'batch' ? {
-      ITX_CHECKOUT_BATCH_ENABLED: 'true', ITX_CHECKOUT_BATCH_WORKSPACES: workspaces.join(','),
+      ITX_CHECKOUT_BATCH_ENABLED: 'true', ITX_CHECKOUT_BATCH_WORKSPACES: onlineScope,
     } : {}),
     ...(offline === 'batch' ? {
       ITX_OFFLINE_CHECKOUT_BATCH_ENABLED: 'true', ITX_OFFLINE_CHECKOUT_BATCH_WORKSPACES: workspaces.join(','),
@@ -195,7 +195,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
     if (!enabled) { functions = primary; return; }
     alternates[axis] ??= await startEngine({
       ...report.engines, [axis]: report.engines[axis] === 'batch' ? 'per-item' : 'batch',
-    });
+    }, axis === 'online' ? workspaces.join(',') : 'all');
     functions = alternates[axis];
   };
   proxy = await worker(scope, bundleWorker('edge-proxy', cacheDir, report), api, {

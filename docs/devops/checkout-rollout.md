@@ -21,6 +21,8 @@ Each list accepts comma-separated workspace UUIDs. The server checks the workspa
 
 ## Activation and observation
 
+For an approved global online rollout, set `ITX_CHECKOUT_BATCH_WORKSPACES=all` with `ITX_CHECKOUT_BATCH_ENABLED=true`. Only this exact lowercase scope enables all current and future authenticated workspaces with valid IDs. Offline sync rejects `all` even with its flag enabled. Restore the prior online UUID list to narrow the rollout, or set the online flag to `false` to revert to per-item processing.
+
 - Obtain approval for the project and specific cohort. Set the list first with the corresponding flag off. Enable online first, then verify propagation on fresh requests in included and excluded workspaces. Check the handler version and aggregate RPC call deltas. Do not infer propagation from elapsed time. Hold expansion if the two paths cannot be distinguished.
 - Compare equivalent workloads and sizes. Record request counts, errors, timeouts, retries, processed and skipped counts, pending work, reviews, duplicates, deadlocks and latency. Use approved aggregate telemetry and request correlation only. Exclude borrower data, barcodes, packs, operation IDs and credentials. A sampled dashboard alone cannot establish error rates.
 - Expand only with approval after stable observation. Repeat independently for offline, allowing at least one 24-hour pack lifecycle with actual replay and conflict activity. Retain existing queues and older clients. Verify ordinary item failures preserve completed prefixes. A cancelled statement rolls back the current RPC. Earlier operations remain committed. Database timestamps can tie within a batch.

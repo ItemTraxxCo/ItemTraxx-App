@@ -46,6 +46,16 @@ export const sanitizeStoredItemResults = (value: unknown) => {
   });
 };
 
+// Resolution responses only contain the conflicting subset. Preserve the
+// other successful items when replaying a mixed operation after a lost reply.
+export const mergeStoredItemResults = (original: unknown, updates: unknown) => {
+  const rows = new Map<unknown, Record<string, unknown>>();
+  for (const item of [...sanitizeStoredItemResults(original), ...sanitizeStoredItemResults(updates)]) {
+    if ("item_id" in item && typeof item.item_id === "string") rows.set(item.item_id, item);
+  }
+  return [...rows.values()];
+};
+
 export type OfflineSyncItem = {
   item_id: string;
   barcode: string;

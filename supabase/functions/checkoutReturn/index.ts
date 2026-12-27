@@ -1,3 +1,4 @@
+import { onlineCheckoutBatchEnabled } from "../_shared/checkoutBatch.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
@@ -18,6 +19,7 @@ import { logError, withRequestSpan } from "../_shared/observability.ts";
 import { sha256Hex } from "../_shared/sha256.ts";
 import { hashBorrowerId } from "../_shared/encryptedBorrower.ts";
 import { borrowerEncryptionEnabled } from "../_shared/borrowerEncryptionMode.ts";
+import { readCheckoutBatch } from "./batch.ts";
 import { buildQuickReturnAuditRecord } from "./adminAudit.ts";
 
 const baseCorsHeaders = {
@@ -277,71 +279,100 @@ serve((req) => withRequestSpan(req, "POST /functions/checkoutReturn", async (spa
     }
 
     let processed = 0;
+    let auditCount = 0;
     const skippedBarcodes: string[] = [];
 
-    for (const barcode of itemBarcodes) {
-      const { data: item, error: itemError } = await adminClient
-        .from("items")
-        .select("id, workspace_id, checked_out_by, status, access_mode")
-        .eq("barcode", barcode)
-        .eq("workspace_id", callerProfile.workspace_id)
-        .is("deleted_at", null)
-        .maybeSingle();
-
-      if (itemError) {
-        return internalQueryFailure("load_item", itemError);
-      }
-
-      if (!item) {
-        skippedBarcodes.push(barcode);
-        continue;
-      }
-
-      if (callerRole === "tenant_account" && item.access_mode === "restricted") {
-        const { data: grant, error: grantError } = await adminClient
-          .from("item_access_grants")
-          .select("item_id")
-          .eq("item_id", item.id)
-          .eq("profile_id", user.id)
-          .maybeSingle();
-        if (grantError) {
-          return internalQueryFailure("load_item_access_grant", grantError);
-        }
-        if (!grant) { skippedBarcodes.push(barcode); continue; }
-      }
-
-      const { data: transition, error: transitionError } = await adminClient.rpc(
-        "apply_checkout_return_item",
-        {
-          p_workspace_id: callerProfile.workspace_id,
-          p_profile_id: user.id,
-          p_item_id: item.id,
-          p_operation_id: operationId,
-          p_action_type: actionType,
-          p_borrower_id: borrower?.id ?? null,
-        },
-      );
-
-      if (transitionError) {
-        logError("checkoutReturn atomic transition failed", requestId, transitionError, {
-          action_type: actionType,
-        }, span.context);
+    if (onlineCheckoutBatchEnabled(
+        callerProfile.workspace_id,
+        Deno.env.get("ITX_CHECKOUT_BATCH_ENABLED"),
+        Deno.env.get("ITX_CHECKOUT_BATCH_WORKSPACES"),
+      )) {
+      const { data, error } = await adminClient.rpc("apply_checkout_return_batch_v1", {
+        p_workspace_id: callerProfile.workspace_id,
+        p_profile_id: user.id,
+        p_operation_id: operationId,
+        p_action_type: actionType,
+        p_borrower_id: borrower?.id ?? null,
+        p_barcodes: itemBarcodes,
+      });
+      const summary = error ? null : readCheckoutBatch(data, itemBarcodes);
+      if (!summary) {
+        // Never switch engines here. The batch may have committed a prefix.
+        logError("checkoutReturn batch transition failed", requestId,
+          error ?? new Error("Invalid or failed batch result"), { action_type: actionType }, span.context);
         return jsonResponse(500, { error: "Checkout/return operation failed" });
       }
+      processed = summary.processed;
+      auditCount = summary.auditCount;
+      skippedBarcodes.push(...summary.skippedBarcodes);
+    } else {
+      for (const barcode of itemBarcodes) {
+        const { data: item, error: itemError } = await adminClient
+          .from("items")
+          .select("id, workspace_id, checked_out_by, status, access_mode")
+          .eq("barcode", barcode)
+          .eq("workspace_id", callerProfile.workspace_id)
+          .is("deleted_at", null)
+          .maybeSingle();
 
-      const transitionStatus = transition && typeof transition === "object"
-        ? (transition as { status?: unknown }).status
-        : null;
-      if (transitionStatus === "processed" || transitionStatus === "idempotent") {
-        processed += 1;
-      } else {
-        skippedBarcodes.push(barcode);
+        if (itemError) {
+          return internalQueryFailure("load_item", itemError);
+        }
+
+        if (!item) {
+          skippedBarcodes.push(barcode);
+          continue;
+        }
+
+        if (callerRole === "tenant_account" && item.access_mode === "restricted") {
+          const { data: grant, error: grantError } = await adminClient
+            .from("item_access_grants")
+            .select("item_id")
+            .eq("item_id", item.id)
+            .eq("profile_id", user.id)
+            .maybeSingle();
+          if (grantError) {
+            return internalQueryFailure("load_item_access_grant", grantError);
+          }
+          if (!grant) { skippedBarcodes.push(barcode); continue; }
+        }
+
+        const { data: transition, error: transitionError } = await adminClient.rpc(
+          "apply_checkout_return_item",
+          {
+            p_workspace_id: callerProfile.workspace_id,
+            p_profile_id: user.id,
+            p_item_id: item.id,
+            p_operation_id: operationId,
+            p_action_type: actionType,
+            p_borrower_id: borrower?.id ?? null,
+          },
+        );
+
+        if (transitionError) {
+          logError("checkoutReturn atomic transition failed", requestId, transitionError, {
+            action_type: actionType,
+          }, span.context);
+          return jsonResponse(500, { error: "Checkout/return operation failed" });
+        }
+
+        const transitionStatus = transition && typeof transition === "object"
+          ? (transition as { status?: unknown }).status
+          : null;
+        if (transitionStatus === "processed" || transitionStatus === "idempotent") {
+          processed += 1;
+          // Offline Quick Return commits its own audit with the item. A retry
+          // of this same online action can still repair a failed audit insert.
+          if ((transition as { retry_audit?: boolean }).retry_audit !== false) auditCount += 1;
+        } else {
+          skippedBarcodes.push(barcode);
+        }
       }
     }
 
     if (
       (actionType === "admin_return" || actionType === "quick_return") &&
-      processed > 0
+      auditCount > 0
     ) {
       const operationFingerprint = await sha256Hex(JSON.stringify({
         operationId,
@@ -357,7 +388,7 @@ serve((req) => withRequestSpan(req, "POST /functions/checkoutReturn", async (spa
             operationId,
             operationFingerprint,
             actionType,
-            processedCount: processed,
+            processedCount: auditCount,
           }),
         );
       if (auditError && auditError.code !== "23505") {

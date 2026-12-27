@@ -94,6 +94,8 @@ begin
      or position('workspace.status = ''active''' in lower(pg_get_functiondef(to_regprocedure(atomic_function)))) = 0
      or position('pack.invalidated_at is null' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0
      or position('for update' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0
+     or position('pack.expires_at > clock_timestamp()' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0
+     or position('checkout_item_operation_source' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0
      or position('insert into public.admin_audit_logs' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0
      or position('actor_role not in (''workspace_admin'', ''individual_account'')' in lower(pg_get_functiondef(to_regprocedure(unchecked_function)))) = 0 then
     raise exception 'atomic replay does not enforce active pack, row locking, admin-only Quick Return, and audit';

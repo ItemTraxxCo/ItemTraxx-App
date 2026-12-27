@@ -1,3 +1,5 @@
+import { offlineBatches } from "./batch.ts";
+import { checkoutBatchEnabled } from "../_shared/checkoutBatch.ts";
 import { serve } from "../_shared/serve.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { validateAccountDeviceSession } from "../_shared/accountSessions.ts";
@@ -12,6 +14,7 @@ import { decryptBorrowers } from "../_shared/encryptedBorrower.ts";
 import { borrowerEncryptionEnabled } from "../_shared/borrowerEncryptionMode.ts";
 import {
   containsQuickReturn,
+  mergeStoredItemResults,
   type OfflineSyncItem,
   parseDeviceId,
   parsePackVersion,
@@ -587,6 +590,7 @@ serve(async (req) => {
       const result = data as {
         status?: "synced" | "idempotent" | "needs_review";
         reason?: string;
+        refresh_state?: boolean;
         server_state?: unknown;
       };
       if (!result.status) {
@@ -609,6 +613,30 @@ serve(async (req) => {
           : {}),
       };
     };
+
+    async function* syncIndividually(packId: string, operationId: string, items: OfflineSyncItem[]) {
+      for (const item of items) {
+        const { data: packedItem } = await adminClient
+          .from("offline_checkout_pack_items").select("item_id")
+          .eq("pack_id", packId).eq("item_id", item.item_id).maybeSingle();
+        const current = await loadItem(item.item_id);
+        let reason: string | undefined;
+        if (!packedItem || !current || current.deleted_at) {
+          reason = "item_unavailable";
+        } else if (current.barcode !== item.barcode) {
+          reason = "item_identity_changed";
+        } else if (
+          !(await canAccessItem(current)) ||
+          (item.intent !== "quick_return" && !(await canAccessBorrower(item.borrower_id)))
+        ) {
+          reason = "access_changed";
+        }
+        const result = reason
+          ? { status: "needs_review" as const, reason, refresh_state: false }
+          : await applyItemAtomically(packId, operationId, item);
+        yield { item, result };
+      }
+    }
 
     if (action === "sync") {
       if (isKillSwitchWriteBlocked(req)) {
@@ -648,6 +676,11 @@ serve(async (req) => {
           error: "Offline pack has expired or is not yet active.",
         });
       }
+      const useBatch = checkoutBatchEnabled(
+        profile.workspace_id,
+        Deno.env.get("ITX_OFFLINE_CHECKOUT_BATCH_ENABLED"),
+        Deno.env.get("ITX_OFFLINE_CHECKOUT_BATCH_WORKSPACES"),
+      );
       const operationResults = [];
       for (const operation of operations) {
         const createdMs = Date.parse(operation.created_at);
@@ -657,13 +690,14 @@ serve(async (req) => {
           });
         }
 
-        const { data: existingConflict } = await adminClient
+        const { data: existingConflict, error: conflictError } = await adminClient
           .from("offline_checkout_conflicts")
           .select(
             "pack_id,device_id,status,resolution,resolution_result,server_state",
           )
           .eq("workspace_id", profile.workspace_id).eq("profile_id", profile.id)
           .eq("operation_id", operation.operation_id).maybeSingle();
+        if (conflictError) throw new Error("Unable to check existing offline conflict.");
         if (existingConflict) {
           if (
             existingConflict.pack_id !== packVersion ||
@@ -680,8 +714,8 @@ serve(async (req) => {
               ? "needs_review"
               : "synced",
             resolution: existingConflict.resolution,
-            item_results: sanitizeStoredItemResults(
-              existingConflict.resolution_result ?? existingConflict.server_state,
+            item_results: mergeStoredItemResults(
+              existingConflict.server_state, existingConflict.resolution_result,
             ),
           });
           continue;
@@ -689,55 +723,26 @@ serve(async (req) => {
 
         const itemResults = [];
         const conflicts: OfflineSyncItem[] = [];
-        for (const item of operation.items) {
-          const { data: packedItem } = await adminClient
-            .from("offline_checkout_pack_items").select("item_id")
-            .eq("pack_id", packVersion).eq("item_id", item.item_id)
-            .maybeSingle();
-          const current = await loadItem(item.item_id);
-          if (!packedItem || !current || current.deleted_at) {
-            conflicts.push(item);
-            itemResults.push(
-              await resultForCurrentState(
-                item,
-                "needs_review",
-                "item_unavailable",
-              ),
-            );
-            continue;
-          }
-          if (current.barcode !== item.barcode) {
-            conflicts.push(item);
-            itemResults.push(
-              await resultForCurrentState(
-                item,
-                "needs_review",
-                "item_identity_changed",
-              ),
-            );
-            continue;
-          }
-          if (
-            !(await canAccessItem(current)) ||
-            (item.intent !== "quick_return" &&
-              !(await canAccessBorrower(item.borrower_id)))
-          ) {
-            conflicts.push(item);
-            itemResults.push(
-              await resultForCurrentState(
-                item,
-                "needs_review",
-                "access_changed",
-              ),
-            );
-            continue;
-          }
-
-          const atomicResult = await applyItemAtomically(
-            packVersion,
-            operation.operation_id,
-            item,
-          );
+        // The parser preserves UUID case. Keep legacy sequential behavior if
+        // two different spellings in one operation identify the same row.
+        const distinct = new Set(operation.items.map(i => i.item_id.toLowerCase()));
+        const transitions = useBatch && distinct.size === operation.items.length
+          ? offlineBatches(operation.items, async (items) => {
+            const { data, error } = await adminClient.rpc("apply_offline_checkout_batch_v1", {
+              p_workspace_id: profile.workspace_id,
+              p_profile_id: profile.id,
+              p_device_id: deviceId,
+              p_pack_id: packVersion,
+              p_operation_id: operation.operation_id,
+              p_created_at: operation.created_at,
+              p_items: items,
+              p_encrypted_mode: encryptedMode,
+            });
+            if (error) throw new Error("Unable to apply offline operation.");
+            return data;
+          })
+          : syncIndividually(packVersion, operation.operation_id, operation.items);
+        for await (const { item, result: atomicResult } of transitions) {
           if (atomicResult.status === "needs_review") {
             conflicts.push(item);
             itemResults.push({
@@ -753,6 +758,7 @@ serve(async (req) => {
             item_id: item.item_id,
             barcode: item.barcode,
             status: atomicResult.status,
+            ...(atomicResult.refresh_state ? { server_state: await describeServerState(item.item_id) } : {}),
           });
         }
 
@@ -789,7 +795,7 @@ serve(async (req) => {
     const { data: conflict } = await adminClient.from(
       "offline_checkout_conflicts",
     )
-      .select("id,pack_id,status,resolution,resolution_result,offline_payload")
+      .select("id,pack_id,status,resolution,resolution_result,offline_payload,server_state")
       .eq("workspace_id", profile.workspace_id).eq("profile_id", profile.id)
       .eq("device_id", deviceId).eq("operation_id", operationId).maybeSingle();
     if (!conflict) {
@@ -900,6 +906,7 @@ serve(async (req) => {
         item_id: item.item_id,
         barcode: item.barcode,
         status: atomicResult.status,
+        ...(atomicResult.refresh_state ? { server_state: await describeServerState(item.item_id) } : {}),
         ...(atomicResult.status === "needs_review"
           ? {
             reason: atomicResult.reason ?? "resolution_failed",
@@ -910,9 +917,10 @@ serve(async (req) => {
     }
 
     if (!allResolved) {
-      await adminClient.from("offline_checkout_conflicts").update({
-        server_state: encryptedMode ? sanitizeStoredItemResults(resolutionResults) : resolutionResults,
+      const { error: snapshotError } = await adminClient.from("offline_checkout_conflicts").update({
+        server_state: mergeStoredItemResults(conflict.server_state, resolutionResults),
       }).eq("id", conflict.id).eq("status", "pending");
+      if (snapshotError) throw new Error("Unable to save offline conflict state.");
       return jsonResponse(409, {
         data: {
           operation_id: operationId,

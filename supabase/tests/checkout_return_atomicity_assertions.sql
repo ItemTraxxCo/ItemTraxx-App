@@ -32,12 +32,16 @@ begin
     raise exception 'service role cannot call the online transition function';
   end if;
 
+  if has_function_privilege('authenticated', 'public.checkout_item_operation_source(uuid,uuid,text,text)', 'execute')
+     or has_function_privilege('service_role', 'public.checkout_item_operation_source(uuid,uuid,text,text)', 'execute') then
+    raise exception 'operation history must only be read inside the authorized transition';
+  end if;
   function_definition := lower(pg_get_functiondef(function_oid));
   if position('for update' in function_definition) = 0
      or position('insert into public.item_logs' in function_definition) = 0
      or position('on conflict (workspace_id, item_id, action_type, operation_id)' in function_definition) = 0
-     or position('has_existing_operation' in function_definition) = 0
-     or position('actor_role <> ''workspace_admin''' in function_definition) = 0 then
+     or position('checkout_item_operation_source' in function_definition) = 0
+     or position('actor_role not in (''workspace_admin'', ''individual_account'')' in function_definition) = 0 then
     raise exception 'online checkout/return function is missing locking, audit, idempotency, or role checks';
   end if;
   if position('  v_operation_id text :=' in function_definition) = 0

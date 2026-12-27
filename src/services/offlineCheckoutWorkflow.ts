@@ -1,3 +1,4 @@
+import { OfflineDataRecoveryError } from "./appErrors";
 import { invokeEdgeFunction } from "./edgeFunctionClient";
 import { getOrCreateDeviceSession } from "../utils/deviceSession";
 import { getAuthState } from "../store/authState";
@@ -269,14 +270,20 @@ const accessStore = async <T>(
   }
 };
 
+const readKey = () => accessStore<CryptoKey | undefined>(
+  KEY_STORE,
+  "read encryption key",
+  "readonly",
+  (store) => store.get(KEY_ID),
+);
+
 const getOrCreateKey = async () => {
-  const existing = await accessStore<CryptoKey | undefined>(
-    KEY_STORE,
-    "read encryption key",
-    "readonly",
-    (store) => store.get(KEY_ID),
-  );
+  const existing = await readKey();
   if (existing instanceof CryptoKey) return existing;
+  // Only a new, empty workflow can start a new key. Keep the original
+  // ciphertext intact when a browser has evicted or cannot load the key.
+  const records = await accessStore(RECORD_STORE, "count records", "readonly", (store) => store.count());
+  if (records || existing !== undefined) throw new OfflineDataRecoveryError();
   const key = await window.crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
     false,
@@ -306,7 +313,8 @@ const encryptRecord = async (recordId: string, value: unknown): Promise<Encrypte
 
 const decryptRecord = async <T>(recordId: string, record: EncryptedRecord): Promise<T> => {
   if (record?.version !== 1 || !record.iv || !record.cipher) throw new Error("invalid-offline-workflow-record");
-  const key = await getOrCreateKey();
+  const key = await readKey();
+  if (!(key instanceof CryptoKey)) throw new OfflineDataRecoveryError();
   const additionalData = new TextEncoder().encode(`${DATABASE_NAME}:${recordId}:v1`);
   const plaintext = await window.crypto.subtle.decrypt(
     { name: "AES-GCM", iv: base64ToBytes(record.iv), additionalData },
@@ -323,18 +331,12 @@ const readRecord = async <T>(recordId: string, fallback: T) => {
     "readonly",
     (store) => store.get(recordId),
   );
-  if (!encrypted) return fallback;
+  if (encrypted === undefined) return fallback;
   try {
     return await decryptRecord<T>(recordId, encrypted);
   } catch (cause) {
-    if (cause instanceof OfflineWorkflowStorageError) throw cause;
-    await accessStore<undefined>(
-      RECORD_STORE,
-      "delete invalid encrypted record",
-      "readwrite",
-      (store) => store.delete(recordId),
-    );
-    return fallback;
+    if (cause instanceof OfflineWorkflowStorageError || cause instanceof OfflineDataRecoveryError) throw cause;
+    throw new OfflineDataRecoveryError(cause);
   }
 };
 
@@ -563,8 +565,9 @@ const prepareOfflineCheckoutPackOnce = async () => {
     throw new Error("A workspace session is required to prepare offline checkout.");
   }
   const owner = { workspaceId: auth.workspaceContextId, profileId: auth.userId };
-  const existingPack = await readOfflinePack(owner, { allowExpired: true });
-  if (!existingPack && (await readOfflineLedger()).length > 0) await clearOfflineCheckoutWorkflow();
+  // Validate the existing pack before replacement. A missing pack does not
+  // authorize erasing pending work from this device.
+  await readOfflinePack(owner, { allowExpired: true });
   const activeEntries = (await readOfflineLedger()).filter((entry) => ACTIVE_LEDGER_STATES.has(entry.status));
   if (activeEntries.length > 0) {
     throw new Error("Sync or resolve pending offline transactions before refreshing this device's offline pack.");
@@ -825,7 +828,7 @@ const applyLedgerOverlay = (pack: OfflineCheckoutPack, entries: OfflineLedgerEnt
     for (const intent of entry.items) {
       const item = items.get(intent.barcode);
       if (!item) continue;
-      if (intent.status === "kept_server") {
+      if (intent.status === "kept_server" || (intent.status === "idempotent" && intent.server_state)) {
         const serverState = intent.server_state && typeof intent.server_state === "object"
           ? intent.server_state as { status?: unknown; checked_out_by?: unknown }
           : null;
@@ -1047,11 +1050,38 @@ export const markOfflineEntryNeedsReview = (
       }],
 } : entry));
 
+// A request-level success cannot acknowledge an omitted or ambiguous item.
+// Resolve replies cover the conflicting subset. Previously settled items
+// keep their local result even when the server repeats them on a retry.
+const completeResult = (
+  entry: OfflineLedgerEntry,
+  result: SyncOperationResult,
+  resolving = false,
+) => {
+  if (result?.operation_id !== entry.operation_id || !Array.isArray(result.item_results)) return false;
+  if (result.status !== "needs_review" && result.status !== (resolving ? "resolved" : "synced")) return false;
+  const expected = new Map(entry.items.map((item) => [item.item_id, item]));
+  const seen = new Set<string>();
+  let review = false;
+  for (const item of result.item_results) {
+    const original = expected.get(item?.item_id);
+    if (!original || seen.has(item.item_id) || original.barcode !== item.barcode) return false;
+    if (!["synced", "idempotent", "needs_review", "kept_server"].includes(item.status)) return false;
+    if (item.status === "kept_server" && result.resolution !== "keep_server") return false;
+    seen.add(item.item_id);
+    if (item.status === "needs_review") review = true;
+  }
+  return review === (result.status === "needs_review") && entry.items.every((item) =>
+    seen.has(item.item_id) || (resolving && item.status !== "pending" && item.status !== "needs_review")
+  );
+};
+
 const applyOperationResult = (entry: OfflineLedgerEntry, result: SyncOperationResult): OfflineLedgerEntry => {
   const byItem = new Map(result.item_results.map((item) => [item.item_id, item]));
   const items = entry.items.map((item) => {
     const next = byItem.get(item.item_id);
-    return next ? { ...item, ...next } : item;
+    if (!next || (item.status !== "pending" && item.status !== "needs_review")) return item;
+    return { ...item, status: next.status, reason: next.reason, server_state: next.server_state };
   });
   const needsReview = result.status === "needs_review" || items.some((item) => item.status === "needs_review");
   return {
@@ -1146,7 +1176,7 @@ const syncOfflineCheckoutLedgerOnce = async (
           },
         });
         recordWorkflowResponse(response.status);
-        if (response.ok && response.data?.data) break;
+        if (response.ok) break;
 
         const retryable = isRetryableWorkflowStatus(response.status);
         const reason: CheckoutRetryReason = response.status === 429
@@ -1222,7 +1252,7 @@ const syncOfflineCheckoutLedgerOnce = async (
       clearCheckoutRetryStatus(retryStatusId);
     }
 
-    if (!response.ok || !response.data?.data) {
+    if (!response.ok) {
       const retryable = isRetryableWorkflowStatus(response.status);
       const reason = response.error || "Unable to sync offline transactions.";
       await updateLedger((entries) => entries.map((entry) => {
@@ -1254,7 +1284,16 @@ const syncOfflineCheckoutLedgerOnce = async (
       continue;
     }
 
-    const byOperation = new Map(response.data.data.operations.map((result) => [result.operation_id, result]));
+    const results = response.data?.data?.operations;
+    const byOperation = new Map<string, SyncOperationResult>();
+    if (Array.isArray(results)) {
+      for (const entry of sending) {
+        const matches = results.filter((result) => result?.operation_id === entry.operation_id);
+        if (matches.length === 1 && completeResult(entry, matches[0]!)) {
+          byOperation.set(entry.operation_id, matches[0]!);
+        }
+      }
+    }
     await updateLedger((entries) => entries.map((entry) => {
       if (!batchIds.has(entry.id) || entry.status !== "syncing") return entry;
       const result = byOperation.get(entry.operation_id);
@@ -1263,7 +1302,7 @@ const syncOfflineCheckoutLedgerOnce = async (
         ...entry,
         status: "pending",
         attempts: entry.attempts + 1,
-        last_error: "Server did not return a result for this transaction.",
+        last_error: "Server did not return a complete result for this transaction.",
         next_retry_at: new Date(Date.now() + getCheckoutRetryDelayMs(MAX_CHECKOUT_ATTEMPTS + 1, "server")).toISOString(),
       };
     }));
@@ -1272,6 +1311,8 @@ const syncOfflineCheckoutLedgerOnce = async (
         clearCheckoutRetryStatus(entry.operation_id, "saved");
       }
     }
+    // A later batch may depend on an unconfirmed transition in this batch.
+    if (byOperation.size !== sending.length) break;
   }
 
   const updated = await readOfflineLedger();
@@ -1319,13 +1360,15 @@ export const resolveOfflineCheckoutConflict = async (
     preserveErrorData: true,
   });
   recordWorkflowResponse(response.status);
-  if (response.data?.data) {
-    await updateLedger((entries) => entries.map((item) => item.id === entryId
-      ? applyOperationResult({ ...item, resolution }, response.data!.data)
-      : item));
+  const result = response.data?.data;
+  if (!result || !completeResult(entry, result, true) ||
+      (response.ok ? result.status !== "resolved" : response.status !== 409 || result.status !== "needs_review")) {
+    throw new Error(response.error || "Unable to resolve this offline transaction.");
   }
+  await updateLedger((entries) => entries.map((item) => item.id === entryId && item.status === "needs_review"
+    ? applyOperationResult({ ...item, resolution }, result)
+    : item));
   if (!response.ok) throw new Error(response.error || "Unable to resolve this offline transaction.");
-  if (!response.data?.data) throw new Error("Unable to resolve this offline transaction.");
 };
 
 export const keepOfflineServerStateLocally = (entryId: string) =>

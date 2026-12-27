@@ -6,7 +6,6 @@ This uses the same pending-migration selection as test-security-adversarial.mjs.
 The stack and its temporary workdir remain available until explicitly stopped.
 """
 import json
-import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -24,6 +23,7 @@ def run(args, *, data=None):
 
 
 def main():
+    pending = json.loads(run(["node", "scripts/integration/migrations.mjs"]))
     existing = run(["docker", "ps", "-a", "--filter", f"name=^{DB_CONTAINER}$", "--format", "{{.Names}}"]).decode().strip()
     if existing:
         raise RuntimeError(f"{DB_CONTAINER} already exists; preserve or stop that stack before starting another")
@@ -51,24 +51,12 @@ def main():
     baseline = (ROOT / "tests/security/postgres/baseline/schema.sql").read_bytes()
     psql = ["docker", "exec", "-i", DB_CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-1"]
     run(psql, data=baseline)
-    header = baseline.decode().split("-- END MIGRATIONS")[0]
-    applied = set()
-    for line in header.splitlines():
-        match = re.match(r"^--\s+(\d{14})\s*(\S*)", line)
-        if match:
-            applied.add(match[1])
-            if match[2]:
-                applied.add(re.sub(r"^\d{14}_", "", match[2]))
-    superseded = json.loads((ROOT / "supabase/migration-drift-allowlist.json").read_text()).get("superseded", {})
-    count = 0
-    for path in sorted((ROOT / "supabase/migrations").glob("*.sql")):
-        match = re.fullmatch(r"(\d{14})_(.+)\.sql", path.name)
-        if match and match[1] not in applied and match[2] not in applied and f"{match[1]}_{match[2]}" not in superseded:
-            try:
-                run(psql, data=path.read_bytes())
-            except RuntimeError as error:
-                raise RuntimeError(f"Migration {path.name} failed: {error}") from error
-            count += 1
+    for filename in pending:
+        try:
+            run(psql, data=(ROOT / "supabase/migrations" / filename).read_bytes())
+        except RuntimeError as error:
+            raise RuntimeError(f"Migration {filename} failed: {error}") from error
+    count = len(pending)
     print(f"Ready: baseline and {count} pending migrations applied; workdir: {temp}")
     print(f"Stop with: supabase stop --workdir {temp}")
 

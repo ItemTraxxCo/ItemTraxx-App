@@ -128,7 +128,7 @@ import { readOfflineConnectionState } from "../../services/offlineConnectionStat
 import { sanitizeInput } from "../../utils/inputSanitizer";
 import { preloadImages } from "../../utils/preloadImages";
 import { getAuthState } from "../../store/authState";
-import { AppError, toUserFacingErrorMessage } from "../../services/appErrors";
+import { AppError, OfflineDataRecoveryError, toUserFacingErrorMessage } from "../../services/appErrors";
 import {
   capturePostHogEvent,
   capturePostHogException,
@@ -177,6 +177,9 @@ const syncOfflineBuffer = async (force = false) => {
     if (queueWarning) {
       notify({ title: "Offline cache reset.", message: queueWarning, error: true });
     }
+  } catch (error) {
+    if (!(error instanceof OfflineDataRecoveryError)) throw error;
+    // OfflineWorkflowStatus displays recovery guidance. Online scans can continue.
   } finally {
     syncInFlight.value = false;
   }

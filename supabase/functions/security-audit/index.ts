@@ -1,7 +1,6 @@
 import { serve } from "../_shared/serve.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { resolveCorsHeaders } from "../_shared/cors.ts";
 import {
   emitIncidentIoSecurityPage,
   getRequestId,
@@ -12,6 +11,7 @@ import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
 import { SECURITY_AUDIT_INGRESS_TARGET } from "../_shared/securityAuditIngress.ts";
 import {
   classifySecurityAuditTargets,
+  resolveSecurityAuditCors,
   writeSecurityAuditEntries,
 } from "../_shared/securityAudit.ts";
 
@@ -31,7 +31,7 @@ type AuditRequest = {
 };
 
 serve(async (req) => {
-  const { originAllowed, headers } = resolveCorsHeaders(req, BASE_CORS_HEADERS);
+  const { originAllowed, headers } = resolveSecurityAuditCors(req, BASE_CORS_HEADERS);
   const jsonResponse = (status: number, body: Record<string, unknown>) =>
     new Response(JSON.stringify(body), {
       status,

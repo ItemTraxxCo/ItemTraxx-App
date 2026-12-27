@@ -1,4 +1,15 @@
 import { emitAuditEvents, emitEnumerationTripwire } from "./observability.ts";
+import { resolveCorsHeaders } from "./cors.ts";
+
+// The Worker forwards the original browser origin on signed read audits.
+// Keep any additional origins local to this endpoint.
+export const resolveSecurityAuditCors = (
+  request: Request,
+  baseHeaders: Record<string, string>,
+) => resolveCorsHeaders(request, baseHeaders, [
+  Deno.env.get("ITX_ALLOWED_ORIGINS"),
+  Deno.env.get("ITX_SECURITY_AUDIT_EXTRA_ORIGINS"),
+].join(","));
 
 export type SecurityAuditEntry = {
   actor_id: string;

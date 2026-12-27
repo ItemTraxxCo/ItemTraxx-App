@@ -2,6 +2,7 @@ import {
   classifyOfflineItem,
   containsQuickReturn,
   intendedState,
+  mergeStoredItemResults,
   parseSyncOperations,
   sanitizeStoredItemResults,
   visibleCheckedOutBy,
@@ -19,6 +20,14 @@ const assertEquals = (actual: unknown, expected: unknown) => {
     );
   }
 };
+
+Deno.test("mixed replay retains prior successes and replaces only the resolved conflict", () => {
+  const first = { item_id: "a", barcode: "A", status: "synced" };
+  const second = { item_id: "b", barcode: "B", status: "needs_review" };
+  const kept = { ...second, status: "kept_server" };
+  assertEquals(mergeStoredItemResults([first, second], [{ ...kept, extra: "private" }]), [first, kept]);
+  assertEquals(mergeStoredItemResults([first, second], null), [first, second]);
+});
 
 const ITEM_ID = "50000000-0000-4000-8000-000000000001";
 const BORROWER_ID = "60000000-0000-4000-8000-000000000001";

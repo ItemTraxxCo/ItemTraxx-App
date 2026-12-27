@@ -211,6 +211,15 @@ describe("submitCheckoutReturn", () => {
     expect(mockedRefreshPack).toHaveBeenCalledWith({ force: true, reportProgress: false });
   });
 
+  it("does not retry or queue a confirmed online write when the local snapshot is unreadable", async () => {
+    mockedInvoke.mockResolvedValue(okResponse({ success: true, processed: 1 }) as never);
+    mockedApplyConfirmed.mockRejectedValue(new Error("Local snapshot unavailable"));
+    const result = await submitCheckoutReturn(payload, { borrower: null, items: [] });
+    expect(result).toMatchObject({ buffered: false, processedItemCount: 1, queuedItemCount: 0 });
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+    expect(mockedQueueOfflineOperation).not.toHaveBeenCalled();
+  });
+
   it("marks the server unreachable and does not throw when refreshOfflineCheckoutPackIfNeeded rejects in the background", async () => {
     mockedInvoke.mockResolvedValue(okResponse({ success: true, processed: 1 }) as never);
     mockedRefreshPack.mockRejectedValue(new Error("refresh failed"));

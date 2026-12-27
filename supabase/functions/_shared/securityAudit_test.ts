@@ -4,12 +4,44 @@ import {
 } from "./observability.ts";
 import {
   classifySecurityAuditTargets,
+  resolveSecurityAuditCors,
   writeSecurityAuditEntries,
 } from "./securityAudit.ts";
+import { resolveCorsHeaders } from "./cors.ts";
 
 const assert: (condition: unknown, message: string) => asserts condition = (condition, message) => {
   if (!condition) throw new Error(message);
 };
+
+Deno.test("audit-only origins extend the shared list for preflight and signed requests only", () => {
+  const shared = "ITX_ALLOWED_ORIGINS";
+  const extra = "ITX_SECURITY_AUDIT_EXTRA_ORIGINS";
+  const previous = [shared, extra].map((key) => [key, Deno.env.get(key)] as const);
+  const app = "https://app.itemtraxx.com";
+  const preview = "https://dennis-dev.itemtraxx.com";
+  try {
+    Deno.env.set(shared, app);
+    for (const method of ["OPTIONS", "POST"]) {
+      const request = (origin: string) =>
+        new Request("https://example.test/functions/v1/security-audit", { method, headers: { origin } });
+      Deno.env.delete(extra);
+      assert(!resolveSecurityAuditCors(request(preview), {}).originAllowed, "extra origins default off");
+      Deno.env.set(extra, preview);
+      const result = resolveSecurityAuditCors(request(preview), {});
+      assert(result.originAllowed && result.headers["Access-Control-Allow-Origin"] === preview,
+        "the audit endpoint accepts and echoes the configured preview origin");
+      assert(resolveSecurityAuditCors(request(app), {}).originAllowed, "shared origins still work");
+      assert(!resolveCorsHeaders(request(preview), {}).originAllowed, "other endpoints stay unchanged");
+      assert(!resolveSecurityAuditCors(request(preview + ".example"), {}).originAllowed,
+        "the audit allowlist requires an exact match");
+    }
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
+});
 
 Deno.test("audit evidence separates requested IDs from unauthorized returned IDs", () => {
   const ownId = "00000000-0000-4000-8000-000000000001";

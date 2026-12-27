@@ -12,9 +12,10 @@
 // The repo migration chain cannot build a database from empty (production
 // predates it and migrations were applied out of filename order), so the
 // baseline is regenerated from staging with `npm run test:security:baseline`.
+import { pendingMigrations } from "./integration/migrations.mjs";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,32 +99,6 @@ const assertLoopbackDatabase = (databaseUrl) => {
     );
     process.exit(2);
   }
-};
-
-// Repo migrations the baseline's source project has not recorded. Staging
-// records apply-time versions, so match on file version or name.
-const pendingMigrations = (baselineSql) => {
-  const header = baselineSql.split("-- END MIGRATIONS")[0] ?? "";
-  const applied = new Set();
-  for (const line of header.split("\n")) {
-    const match = line.match(/^--\s+(\d{14})\s*(\S*)/);
-    if (!match) continue;
-    applied.add(match[1]);
-    if (match[2]) applied.add(match[2].replace(/^\d{14}_/, ""));
-  }
-  // Superseded migrations must never execute (they would revert newer
-  // definitions); see supabase/migration-drift-allowlist.json.
-  const superseded = JSON.parse(
-    readFileSync(resolve(root, "supabase/migration-drift-allowlist.json"), "utf8"),
-  ).superseded ?? {};
-  return readdirSync(resolve(root, "supabase/migrations"))
-    .filter((file) => file.endsWith(".sql"))
-    .sort()
-    .filter((file) => {
-      const [, version, name] = file.match(/^(\d{14})_(.+)\.sql$/) ?? [];
-      return version && !applied.has(version) && !applied.has(name) &&
-        !(`${version}_${name}` in superseded);
-    });
 };
 
 const cleanupSteps = [];

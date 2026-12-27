@@ -139,6 +139,10 @@ import { getAuthState } from "../store/authState";
 type Summary = Awaited<ReturnType<typeof getOfflineWorkflowSummary>>;
 const summary = ref<Summary>({ pack: null, packExpired: false, pendingCount: 0, syncingCount: 0, reviewCount: 0 });
 const connection = ref(readOfflineConnectionState());
+// A request sent before disconnect can finish after the browser's offline event.
+// Keep the notice visible until the browser reconnects and the server is reachable.
+const browserOffline = ref(!navigator.onLine);
+const offline = computed(() => browserOffline.value || !!connection.value.unreachable_since);
 const message = ref("");
 const messageKind = ref<"success" | "error" | "info">("success");
 const packReadyToastDetail = ref("");
@@ -178,7 +182,7 @@ const formatTime = (value: string | null | undefined) => {
 };
 
 const statusTitle = computed(() => {
-  if (connection.value.unreachable_since) return "Offline checkout active";
+  if (offline.value) return "Offline checkout active";
   const retry = retryStatus.value;
   if (retry?.phase === "saved") return "Saved for sync";
   if (retry?.phase === "waiting" || retry?.phase === "retrying") {
@@ -197,7 +201,7 @@ const statusTitle = computed(() => {
 
 const showStatus = computed(() =>
   isOfflineWorkflowRoute.value && (
-    !!connection.value.unreachable_since ||
+    offline.value ||
     !!retryStatus.value ||
     summary.value.pendingCount > 0 ||
     summary.value.syncingCount > 0 ||
@@ -216,7 +220,7 @@ const statusDetail = computed(() => {
   const pending = summary.value.pendingCount;
   const review = summary.value.reviewCount;
   const counts = `${pending} pending${review ? ` · ${review} need${review === 1 ? "s" : ""} review` : ""}`;
-  if (connection.value.unreachable_since) return `Last connected ${formatTime(connection.value.last_confirmed_at)} · ${counts}`;
+  if (offline.value) return `Last connected ${formatTime(connection.value.last_confirmed_at)} · ${counts}`;
   const retry = retryStatus.value;
   if (retry?.phase === "saved") {
     const itemLabel = retry.itemCount === 1 ? "item is" : "items are";
@@ -243,7 +247,7 @@ const statusDetail = computed(() => {
 });
 
 const isRetrying = computed(() =>
-  !connection.value.unreachable_since &&
+  !offline.value &&
   (retryStatus.value?.phase === "waiting" || retryStatus.value?.phase === "retrying")
 );
 
@@ -321,7 +325,7 @@ const syncNow = async (manual = false) => {
     // Background polling also runs with an empty queue. Confirm only completed replays.
     const synced = route.path === "/checkout" && result.processed > 0 &&
       result.serverReachable === true && result.failed === 0 && result.remaining === 0 && result.review === 0 &&
-      !connection.value.unreachable_since && summary.value.pendingCount === 0 &&
+      !offline.value && summary.value.pendingCount === 0 &&
       summary.value.syncingCount === 0 && summary.value.reviewCount === 0;
     if (manual || synced) setSyncMessage(result);
   } catch (error) {
@@ -463,11 +467,13 @@ const handlePackStateChange = () => {
 };
 
 const handleOnline = () => {
+  browserOffline.value = false;
   handleChange();
   void automaticallyRefreshPack();
 };
 
 const handleBrowserOffline = () => {
+  browserOffline.value = true;
   if (route.path === "/checkout" && pendingDownloadPrompt.value) dismissDownloadPrompt();
   markItemTraxxServerUnreachable();
   handleChange();

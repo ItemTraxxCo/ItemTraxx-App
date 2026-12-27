@@ -935,6 +935,30 @@ test.describe("prepared offline checkout workflow contract", () => {
     });
   });
 
+  test("a pack response arriving after disconnect keeps the offline notice visible", async ({ page, context }) => {
+    await mockSystemStatus(page);
+    await page.evaluate(() => {
+      localStorage.setItem("itemtraxx-device-id", "device-e2e");
+      localStorage.setItem("itemtraxx:offline-pack-preference:v1:workspace-e2e:user-e2e-tenant", "always");
+    });
+    const pack = workflowPack({ profileId: "user-e2e-tenant" });
+    const notice = page.getByRole("region", { name: "Checkout and offline status" });
+    await page.route(/\/functions(?:\/v1)?\/offline-checkout(?:\?.*)?$/, async route => {
+      if (route.request().postDataJSON().action === "activate_pack") {
+        await context.setOffline(true);
+        await expect(notice).toContainText("Offline checkout active");
+      }
+      await fulfillOfflinePackRequest(route, pack);
+    });
+    await setTenantAccountSession(page, "workspace-e2e");
+    await navigateApp(page, "/checkout");
+    await expect(page.locator(".offline-pack-ready-toast")).toBeVisible();
+    expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+    await expect(notice).toContainText("Offline checkout active");
+    await context.setOffline(false);
+    await expect(notice).toHaveCount(0);
+  });
+
   test("automatically prepares an offline pack and gives immediate tab-safety guidance during an outage", async ({ page, context }) => {
     await mockSystemStatus(page);
     await page.evaluate(() => {

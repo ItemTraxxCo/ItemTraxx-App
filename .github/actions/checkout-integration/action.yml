@@ -1,0 +1,57 @@
+name: Checkout integration
+description: Prepare public dependencies and run a disposable checkout suite
+inputs:
+  suite:
+    description: database, smoke, full or baseline
+    required: true
+  online:
+    description: Online checkout engine for the disposable test stack
+    required: false
+    default: per-item
+  offline:
+    description: Offline sync engine for the disposable test stack
+    required: false
+    default: per-item
+runs:
+  using: composite
+  steps:
+    - name: Install app dependencies
+      shell: bash
+      run: npm ci --ignore-scripts
+
+    - name: Setup Deno
+      if: ${{ inputs.suite != 'database' }}
+      uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      with:
+        deno-version: 2.9.10
+
+    - name: Prepare integration dependencies
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+      run: node scripts/integration/prepare-ci.mjs "$SUITE"
+
+    - name: Run isolated suite
+      id: integration
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        ONLINE: ${{ inputs.online }}
+        OFFLINE: ${{ inputs.offline }}
+      run: node scripts/integration/run.mjs --ci --suite "$SUITE" --online "$ONLINE" --offline "$OFFLINE"
+
+    - name: Retry scoped teardown on failure or cancellation
+      if: ${{ always() && steps.integration.outcome != 'success' && steps.integration.outputs.run_id != '' }}
+      shell: bash
+      env:
+        RUN_ID: ${{ steps.integration.outputs.run_id }}
+      run: node scripts/integration/run.mjs --cleanup "$RUN_ID"
+
+    - name: Save redacted report
+      if: ${{ !cancelled() && steps.integration.outputs.run_id != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: checkout-${{ inputs.suite }}-${{ inputs.online }}-${{ inputs.offline }}-${{ github.run_attempt }}
+        path: artifacts/integration/${{ steps.integration.outputs.run_id }}/ci.json
+        if-no-files-found: error
+        retention-days: 5

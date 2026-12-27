@@ -206,6 +206,37 @@ describe("pack + ledger round trip and scoping", () => {
     expect(await readOfflinePack(scope, { allowExpired: true })).toEqual(expiredPack);
   });
 
+  it("retains unreadable ledger bytes and refuses a replacement download", async () => {
+    setAuthStateFromBackend({ isAuthenticated: true, userId: PROFILE_ID, workspaceContextId: WORKSPACE_ID });
+    await writeOfflinePack(makePack());
+    await writeOfflineLedger([makeLedgerEntry()]);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("itemtraxx-offline-workflow");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const broken = { version: 1, cipher: "invalid", iv: "invalid" };
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("records", "readwrite");
+        tx.objectStore("records").put(broken, "ledger");
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+      await expect(readOfflineLedger()).rejects.toThrow(/cannot read saved offline transactions/);
+      await expect(prepareOfflineCheckoutPack()).rejects.toThrow(/cannot read saved offline transactions/);
+      expect(mockedInvoke).not.toHaveBeenCalled();
+      const stored = await new Promise((resolve, reject) => {
+        const req = db.transaction("records").objectStore("records").get("ledger");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      expect(stored).toEqual(broken);
+    } finally {
+      db.close();
+    }
+  });
+
   it("round-trips the ledger", async () => {
     expect(await readOfflineLedger()).toEqual([]);
     const entry = makeLedgerEntry();
@@ -484,6 +515,47 @@ describe("syncOfflineCheckoutLedger", () => {
     expect(entry!.status).toBe("synced");
   });
 
+  const acceptedItem = { item_id: "item-1", barcode: "ITEM-1", status: "synced" };
+  const accepted = { operation_id: "op-1", status: "synced", item_results: [acceptedItem] };
+
+  it.each([
+    ["missing operations", {}],
+    ["duplicate operation", { operations: [accepted, accepted] }],
+    ["empty item list", { operations: [{ ...accepted, item_results: [] }] }],
+    ["duplicate item", { operations: [{ ...accepted, item_results: [acceptedItem, acceptedItem] }] }],
+    ["wrong item", { operations: [{ ...accepted, item_results: [{ ...acceptedItem, item_id: "other" }] }] }],
+    ["changed barcode", { operations: [{ ...accepted, item_results: [{ ...acceptedItem, barcode: "OTHER" }] }] }],
+    ["unknown status", { operations: [{ ...accepted, item_results: [{ ...acceptedItem, status: "pending" }] }] }],
+    ["inconsistent status", { operations: [{ ...accepted, status: "needs_review" }] }],
+  ])("preserves an unconfirmed entry on %s", async (_, data) => {
+    await writeOfflinePack(makePack());
+    const entry = makeLedgerEntry();
+    await writeOfflineLedger([entry]);
+    mockedInvoke.mockResolvedValue(edgeSuccess(data) as never);
+
+    expect(await syncOfflineCheckoutLedger()).toEqual({ processed: 0, failed: 1, remaining: 1, review: 0 });
+    const [pending] = await readOfflineLedger();
+    expect(pending).toMatchObject({ operation_id: entry.operation_id, items: entry.items, status: "pending", attempts: 1 });
+    expect(pending!.next_retry_at).toBeTruthy();
+    mockedInvoke.mockResolvedValue(edgeSuccess({ operations: [accepted] }) as never);
+    expect((await syncOfflineCheckoutLedger({ force: true })).processed).toBe(1);
+  });
+
+  it("retains confirmed operations and pauses later batches after a partial reply", async () => {
+    await writeOfflinePack(makePack());
+    await writeOfflineLedger(Array.from({ length: 51 }, (_, index) =>
+      makeLedgerEntry({ id: String(index), operation_id: "op-" + (index + 1) })
+    ));
+    mockedInvoke.mockResolvedValue(edgeSuccess({ operations: [accepted] }) as never);
+    const result = await syncOfflineCheckoutLedger();
+    expect(result).toMatchObject({ processed: 1, remaining: 50 });
+    const entries = await readOfflineLedger();
+    expect(entries[0]!.status).toBe("synced");
+    expect(entries[1]!.status).toBe("pending");
+    expect(entries[50]!.attempts).toBe(0);
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+  });
+
   it("lets a manual sync retry an entry before its automatic backoff expires", async () => {
     await writeOfflinePack(makePack());
     await writeOfflineLedger([
@@ -599,7 +671,8 @@ describe("resolveOfflineCheckoutConflict", () => {
       ok: true,
       status: 200,
       error: "",
-      data: { data: { operation_id: "op-1", status: "resolved", resolution: "apply_offline", item_results: [] } },
+      data: { data: { operation_id: "op-1", status: "resolved", resolution: "apply_offline",
+        item_results: [{ item_id: "item-1", barcode: "ITEM-1", status: "synced" }] } },
     });
 
     await resolveOfflineCheckoutConflict("e1", "apply_offline");
@@ -612,6 +685,17 @@ describe("resolveOfflineCheckoutConflict", () => {
     const [entry] = await readOfflineLedger();
     expect(entry!.status).toBe("synced");
     expect(entry!.resolution).toBe("apply_offline");
+  });
+
+  it("keeps a conflict reviewable when a resolution omits a required item", async () => {
+    const entry = makeLedgerEntry({ status: "needs_review", review_origin: "server_conflict" });
+    entry.items[0]!.status = "needs_review";
+    await writeOfflineLedger([entry]);
+    mockedInvoke.mockResolvedValue(edgeSuccess({
+      operation_id: "op-1", status: "resolved", resolution: "apply_offline", item_results: [],
+    }) as never);
+    await expect(resolveOfflineCheckoutConflict(entry.id, "apply_offline")).rejects.toThrow(/unable to resolve/i);
+    expect(await readOfflineLedger()).toEqual([entry]);
   });
 
   it("throws when the resolve request fails", async () => {

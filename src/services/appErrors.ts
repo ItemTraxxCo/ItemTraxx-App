@@ -102,10 +102,18 @@ export const isUnauthorizedError = (error: unknown) =>
     : error instanceof Error && ["unauthorized", "unauthorized."].includes(error.message.trim().toLowerCase());
 
 
+export class OfflineDataRecoveryError extends Error {
+  constructor(cause?: unknown) {
+    super("This device cannot read saved offline transactions. Keep this tab open, avoid signing out or clearing browser data, and contact support.", { cause });
+    this.name = "OfflineDataRecoveryError";
+  }
+}
+
 export const toUserFacingErrorMessage = (error: unknown, fallbackMessage: string) => {
   const rawMessage = error instanceof Error ? error.message.trim() : "";
   const normalized = rawMessage.toLowerCase();
 
+  if (error instanceof OfflineDataRecoveryError) return error.message;
   if (!rawMessage) return fallbackMessage;
 
   if (error instanceof AppError) {

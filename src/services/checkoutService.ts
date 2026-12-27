@@ -377,7 +377,15 @@ export const submitCheckoutReturn = async (
     if (payloadWithOperationId.operation_id) {
       clearCheckoutRetryStatus(payloadWithOperationId.operation_id, "saved");
     }
-    if (offlineContext) await applyConfirmedTransactionToOfflinePack(offlineContext);
+    if (offlineContext) {
+      // The server already committed. A local snapshot failure cannot make
+      // this transaction eligible for a second submission.
+      try {
+        await applyConfirmedTransactionToOfflinePack(offlineContext);
+      } catch {
+        // The background refresh below retries the cache independently.
+      }
+    }
     void refreshOfflineCheckoutPackIfNeeded({ force: true, reportProgress: false }).catch(() => undefined);
     return {
       buffered: false,

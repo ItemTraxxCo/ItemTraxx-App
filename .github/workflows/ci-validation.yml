@@ -25,6 +25,58 @@ on:
 # any job here fails, so Slack/incident wiring is unchanged.
 
 jobs:
+  checkout-integration:
+    name: Checkout integration pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          # Includes the base parent of a PR merge. Missing history runs both suites.
+          fetch-depth: 2
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+
+      - name: Select checkout suites
+        id: scope
+        env:
+          DIFF_BASE: ${{ inputs.diff_base_sha }}
+          DIFF_HEAD: ${{ inputs.diff_head_sha }}
+        run: node scripts/integration/scope.mjs
+
+      - name: Migration and concurrent replay checks
+        if: ${{ steps.scope.outputs.database == 'true' }}
+        uses: ./.github/actions/checkout-integration
+        with:
+          suite: database
+
+      # Stay advisory until the hosted pilot meets the documented promotion criteria.
+      - name: Checkout smoke pilot
+        id: smoke
+        if: ${{ !cancelled() && steps.scope.outputs.smoke == 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/checkout-integration
+        with:
+          suite: smoke
+
+      - name: Record smoke outcome
+        if: ${{ !cancelled() && steps.scope.outputs.smoke == 'true' }}
+        env:
+          OUTCOME: ${{ steps.smoke.outcome }}
+        run: |
+          echo "Checkout smoke pilot outcome — $OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OUTCOME" != success ]]; then
+            echo "::warning::Checkout smoke pilot did not pass ($OUTCOME). Inspect the integration log and report."
+          fi
+
   static-checks:
     name: Repository static checks
     runs-on: ubuntu-24.04
@@ -69,7 +121,7 @@ jobs:
       # runtime checks and Worker types are separate parallel jobs below.
       - name: Check CodeQL permission isolation
         if: ${{ !cancelled() }}
-        run: node --test scripts/ci-codeql-isolation.test.mjs scripts/edge-proxy-audit-contract.test.mjs
+        run: node --test scripts/ci-codeql-isolation.test.mjs scripts/edge-proxy-audit-contract.test.mjs tests/integration/*.test.mjs
 
       - name: Verify env parity
         if: ${{ !cancelled() }}
@@ -154,6 +206,8 @@ jobs:
           supabase/functions/super-workspace-mutate/index.ts
           supabase/functions/admin-ops/index.ts
           supabase/functions/system-status/index.ts
+          supabase/functions/checkoutReturn/index.ts
+          supabase/functions/offline-checkout/index.ts
           supabase/functions/_shared/githubActionsStatusAuth_test.ts
           supabase/functions/_shared/cors_test.ts
           supabase/functions/_shared/accountSessions_test.ts

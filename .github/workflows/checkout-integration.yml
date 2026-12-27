@@ -1,0 +1,55 @@
+name: Checkout integration
+
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkout-integration-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kill-switch-preflight:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/kill-switch-preflight.yml
+    with:
+      status_source: supabase
+
+  integration:
+    name: Checkout ${{ matrix.suite }} (online ${{ matrix.online }}, offline ${{ matrix.offline }})
+    needs: kill-switch-preflight
+    if: ${{ needs.kill-switch-preflight.outputs.active == 'false' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [full, baseline]
+        online: [per-item, batch]
+        offline: [per-item, batch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+
+      - name: Run checkout suite
+        uses: ./.github/actions/checkout-integration
+        with:
+          suite: ${{ matrix.suite }}
+          online: ${{ matrix.online }}
+          offline: ${{ matrix.offline }}

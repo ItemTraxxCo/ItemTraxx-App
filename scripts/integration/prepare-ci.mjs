@@ -12,6 +12,9 @@ if (process.argv[2] !== 'database') {
   delete process.env.DENO_DIR;
   const flags = ['--node-modules-dir=none', '--frozen'];
   run('deno', ['install', ...flags]);
-  run('deno', ['cache', ...flags, '--import-map=scripts/integration/import-map.json',
+  // Start from the runtime entrypoint. The first handler has its own deno.json
+  // and would otherwise select a different dependency graph and lockfile.
+  run('deno', ['cache', ...flags, '--lock=deno.lock', '--import-map=scripts/integration/import-map.json',
+    'scripts/integration/functions.ts',
     ...names.split(',').map(name => `supabase/functions/${name}/index.ts`)]);
 }

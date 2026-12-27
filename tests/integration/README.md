@@ -11,7 +11,8 @@ npm ci --ignore-scripts
 npm --prefix cloudflare/edge-proxy ci --ignore-scripts
 npx playwright install chromium --only-shell
 deno install --node-modules-dir=none --frozen
-deno cache --node-modules-dir=none --frozen --import-map=scripts/integration/import-map.json \
+deno cache --node-modules-dir=none --frozen --lock=deno.lock --import-map=scripts/integration/import-map.json \
+  scripts/integration/functions.ts \
   supabase/functions/{admin-ops,system-status,checkoutReturn,checkout-borrower-lookup,offline-checkout,login-notify,legal-acceptance,consent-record,security-audit,crypto-broker,privileged-step-up}/index.ts
 docker pull public.ecr.aws/supabase/postgres:17.11.0.004
 docker pull public.ecr.aws/supabase/gotrue:v2.197.0

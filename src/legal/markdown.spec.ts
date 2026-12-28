@@ -22,6 +22,12 @@ describe("legal markdown pipeline", () => {
     expect(Array.from(dom.querySelectorAll("h2, h3")).map((el) => el.id)).toEqual(["1-short-version", "sub-part", "1-short-version-2"]);
   });
 
+  it("renders tables with tabs around the delimiter cells", () => {
+    const out = renderLegalMarkdown("# T\n\n| Item | Count |\n|\t---\t|\t---\t|\n| Tripod | 4 |\n");
+    const row = html(out.body).querySelectorAll(".legal-table-wrap tbody td");
+    expect(Array.from(row, cell => cell.textContent)).toEqual(["Tripod", "4"]);
+  });
+
   it("sanitizes scripts, event handlers and javascript: links", () => {
     const out = renderLegalMarkdown(
       '# T\n\n<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">\n\n[x](javascript:alert(1))\n\n<iframe src="https://evil.test"></iframe>\n',

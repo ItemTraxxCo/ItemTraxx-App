@@ -120,7 +120,7 @@
           Checkout due limit (hours)
           <input v-model.number="checkoutDueHours" type="number" min="1" max="720" step="1" :disabled="isSettingsSaving" />
         </label>
-        <p class="muted">This value is used for overdue notifications. (coming soon)</p>
+        <p class="muted">Checkouts count as overdue after this many hours. When notifications are enabled, the bell shows the overdue count.</p>
         <div class="form-actions">
           <button type="submit" class="button-primary" :disabled="isSettingsSaving">Save settings</button>
           <button type="button" :disabled="isSettingsSaving" @click="loadWorkspaceSettings">Reload Settings</button>

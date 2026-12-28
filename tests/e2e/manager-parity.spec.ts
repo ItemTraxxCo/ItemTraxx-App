@@ -149,6 +149,12 @@ test("barcode previews deduplicate codes and clear on edit", async ({ page }) =>
   await expect(page.locator(".label-preview figure")).toHaveCount(0);
 });
 
+test("organization settings describe the current overdue notification behavior", async ({ page }) => {
+  await navigateApp(page, "/settings/organization");
+  await expect(page.getByLabel("Checkout due limit (hours)")).toBeVisible();
+  await expect(page.getByText(/the bell shows the overdue count/)).toBeVisible();
+});
+
 test("CSV import keeps the first valid barcode and reports skipped duplicates", async ({ page }) => {
   await navigateApp(page, "/admin/item-import");
   const submitted: unknown[] = [];
@@ -172,18 +178,58 @@ test("CSV import keeps the first valid barcode and reports skipped duplicates", 
   await expect(page.getByLabel("CSV rows")).toHaveValue(/Tripod,001/);
   await page.getByRole("button", { name: "Parse rows" }).click();
   await expect(page.getByText("2 ready · 3 skipped")).toBeVisible();
-  await expect(page.getByText("abc — Duplicate barcode in import.")).toBeVisible();
+  await expect(page.getByText("Row 5 · abc — Duplicate barcode in import.")).toBeVisible();
+  await expect(page.getByText("Row 3 · abc — Serial number cannot exceed 64 characters.")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download Parse Validation Report" }).click();
   const report = await download;
   const content = await readFile(await report.path(), "utf8");
-  expect(content).toContain("abc,Duplicate barcode in import.");
+  expect(content.split("\n")).toEqual([
+    "row,barcode,reason",
+    "2,(blank),Barcode is required.",
+    "3,abc,Serial number cannot exceed 64 characters.",
+    "5,abc,Duplicate barcode in import.",
+  ]);
   await page.getByRole("button", { name: "Step 3: Import rows" }).click();
   await expect(page.getByRole("heading", { name: "Import Result" })).toBeVisible();
   expect(submitted).toEqual([[
     { name: "Camera, HD", barcode: "ABC", serial_number: "SN1", notes: "Room 1, shelf 2" },
     { name: "Tripod", barcode: "001" },
   ]]);
+});
+
+test("item exports keep notes and status separate and report original rows for server skips", async ({ page }) => {
+  await navigateApp(page, "/admin/item-import");
+  const submitted: unknown[] = [];
+  await page.route(/\/functions(?:\/v1)?\/admin-ops(?:\?.*)?$/, async route => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "bulk_import_items") return route.fallback();
+    submitted.push(body.payload.rows);
+    await route.fulfill({ json: { data: {
+      inserted: 1, skipped: 1, inserted_items: [],
+      skipped_rows: [{ barcode: "ITX-2", reason: "Barcode already exists." }],
+    } } });
+  });
+  await page.getByLabel("CSV rows").fill([
+    "name,barcode,serial_number,status,notes,tenant_accounts",
+    'Tripod,ITX-1,S1,in_repair,"Studio, A",All',
+    "",
+    "Missing code,",
+    "Camera,ITX-2,,available,,staff@example.test",
+  ].join("\n"));
+  await page.getByRole("button", { name: "Parse rows" }).click();
+  await expect(page.getByRole("cell", { name: "In repair" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Studio, A", exact: true })).toBeVisible();
+  await expect(page.getByText(/Account access is not imported/)).toBeVisible();
+  await page.getByRole("button", { name: "Step 3: Import rows" }).click();
+  await expect(page.getByText("Row 5 · ITX-2 — Barcode already exists.")).toBeVisible();
+  expect(submitted).toEqual([[
+    { name: "Tripod", barcode: "ITX-1", serial_number: "S1", status: "in_repair", notes: "Studio, A" },
+    { name: "Camera", barcode: "ITX-2", status: "available" },
+  ]]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download Import Validation Report" }).click();
+  expect(await readFile(await (await download).path(), "utf8")).toBe("row,barcode,reason\n5,ITX-2,Barcode already exists.");
 });
 
 test("CSV preview blocks more than 1,000 eligible rows and clears the warning when corrected", async ({ page }) => {

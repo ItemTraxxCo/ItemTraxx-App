@@ -18,22 +18,23 @@
       <div class="admin-section-header">
         <div>
           <h2>1. Paste or choose CSV</h2>
-          <p class="muted">Import up to {{ limitLabel }} items at a time. Name and barcode are required. Serial number and notes are optional.</p>
+          <p class="muted">Import up to {{ limitLabel }} items at a time. Name and barcode are required. Serial number and notes are optional. Include a header to reorder columns or add status.</p>
         </div>
       </div>
       <label>
         <span class="visually-hidden">Import CSV file</span>
-        <input class="ph-no-capture" type="file" accept=".csv,text/csv" @change="handleCsvFileSelect" />
+        <input class="ph-no-capture" type="file" accept=".csv,text/csv" :disabled="isImporting" @change="handleCsvFileSelect" />
       </label>
       <label for="csv-rows">CSV rows</label>
       <textarea
         v-model="rawInput"
+        :disabled="isImporting"
         id="csv-rows" aria-label="CSV rows" data-session-replay-mask rows="7"
         placeholder="name,barcode,serial_number,notes&#10;Camera A,ITX-001,SN1001,Main checkout camera"
         @input="invalidatePreview"
       ></textarea>
       <div class="form-actions">
-        <button type="button" @click="parseRows">Parse rows</button>
+        <button type="button" :disabled="isImporting" @click="parseRows">Parse rows</button>
       </div>
     </div>
 
@@ -44,6 +45,9 @@
         Split the CSV into smaller batches and parse again.
       </p>
       <p v-else class="muted" role="status">{{ parsedRows.length }} ready · {{ parseSkipped.length }} skipped</p>
+      <p v-if="preview?.hasAccounts" class="muted">Account access is not imported. Review access for these items after import.</p>
+      <p v-if="preview?.hasOtherColumns" class="muted">Extra columns are ignored. Only name, barcode, serial_number, status and notes are imported.</p>
+      <p v-if="parsedRows.some(item => item.status === 'checked_out')" class="muted">A checked-out status does not restore the borrower or checkout history.</p>
       <template v-if="parsedRows.length">
       <div class="table-wrap">
       <table class="table">
@@ -52,6 +56,7 @@
             <th>Name</th>
             <th>Barcode</th>
             <th>Serial</th>
+            <th v-if="preview?.hasStatus">Status</th>
             <th>Notes</th>
           </tr>
         </thead>
@@ -60,6 +65,7 @@
             <td>{{ row.name }}</td>
             <td>{{ row.barcode }}</td>
             <td>{{ row.serial_number || "-" }}</td>
+            <td v-if="preview?.hasStatus">{{ formatItemStatus(row.status ?? "available") }}</td>
             <td data-session-replay-mask>{{ row.notes || "-" }}</td>
           </tr>
         </tbody>
@@ -84,7 +90,7 @@
       </div>
       <ul>
         <li v-for="(item, index) in parseSkipped" :key="`parse-${index}`">
-          {{ item.barcode }} — {{ item.reason }}
+          Row {{ item.row }} · {{ item.barcode }} — {{ item.reason }}
         </li>
       </ul>
       <div class="form-actions">
@@ -109,7 +115,7 @@
         <h3>Skipped Rows</h3>
         <ul>
           <li v-for="(item, index) in importResult.skipped_rows" :key="`skip-${index}`">
-            {{ item.barcode }} — {{ item.reason }}
+            <template v-if="item.row">Row {{ item.row }} · </template>{{ item.barcode }} — {{ item.reason }}
           </li>
         </ul>
         <div class="form-actions">
@@ -126,9 +132,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import { RouterLink } from "vue-router";
-import { BARCODE_PATTERN, optionalText, requireText, ValidationError } from "../../../../supabase/functions/_shared/validation";
+import { parseItemCsv, type ImportIssue } from "../../../utils/itemImport";
+import { formatItemStatus } from "../../../utils/itemStatus";
 import itemImportTemplate from "../../../assets/item-import-template.csv?raw";
 import { bulkImportItem, fetchWorkspaceSettings } from "../../../services/adminOpsService";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
@@ -138,20 +145,13 @@ import { useManagerContext } from "../../../composables/useManagerContext";
 
 const { managerRoot } = useManagerContext();
 
-type ImportRow = {
-  name: string;
-  barcode: string;
-  serial_number?: string;
-  status?: string;
-  notes?: string;
-};
-
 const rawInput = ref("");
-const parsedRows = ref<ImportRow[]>([]);
+const preview = shallowRef<ReturnType<typeof parseItemCsv>>();
+const parsedRows = computed(() => preview.value?.items ?? []);
 const importLimit = 1_000;
 const limitLabel = importLimit.toLocaleString("en-US");
 const overLimit = computed(() => parsedRows.value.length > importLimit);
-const parseSkipped = ref<Array<{ barcode: string; reason: string }>>([]);
+const parseSkipped = computed(() => preview.value?.issues ?? []);
 const isImporting = ref(false);
 const error = ref("");
 const success = ref("");
@@ -160,12 +160,11 @@ const checkingFeature = ref(true);
 const importResult = ref<{
   inserted: number;
   skipped: number;
-  skipped_rows: Array<{ barcode: string; reason: string }>;
+  skipped_rows: ImportIssue[];
 } | null>(null);
 
 const invalidatePreview = () => {
-  parsedRows.value = [];
-  parseSkipped.value = [];
+  preview.value = undefined;
   importResult.value = null;
   error.value = "";
   success.value = "";
@@ -200,137 +199,19 @@ const downloadValidationReport = (source: "parse" | "import") => {
     source === "parse"
       ? `item-import-parse-validation-${new Date().toISOString().slice(0, 10)}.csv`
       : `item-import-validation-${new Date().toISOString().slice(0, 10)}.csv`;
-  exportRowsToCsv(filename, ["barcode", "reason"], rows);
-};
-
-const parseCsv = (raw: string): { rows: string[][]; error?: string } => {
-  const source = raw.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
-  let fields: string[] = [];
-  let field = "";
-  let inQuotes = false;
-  let rowHasContent = false;
-
-  const finishRow = () => {
-    fields.push(field.trim());
-    if (rowHasContent || fields.some(Boolean)) rows.push(fields);
-    fields = [];
-    field = "";
-    rowHasContent = false;
-  };
-
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-
-    if (inQuotes) {
-      if (char === '"' && source[index + 1] === '"') {
-        field += '"';
-        index += 1;
-      } else if (char === '"') {
-        inQuotes = false;
-      } else {
-        field += char;
-      }
-      continue;
-    }
-
-    if (char === '"' && field.trim() === "") {
-      field = "";
-      inQuotes = true;
-      rowHasContent = true;
-    } else if (char === ",") {
-      fields.push(field.trim());
-      field = "";
-      rowHasContent = true;
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && source[index + 1] === "\n") index += 1;
-      finishRow();
-    } else {
-      field += char;
-      if (!/\s/.test(char)) rowHasContent = true;
-    }
-  }
-
-  if (inQuotes) {
-    return { rows: [], error: "CSV contains an unclosed quoted field." };
-  }
-
-  if (field.length || fields.length || rowHasContent) finishRow();
-  return { rows };
+  exportRowsToCsv(filename, ["row", "barcode", "reason"], rows);
 };
 
 const parseRows = () => {
-  error.value = "";
-  success.value = "";
-  importResult.value = null;
-
-  const result = parseCsv(rawInput.value);
-  if (result.error) {
-    error.value = result.error;
-    parsedRows.value = [];
-    parseSkipped.value = [];
-    return;
-  }
-
-  const rows = result.rows.filter((row) => row.some(Boolean));
-
-  if (!rows.length) {
-    error.value = "Paste at least one CSV row.";
-    parsedRows.value = [];
-    parseSkipped.value = [];
-    return;
-  }
-
-  const parsed: ImportRow[] = [];
-  const skipped: Array<{ barcode: string; reason: string }> = [];
-  const seenBarcodes = new Set<string>();
-
-  const firstRow = rows[0] ?? [];
-  const hasHeader =
-    firstRow[0]?.toLowerCase() === "name" && firstRow[1]?.toLowerCase() === "barcode";
-
-  for (const [index, row] of rows.entries()) {
-    if (index === 0 && hasHeader) {
-      continue;
-    }
-    const name = row[0]?.trim() ?? "";
-    const barcode = row[1]?.trim() ?? "";
-    if (!name || !barcode) {
-      skipped.push({ barcode: barcode || "(blank)", reason: "Missing name or barcode." });
-      continue;
-    }
-    // Match admin-ops: an invalid first row must not hide a later valid item.
-    try {
-      const item = {
-        name: requireText(name, { maxLen: 120 }),
-        barcode: requireText(barcode, { maxLen: 64, pattern: BARCODE_PATTERN }),
-        serial_number: optionalText(row[2], { maxLen: 64 }) || undefined,
-        notes: optionalText(row.slice(3).join(","), { maxLen: 500 }) || undefined,
-      };
-      const key = item.barcode.toLowerCase();
-      if (seenBarcodes.has(key)) {
-        skipped.push({ barcode, reason: "Duplicate barcode in import." });
-        continue;
-      }
-      seenBarcodes.add(key);
-      parsed.push(item);
-    } catch (err) {
-      if (!(err instanceof ValidationError)) throw err;
-      skipped.push({ barcode, reason: "Check field lengths and unsupported characters." });
-    }
-  }
-
-  parsedRows.value = parsed;
-  parseSkipped.value = skipped;
-
-  if (!parsed.length) {
-    error.value = "No valid rows found after parsing.";
-  }
+  invalidatePreview();
+  preview.value = parseItemCsv(rawInput.value);
+  error.value = preview.value.error;
 };
 
 const runImport = async () => {
   if (isImporting.value || overLimit.value) return;
-  if (!parsedRows.value.length) {
+  const current = preview.value;
+  if (!current?.items.length) {
     error.value = "Parse rows first.";
     return;
   }
@@ -341,11 +222,13 @@ const runImport = async () => {
   importResult.value = null;
 
   try {
-    const result = await bulkImportItem(parsedRows.value);
+    const result = await bulkImportItem(current.items);
     importResult.value = {
       inserted: result.inserted,
       skipped: result.skipped,
-      skipped_rows: result.skipped_rows,
+      skipped_rows: result.skipped_rows.map(issue => ({
+        ...issue, row: current.sourceRows.get(issue.barcode.toLowerCase()),
+      })),
     };
 
     capturePostHogEvent("item_bulk_import_completed", {

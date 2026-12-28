@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import {
   mockManagerLayout,
   mockAdminOps, mockBorrowerEncryptionMode, mockSystemStatus, mockUnauthenticatedSession,
@@ -146,6 +147,61 @@ test("barcode previews deduplicate codes and clear on edit", async ({ page }) =>
   await input.fill("ITEM-3");
   await expect(download).toBeDisabled();
   await expect(page.locator(".label-preview figure")).toHaveCount(0);
+});
+
+test("CSV import keeps the first valid barcode and reports skipped duplicates", async ({ page }) => {
+  await navigateApp(page, "/admin/item-import");
+  const submitted: unknown[] = [];
+  await page.route(/\/functions(?:\/v1)?\/admin-ops(?:\?.*)?$/, async route => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "bulk_import_items") return route.fallback();
+    submitted.push(body.payload.rows);
+    await route.fulfill({ json: { data: { inserted: 2, skipped: 0, inserted_items: [], skipped_rows: [] } } });
+  });
+  const rows = [
+    "name,barcode,serial_number,notes",
+    "Incomplete,",
+    "Bad serial,abc," + "S".repeat(65),
+    '"Camera, HD", ABC ,SN1,"Room 1, shelf 2"',
+    "Duplicate,abc",
+    "Tripod,001",
+  ];
+  await page.getByLabel("Import CSV file").setInputFiles({
+    name: "items.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + rows.join("\r\n")),
+  });
+  await expect(page.getByLabel("CSV rows")).toHaveValue(/Tripod,001/);
+  await page.getByRole("button", { name: "Parse rows" }).click();
+  await expect(page.getByText("2 ready · 3 skipped")).toBeVisible();
+  await expect(page.getByText("abc — Duplicate barcode in import.")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download Parse Validation Report" }).click();
+  const report = await download;
+  const content = await readFile(await report.path(), "utf8");
+  expect(content).toContain("abc,Duplicate barcode in import.");
+  await page.getByRole("button", { name: "Step 3: Import rows" }).click();
+  await expect(page.getByRole("heading", { name: "Import Result" })).toBeVisible();
+  expect(submitted).toEqual([[
+    { name: "Camera, HD", barcode: "ABC", serial_number: "SN1", notes: "Room 1, shelf 2" },
+    { name: "Tripod", barcode: "001" },
+  ]]);
+});
+
+test("CSV preview blocks more than 1,000 eligible rows and clears the warning when corrected", async ({ page }) => {
+  await navigateApp(page, "/admin/item-import");
+  const csv = page.getByLabel("CSV rows");
+  const parse = page.getByRole("button", { name: "Parse rows" });
+  const submit = page.getByRole("button", { name: "Step 3: Import rows" });
+  const items = Array.from({ length: 1000 }, (_, i) => "Camera,ITX-" + i).join("\n");
+  await csv.fill(items + "\nTripod,ITX-1000");
+  await parse.click();
+  await expect(page.getByText(/1,001 items exceed the 1,000-item limit/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await csv.fill(items + "\nDuplicate,itx-999");
+  await expect(submit).toHaveCount(0);
+  await expect(page.getByText(/exceed the 1,000-item limit/)).toHaveCount(0);
+  await parse.click();
+  await expect(page.getByText("1000 ready · 1 skipped")).toBeVisible();
+  await expect(submit).toBeEnabled();
 });
 
 test("individual directories show loans and the admin pages fit a phone", async ({ page }, testInfo) => {

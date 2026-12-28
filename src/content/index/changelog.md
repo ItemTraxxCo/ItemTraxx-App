@@ -3,7 +3,7 @@ title: Changelog
 slug: changelog
 category: Updates
 format: Update
-date: 2026-09-10
+date: 2026-12-28
 cover: mauve
 draft: false
 summary: Recent public product and engineering changes across ItemTraxx.
@@ -12,11 +12,34 @@ seoDescription: Follow user-facing ItemTraxx product updates, improvements and c
 
 ---
 
-Last updated (year-month-day): 2026-09-10
+Last updated December 28, 2026
 
-This changelog highlights major user-facing ItemTraxx updates.
+### 12/28/2026 - QOL improvements
 
----
+- Updated bulk item import to support new item fields and improved error handling.
+
+### 12/26/2026 - QOL Improvements
+
+- Updated offline transaction handling/flows.
+
+### 12/23/2026 - QOL improvements
+
+- Improved UI responsiveness and navigation speed across the app with keyboard shortcuts and overall backend performance improvements.
+- Added quick access shortcuts to admin homepage.
+- Added a feature to add comments and photos to an item from Item Status so your team can follow up in one place.
+- Passkey sign-ins fixed.
+
+### 11/26/2026 - QOL improvements
+
+- Updated admin notifications.
+
+### 10/06/2026 - QOL improvements
+
+- Offline pack settings improved.
+
+### 9/27/2026 - QOL improvements
+
+- Improved sign-in for users signing in via SSO.
 
 ### 9/10/2026 - Platform auth migration
 

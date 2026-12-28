@@ -29,6 +29,8 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Each runner pulls the same database images from the public registry.
+      max-parallel: 2
       matrix:
         suite: [full, baseline]
         online: [per-item, batch]

@@ -31,7 +31,7 @@
     "npm:jsdom@^31.3.0": "31.3.0_@noble+hashes@2.4.0",
     "npm:jspdf-autotable@^5.0.9": "5.0.9_jspdf@4.2.1",
     "npm:jspdf@^4.2.1": "4.2.1",
-    "npm:marked@18.4.2": "18.4.2",
+    "npm:marked@18.4.4": "18.4.4",
     "npm:miniflare@5.20261217.1": "5.20261217.1",
     "npm:posthog-js@1.467.2": "1.467.2",
     "npm:qrcode@^1.5.4": "1.5.4",
@@ -1939,8 +1939,8 @@
         "source-map-js"
       ]
     },
-    "marked@18.4.2": {
-      "integrity": "sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==",
+    "marked@18.4.4": {
+      "integrity": "sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==",
       "bin": true
     },
     "miniflare@5.20261217.1": {
@@ -2707,7 +2707,7 @@
         "npm:jsdom@^31.3.0",
         "npm:jspdf-autotable@^5.0.9",
         "npm:jspdf@^4.2.1",
-        "npm:marked@18.4.2",
+        "npm:marked@18.4.4",
         "npm:miniflare@5.20261217.1",
         "npm:posthog-js@1.467.2",
         "npm:qrcode@^1.5.4",

@@ -18,7 +18,7 @@
       <div class="admin-section-header">
         <div>
           <h2>1. Paste or choose CSV</h2>
-          <p class="muted">Name and barcode are required. Serial number and notes are optional.</p>
+          <p class="muted">Import up to {{ limitLabel }} items at a time. Name and barcode are required. Serial number and notes are optional.</p>
         </div>
       </div>
       <label>
@@ -39,7 +39,11 @@
 
     <div class="card admin-section-card">
       <h2>2. Import preview</h2>
-      <p class="muted">{{ parsedRows.length }} ready · {{ parseSkipped.length }} skipped</p>
+      <p v-if="overLimit" class="error" role="alert">
+        {{ parsedRows.length.toLocaleString("en-US") }} items exceed the {{ limitLabel }}-item limit.
+        Split the CSV into smaller batches and parse again.
+      </p>
+      <p v-else class="muted" role="status">{{ parsedRows.length }} ready · {{ parseSkipped.length }} skipped</p>
       <template v-if="parsedRows.length">
       <div class="table-wrap">
       <table class="table">
@@ -63,7 +67,7 @@
       </div>
       <p v-if="parsedRows.length > 200" class="muted">Showing first 200 rows in preview.</p>
       <div class="form-actions">
-        <button type="button" class="button-primary" :disabled="isImporting" @click="runImport">
+        <button type="button" class="button-primary" :disabled="isImporting || overLimit" @click="runImport">
           {{ isImporting ? "Importing..." : "Step 3: Import rows" }}
         </button>
       </div>
@@ -74,8 +78,8 @@
     <div class="card admin-section-card" v-if="featureEnabled && parseSkipped.length">
       <div class="admin-section-header">
         <div>
-          <h2>Parse Skipped Rows</h2>
-          <p class="admin-section-copy">Rows missing required data are listed here for review.</p>
+          <h2>Skipped during preview ({{ parseSkipped.length }})</h2>
+          <p class="admin-section-copy">The preview keeps the first valid row for each barcode and ignores differences in capitalization.</p>
         </div>
       </div>
       <ul>
@@ -122,8 +126,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
+import { BARCODE_PATTERN, optionalText, requireText, ValidationError } from "../../../../supabase/functions/_shared/validation";
 import itemImportTemplate from "../../../assets/item-import-template.csv?raw";
 import { bulkImportItem, fetchWorkspaceSettings } from "../../../services/adminOpsService";
 import { toUserFacingErrorMessage } from "../../../services/appErrors";
@@ -143,6 +148,9 @@ type ImportRow = {
 
 const rawInput = ref("");
 const parsedRows = ref<ImportRow[]>([]);
+const importLimit = 1_000;
+const limitLabel = importLimit.toLocaleString("en-US");
+const overLimit = computed(() => parsedRows.value.length > importLimit);
 const parseSkipped = ref<Array<{ barcode: string; reason: string }>>([]);
 const isImporting = ref(false);
 const error = ref("");
@@ -275,6 +283,7 @@ const parseRows = () => {
 
   const parsed: ImportRow[] = [];
   const skipped: Array<{ barcode: string; reason: string }> = [];
+  const seenBarcodes = new Set<string>();
 
   const firstRow = rows[0] ?? [];
   const hasHeader =
@@ -290,12 +299,25 @@ const parseRows = () => {
       skipped.push({ barcode: barcode || "(blank)", reason: "Missing name or barcode." });
       continue;
     }
-    parsed.push({
-      name,
-      barcode,
-      serial_number: row[2]?.trim() || undefined,
-      notes: row.slice(3).join(",").trim() || undefined,
-    });
+    // Match admin-ops: an invalid first row must not hide a later valid item.
+    try {
+      const item = {
+        name: requireText(name, { maxLen: 120 }),
+        barcode: requireText(barcode, { maxLen: 64, pattern: BARCODE_PATTERN }),
+        serial_number: optionalText(row[2], { maxLen: 64 }) || undefined,
+        notes: optionalText(row.slice(3).join(","), { maxLen: 500 }) || undefined,
+      };
+      const key = item.barcode.toLowerCase();
+      if (seenBarcodes.has(key)) {
+        skipped.push({ barcode, reason: "Duplicate barcode in import." });
+        continue;
+      }
+      seenBarcodes.add(key);
+      parsed.push(item);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      skipped.push({ barcode, reason: "Check field lengths and unsupported characters." });
+    }
   }
 
   parsedRows.value = parsed;
@@ -307,6 +329,7 @@ const parseRows = () => {
 };
 
 const runImport = async () => {
+  if (isImporting.value || overLimit.value) return;
   if (!parsedRows.value.length) {
     error.value = "Parse rows first.";
     return;

@@ -1,11 +1,34 @@
 // Only the hosted setup phase fetches dependencies. The runner is cache-only.
 import { execFileSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { images } from './database.mjs';
 import { names } from './handlers.mjs';
 
-const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
-for (const image of Object.values(images)) run('docker', ['pull', image]);
-if (process.argv[2] !== 'database') {
+// Public ECR can throttle the manifest request or a later layer download.
+// Retry only that image. Never restart a suite that may have already written data.
+export async function pullImage(image, exec = execFileSync, wait = delay) {
+  const backoff = [15_000, 30_000, 60_000];
+  for (let attempt = 0; ; attempt++) {
+    console.log('Pulling', image);
+    try {
+      exec('docker', ['pull', '--quiet', image], { encoding: 'utf8', stdio: 'pipe' });
+      return;
+    } catch (error) {
+      const output = [error.stderr, error.stdout].join('\n');
+      const throttled = /toomanyrequests|too many requests|\b429\b|(?:rate|data limit) exceeded/i.test(output);
+      if (error.signal || !throttled || attempt >= backoff.length) throw error;
+      const ms = backoff[attempt] + Math.floor(Math.random() * 5_000);
+      console.warn(`Registry throttled ${image}. Retrying in ${Math.ceil(ms / 1000)}s.`);
+      await wait(ms);
+    }
+  }
+}
+
+if (import.meta.main) {
+  for (const image of Object.values(images)) await pullImage(image);
+  if (process.argv[2] === 'database') process.exit(0);
+
+  const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
   run('npm', ['ci', '--ignore-scripts', '--prefix', 'cloudflare/edge-proxy']);
   run('node_modules/.bin/playwright', ['install', '--with-deps', '--only-shell', 'chromium']);
   // Match the child process's default Deno cache location.

@@ -4,11 +4,51 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { load } from 'js-yaml';
 import { changedFiles, selectSuites } from '../../scripts/integration/scope.mjs';
+import { pullImage } from '../../scripts/integration/prepare-ci.mjs';
 import { assertionDiff, ciReport } from '../../scripts/integration/report.mjs';
 
 const both = { smoke: true, database: true };
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
+
+test('registry throttling retries only the requested image with increasing delays', async () => {
+  const image = 'public.ecr.aws/supabase/gotrue:v2.197.0';
+  const failures = [
+    { stderr: 'toomanyrequests: Rate exceeded' },
+    { stdout: 'Error response from daemon: toomanyrequests: Data limit exceeded' },
+    { stderr: '429 Too Many Requests' },
+  ];
+  const waits = [];
+  let calls = 0;
+  await pullImage(image, (command, args) => {
+    assert.equal(command, 'docker');
+    assert.deepEqual(args, ['pull', '--quiet', image]);
+    const failure = failures[calls++];
+    if (failure) throw Object.assign(new Error('docker pull failed'), failure);
+  }, ms => waits.push(ms));
+  assert.equal(calls, 4);
+  assert.equal(waits.length, 3);
+  for (const [i, base] of [15_000, 30_000, 60_000].entries()) {
+    assert.ok(waits[i] >= base && waits[i] < base + 5_000);
+  }
+});
+
+test('image pull failures stay fatal after the retry limit or immediately for other errors', async () => {
+  for (const [details, attempts] of [
+    [{ stderr: 'toomanyrequests: Rate exceeded' }, 4],
+    [{ stderr: 'manifest unknown' }, 1],
+    [{ stderr: 'unauthorized' }, 1],
+    [{ stderr: '429 Too Many Requests', signal: 'SIGTERM' }, 1],
+  ]) {
+    const failure = Object.assign(new Error('docker pull failed'), details);
+    let calls = 0;
+    await assert.rejects(pullImage('test-image', () => {
+      calls++;
+      throw failure;
+    }, async () => {}), error => error === failure);
+    assert.equal(calls, attempts);
+  }
+});
 
 test('integration scope includes browser, auth, workers, locks, schema and the harness', () => {
   for (const path of [
@@ -73,6 +113,7 @@ test('nightly and manual suites run behind preflight with isolated runners and s
   assert.deepEqual(job.strategy.matrix.offline, ['per-item', 'batch']);
   assert.equal(job.steps.at(-1).with.offline, '${{ matrix.offline }}');
   assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(job.strategy['max-parallel'], 2);
   assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
   const pilot = yaml('workflows/ci-validation.yml').jobs['checkout-integration'];
   const smoke = pilot.steps.find(s => s.id === 'smoke');

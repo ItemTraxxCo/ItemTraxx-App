@@ -1,7 +1,7 @@
 import { offlineBatches } from "./batch.ts";
 import { checkoutBatchEnabled } from "../_shared/checkoutBatch.ts";
 import { serve } from "../_shared/serve.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.120.1";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { validateAccountDeviceSession } from "../_shared/accountSessions.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.1";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
 export type EmailDeliveryStatus = "queued" | "sent" | "failed";
 

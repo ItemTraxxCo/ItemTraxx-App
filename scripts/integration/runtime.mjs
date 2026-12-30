@@ -204,7 +204,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
       BETTER_AUTH_URL: edge, BETTER_AUTH_TRUSTED_ORIGINS: app, BETTER_AUTH_SECRET: secret(),
       BETTER_AUTH_PASSKEY_RP_ID: host, BETTER_AUTH_PASSKEY_ORIGIN: app,
       BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(db.privateJwk),
-      BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify(db.publicJwk),
+      BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ keys: [db.publicJwk] }),
     },
     ratelimits: Object.fromEntries(Object.entries({
       PUBLIC_AUTH: 30, PUBLIC_STATUS: 60, PUBLIC_SUBMISSION: 6, SESSION_EXCHANGE: 120, SESSION_REFRESH: 60,

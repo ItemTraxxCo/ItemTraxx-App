@@ -101,15 +101,23 @@ async function verifyJitTicketToken(token, workspaceId, requiredScope, env, veri
   } catch {
     return false;
   }
-  if (!object(header) || !object(claims) || header.typ !== 'itx-jit+jwt' || header.alg !== 'ES256') return false;
+  if (!object(header) || !object(claims) || header.typ !== 'itx-jit+jwt') return false;
+  const legacy = header.alg === 'ES256';
+  if (!legacy && header.alg !== 'ES384') return false;
+  const namedCurve = legacy ? 'P-256' : 'P-384';
+  const hash = legacy ? 'SHA-256' : 'SHA-384';
   const signingInput = encoder.encode(`${parts[0]}.${parts[1]}`);
-  if (typeof env.ITX_JIT_TICKET_PUBLIC_JWK !== 'string' || !env.ITX_JIT_TICKET_PUBLIC_JWK.trim()) return false;
   try {
-    const parsed = JSON.parse(env.ITX_JIT_TICKET_PUBLIC_JWK);
-    if (!object(parsed) || parsed.kty !== 'EC' || parsed.crv !== 'P-256') return false;
-    const { d: _privatePart, ...publicOnly } = parsed;
-    const key = await crypto.subtle.importKey('jwk', publicOnly, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, signingInput)) return false;
+    const raw = legacy && env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK?.trim()
+      ? env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK : env.ITX_JIT_TICKET_PUBLIC_JWK;
+    const jwk = JSON.parse(raw);
+    if (!object(jwk) || jwk.kty !== 'EC' || jwk.crv !== namedCurve || jwk.d !== undefined ||
+        (jwk.alg !== undefined && jwk.alg !== header.alg) ||
+        (jwk.kid !== undefined && (typeof jwk.kid !== 'string' || !jwk.kid.trim()))) return false;
+    // Pre-rollover ES256 tickets never carried a kid.
+    if (!(legacy && header.kid === undefined) && header.kid !== jwk.kid) return false;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash }, key, signature, signingInput)) return false;
   } catch {
     return false;
   }

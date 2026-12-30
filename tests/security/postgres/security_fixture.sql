@@ -17,8 +17,17 @@ insert into better_auth.organization (id, name, slug, "createdAt") values
 insert into public.workspaces (
   id, name, slug, status, better_auth_organization_id
 ) values
-  ('10000000-0000-4000-8000-000000000001', 'Security Tenant A', 'itx-security-tenant-a', 'active', 'itx-security-org-a'),
-  ('10000000-0000-4000-8000-000000000002', 'Security Tenant B', 'itx-security-tenant-b', 'active', 'itx-security-org-b');
+  ('10000000-0000-4000-8000-000000000001', 'Security Tenant A', 'itx-security-tenant-a', 'suspended', 'itx-security-org-a'),
+  ('10000000-0000-4000-8000-000000000002', 'Security Tenant B', 'itx-security-tenant-b', 'suspended', 'itx-security-org-b');
+
+-- The current schema accepts borrower envelopes only in encrypted workspaces.
+insert into public.sgw_workspace_key_lifecycle(workspace_id, state) values
+  ('10000000-0000-4000-8000-000000000001','active'),
+  ('10000000-0000-4000-8000-000000000002','active');
+select public.initialize_empty_workspace_borrower_encryption('10000000-0000-4000-8000-000000000001');
+select public.initialize_empty_workspace_borrower_encryption('10000000-0000-4000-8000-000000000002');
+update public.workspaces set status = 'active' where id in
+  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
 
 insert into public.profiles (
   id, workspace_id, role, auth_email, better_auth_user_id, is_active
@@ -74,11 +83,12 @@ insert into public.items (
   ('30000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Tenant A Fixture Item', 'available', 'ITX-SEC-A-ITEM', 'all'),
   ('30000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'Tenant B Secret Item', 'available', 'ITX-SEC-B-ITEM-SECRET', 'all');
 
+-- Synthetic envelope markers let RLS tests check visibility without real keys.
 insert into public.borrowers (
-  id, workspace_id, username, borrower_id, access_mode
+  id, workspace_id, encrypted_data, nonce, auth_tag, key_version, borrower_id_hash, access_mode
 ) values
-  ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Tenant A Fixture Borrower', 'ITX-A-BORROWER', 'all'),
-  ('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'Tenant B Secret Borrower', 'ITX-B-BORROWER-SECRET', 'all');
+  ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'ciphertext-a', 'nonce', 'tag', 1, repeat('a', 64), 'all'),
+  ('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'ciphertext-b', 'nonce', 'tag', 1, repeat('b', 64), 'all');
 
 insert into public.item_logs (
   id, workspace_id, item_id, checked_out_by, action_type, performed_by

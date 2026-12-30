@@ -29,7 +29,7 @@ begin
 
   select count(*) into visible from public.borrowers
   where id = '40000000-0000-4000-8000-000000000002'
-     or borrower_id = 'ITX-B-BORROWER-SECRET';
+     or borrower_id_hash = repeat('b', 64);
   if visible <> 0 then raise exception 'Tenant B borrower record leaked by raw UUID'; end if;
 
   select count(*) into visible from public.item_logs
@@ -145,11 +145,11 @@ begin
   end;
 
   begin
-    insert into public.borrowers(workspace_id, username, borrower_id, access_mode)
+    insert into public.borrowers(workspace_id, encrypted_data, nonce, auth_tag, key_version, borrower_id_hash, access_mode)
     values (
       '10000000-0000-4000-8000-000000000002',
       'forged cross-tenant borrower',
-      'ITX-FORGED-B-BORROWER',
+      'nonce', 'tag', 1, repeat('c', 64),
       'all'
     );
     get diagnostics affected = row_count;
@@ -158,7 +158,7 @@ begin
     null;
   end;
   begin
-    update public.borrowers set username = 'tampered by Tenant A'
+    update public.borrowers set encrypted_data = 'tampered by Tenant A'
     where id = '40000000-0000-4000-8000-000000000002';
     get diagnostics affected = row_count;
     if affected <> 0 then raise exception 'cross-tenant borrower UPDATE unexpectedly succeeded'; end if;
@@ -393,11 +393,11 @@ begin
   end;
 
   begin
-    insert into public.borrowers(workspace_id, username, borrower_id, access_mode)
+    insert into public.borrowers(workspace_id, encrypted_data, nonce, auth_tag, key_version, borrower_id_hash, access_mode)
     values (
       '10000000-0000-4000-8000-000000000002',
       'member forged cross-tenant borrower',
-      'ITX-MEMBER-FORGED-B-BORROWER',
+      'nonce', 'tag', 1, repeat('d', 64),
       'all'
     );
     get diagnostics affected = row_count;
@@ -406,7 +406,7 @@ begin
     null;
   end;
   begin
-    update public.borrowers set username = 'member tamper'
+    update public.borrowers set encrypted_data = 'member tamper'
     where id = '40000000-0000-4000-8000-000000000002';
     get diagnostics affected = row_count;
     if affected <> 0 then raise exception 'Tenant A member updated Tenant B borrower data'; end if;
@@ -568,7 +568,7 @@ begin
   if not exists (
     select 1 from public.borrowers
     where id = '40000000-0000-4000-8000-000000000002'
-      and username = 'Tenant B Secret Borrower'
+      and encrypted_data = 'ciphertext-b'
       and workspace_id = '10000000-0000-4000-8000-000000000002'
   ) then raise exception 'Tenant B borrower changed during IDOR attempts'; end if;
   if not exists (select 1 from public.item_status_history where id = '55000000-0000-4000-8000-000000000001' and note = 'Tenant B status history secret') then
@@ -582,7 +582,7 @@ begin
   end if;
   if exists (
     select 1 from public.borrowers
-    where borrower_id in ('ITX-FORGED-B-BORROWER', 'ITX-MEMBER-FORGED-B-BORROWER')
+    where borrower_id_hash in (repeat('c', 64), repeat('d', 64))
   ) then raise exception 'rejected cross-tenant borrower payload inserted a row'; end if;
   if exists (select 1 from public.item_logs where action_type in ('forged_cross_tenant_checkout', 'member_forged_log')) then
     raise exception 'rejected cross-tenant item log payload inserted a row';
@@ -689,7 +689,7 @@ begin
   get diagnostics affected = row_count;
   if affected <> 0 then raise exception '%: RLS allowed direct item DELETE of % row(s)', label, affected; end if;
 
-  update public.borrowers set username = 'rls layer mixed update'
+  update public.borrowers set encrypted_data = 'rls layer mixed update'
   where id in (
     '40000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000002'
@@ -730,8 +730,8 @@ begin
 
   rejected := false;
   begin
-    insert into public.borrowers(workspace_id, username, borrower_id, access_mode)
-    values ('10000000-0000-4000-8000-000000000002', 'rls layer borrower', 'ITX-RLS-B-BORROWER', 'all');
+    insert into public.borrowers(workspace_id, encrypted_data, nonce, auth_tag, key_version, borrower_id_hash, access_mode)
+    values ('10000000-0000-4000-8000-000000000002', 'rls layer borrower', 'nonce', 'tag', 1, repeat('e', 64), 'all');
   exception when insufficient_privilege then
     rejected := true;
   end;
@@ -788,7 +788,7 @@ begin
   if exists (
     select 1 from public.items where barcode in ('ITX-RLS-BATCH-A', 'ITX-RLS-BATCH-B')
   ) or exists (
-    select 1 from public.borrowers where borrower_id = 'ITX-RLS-B-BORROWER'
+    select 1 from public.borrowers where borrower_id_hash = repeat('e', 64)
   ) or exists (
     select 1 from public.item_status_history where note = 'rls layer forged status'
   ) then raise exception 'layer 2: an RLS-rejected INSERT persisted a row'; end if;

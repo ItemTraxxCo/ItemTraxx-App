@@ -40,15 +40,15 @@ Deno.test("Security: unauthenticated privileged RPC requests return HTTP 401", a
 // resolution rejecting the credential rather than from missing configuration
 // (getBetterAuth throws without these values and the proxy maps that to 401).
 const configuredBetterAuthEnv = async () => {
-  const { privateKey } = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 3072, hash: "SHA-256", publicExponent: new Uint8Array([1, 0, 1]) },
     true,
     ["sign", "verify"],
   );
   const privateJwk = {
     ...await crypto.subtle.exportKey("jwk", privateKey),
     kid: "itx-security-boundary-test",
-    alg: "ES256",
+    alg: "RS256",
   };
   return {
     SUPABASE_URL: "https://example.supabase.co",
@@ -60,6 +60,10 @@ const configuredBetterAuthEnv = async () => {
     BETTER_AUTH_JWT_ISSUER: "https://edge.itemtraxx.com",
     BETTER_AUTH_JWT_AUDIENCE: "authenticated",
     BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(privateJwk),
+    BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({
+      ...await crypto.subtle.exportKey("jwk", publicKey),
+      kid: privateJwk.kid,
+    }),
     BETTER_AUTH_PASSKEY_RP_ID: "itemtraxx.com",
     BETTER_AUTH_PASSKEY_ORIGIN: "https://itemtraxx.com",
   };
@@ -157,5 +161,69 @@ Deno.test("Security: removed legacy session endpoints return indistinguishable H
     );
 
     await assertJsonError(response, 404, "Not found");
+  }
+});
+
+Deno.test("Better Auth signs with the configured key and publishes only public rollover fields", async () => {
+  const env = await configuredBetterAuthEnv();
+  const rsa = JSON.parse(env.BETTER_AUTH_JWT_PUBLIC_JWK);
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  );
+  const ec = { ...await crypto.subtle.exportKey("jwk", pair.publicKey), kid: "old" };
+  const oldPrivate = { ...await crypto.subtle.exportKey("jwk", pair.privateKey), kid: ec.kid };
+  const dual = {
+    ...env,
+    BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({
+      keys: [{ ...ec, d: "excluded" }, { ...rsa, d: "excluded", p: "excluded", extra: "excluded" }],
+    }),
+  };
+  const response = await worker.fetch(
+    new Request(env.BETTER_AUTH_URL + "/api/auth/.well-known/jwks.json"),
+    dual, executionContext,
+  );
+  if (!response.ok) throw new Error("JWKS route unavailable");
+  const { keys } = await response.json();
+  if (keys.length !== 2 || keys[0].alg !== "ES256" || keys[1].alg !== "RS256" ||
+    Object.keys(keys[0]).sort().join() !== "alg,crv,kid,kty,use,x,y" ||
+    Object.keys(keys[1]).sort().join() !== "alg,e,kid,kty,n,use") {
+    throw new Error("Invalid public projection");
+  }
+
+  const getAuth = (config: typeof env) => getBetterAuth(config as Parameters<typeof getBetterAuth>[0]);
+  for (const [privateRaw, key] of [
+    [JSON.stringify(oldPrivate), keys[0]],
+    [env.BETTER_AUTH_JWT_PRIVATE_JWK, keys[1]],
+    [JSON.stringify(oldPrivate), keys[0]],
+  ]) {
+    const auth = getAuth({ ...dual, BETTER_AUTH_JWT_PRIVATE_JWK: privateRaw });
+    const { token } = await auth.api.signJWT({ body: { payload: { sub: "rollover" } } });
+    const [header, body, signature] = token.split(".");
+    const bytes = (part: string) => Uint8Array.from(
+      atob(part.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0),
+    );
+    const parsed = JSON.parse(new TextDecoder().decode(bytes(header)));
+    if (parsed.alg !== key.alg || parsed.kid !== key.kid || parsed.typ !== "JWT") {
+      throw new Error("Signer does not match published key");
+    }
+    const algorithm = key.alg === "RS256"
+      ? { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
+      : { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const pub = await crypto.subtle.importKey("jwk", key, algorithm, false, ["verify"]);
+    if (!await crypto.subtle.verify(algorithm, pub, bytes(signature), new TextEncoder().encode(header + "." + body))) {
+      throw new Error("Invalid Better Auth signature");
+    }
+  }
+  for (const invalid of [
+    { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ keys: [rsa, rsa] }) },
+    { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify(ec) },
+    ...["none", "HS256", "ES256", "RS384"].map(alg => ({
+      ...env,
+      BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify({ ...JSON.parse(env.BETTER_AUTH_JWT_PRIVATE_JWK), alg }),
+    })),
+  ]) {
+    let rejected = false;
+    try { getAuth(invalid); } catch { rejected = true; }
+    if (!rejected) throw new Error("Invalid signer configuration accepted");
   }
 });

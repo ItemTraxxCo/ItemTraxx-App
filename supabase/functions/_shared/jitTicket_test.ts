@@ -1,5 +1,6 @@
 import {
   JIT_TICKET_HEADER,
+  type JitVerificationConfig,
   requireValidJitTicket,
   signJitTicket,
   verifyJitTicketSignature,
@@ -9,9 +10,9 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-const generateEs256KeyPair = async () => {
+const generateTicketKeyPair = async (namedCurve = "P-384") => {
   const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
+    { name: "ECDSA", namedCurve },
     true,
     ["sign", "verify"],
   );
@@ -27,7 +28,7 @@ const TICKET_ID = "30000000-0000-4000-8000-000000000001";
 const TOKEN_JTI = "40000000-0000-4000-8000-000000000001";
 
 Deno.test("JIT verifier enforces the 30 second issuer lead and strict expiry", async () => {
-  const { privateJwk, publicJwk } = await generateEs256KeyPair();
+  const { privateJwk, publicJwk } = await generateTicketKeyPair();
   const iat = 1_700_000_000;
   const exp = iat + 900;
   const token = await signJitTicket({ jti: TOKEN_JTI, tid: TICKET_ID, sub: ADMIN_ID,
@@ -43,8 +44,8 @@ Deno.test("JIT verifier enforces the 30 second issuer lead and strict expiry", a
   assert(!expired.ok && expired.reason === "expired", "expiry must be strict");
 });
 
-Deno.test("ES256 signed JIT ticket verifies before expiry and rejects at T and T+1s", async () => {
-  const { privateJwk, publicJwk } = await generateEs256KeyPair();
+Deno.test("ES384 signed JIT ticket verifies before expiry and rejects at T and T+1s", async () => {
+  const { privateJwk, publicJwk } = await generateTicketKeyPair();
   const iat = 1_700_000_000;
   const exp = iat + 900;
   const token = await signJitTicket(
@@ -73,7 +74,7 @@ Deno.test("ES256 signed JIT ticket verifies before expiry and rejects at T and T
 });
 
 Deno.test("tampered JIT ticket signature is rejected", async () => {
-  const { privateJwk, publicJwk } = await generateEs256KeyPair();
+  const { privateJwk, publicJwk } = await generateTicketKeyPair();
   const iat = 1_700_000_000;
   const exp = iat + 900;
   const token = await signJitTicket(
@@ -115,7 +116,7 @@ Deno.test("tampered JIT ticket signature is rejected", async () => {
 });
 
 Deno.test("requireValidJitTicket enforces scope, workspace isolation, and DB revocation", async () => {
-  const { privateJwk, publicJwk } = await generateEs256KeyPair();
+  const { privateJwk, publicJwk } = await generateTicketKeyPair();
   const iat = 1_700_000_000;
   const exp = iat + 900;
   const token = await signJitTicket(
@@ -184,6 +185,13 @@ Deno.test("requireValidJitTicket enforces scope, workspace isolation, and DB rev
     "read_only ticket must be blocked for break_glass mutations",
   );
 
+  const wrongActor = await requireValidJitTicket({
+    req: makeReq(), adminClient, actorId: crypto.randomUUID(), workspaceId: WORKSPACE_A,
+    requiredScope: "read_only", action: "list", verificationConfig: { publicJwk },
+    nowMs: (iat + 5) * 1000,
+  });
+  assert(!wrongActor.ok && wrongActor.reason === "actor_mismatch", "wrong actor must fail");
+
   // Wrong workspace -> 403
   const wrongWorkspace = await requireValidJitTicket({
     req: makeReq(true),
@@ -231,5 +239,41 @@ Deno.test("requireValidJitTicket enforces scope, workspace isolation, and DB rev
       revoked.reason === "revoked_or_expired",
     "revoked ticket must fail immediately before TTL",
   );
-  assert(deniedEvents.length === 4, `expected 4 denied audit entries, got ${deniedEvents.length}`);
+  assert(deniedEvents.length === 5, `expected 5 denied audit entries, got ${deniedEvents.length}`);
 });
+
+Deno.test("JIT rollover binds each algorithm to its own curve and retires legacy tickets", async () => {
+  const old = await generateTicketKeyPair("P-256");
+  const next = await generateTicketKeyPair();
+  const tagged = (raw: string, kid: string) => JSON.stringify({ ...JSON.parse(raw), kid });
+  const current = { publicJwk: tagged(next.publicJwk, "current") };
+  const both = { ...current, previousPublicJwk: tagged(old.publicJwk, "previous") };
+  const iat = 1_700_000_000;
+  const claims = {
+    jti: TOKEN_JTI, tid: TICKET_ID, sub: ADMIN_ID, ws: WORKSPACE_A,
+    scope: "read_only" as const, rsn: "SUP-102", iat, exp: iat + 900,
+  };
+  const first = await signJitTicket(claims, old);
+  const second = await signJitTicket(claims, { privateJwk: tagged(next.privateJwk, "current") });
+  const valid = async (token: string, config: JitVerificationConfig = both) =>
+    (await verifyJitTicketSignature(token, config, iat * 1000)).ok;
+  assert(await valid(first) && await valid(second), "overlap must accept both");
+  assert(!await valid(first, current) && await valid(second, current), "old key must retire");
+  assert(!await valid(second, old), "wrong curve");
+  assert(!await valid(await signJitTicket(claims, { privateJwk: tagged(next.privateJwk, "wrong") })),
+    "wrong kid");
+  assert(!await valid(await signJitTicket({ ...claims, exp: iat + 3601 }, next), next), "excess TTL");
+  const [, payload, signature] = second.split(".");
+  for (const alg of ["none", "HS256", "ES256", "ES512"]) {
+    const header = toBase64UrlForTest({ alg, typ: "itx-jit+jwt", kid: "current" });
+    assert(!await valid(`${header}.${payload}.${signature}`), "wrong algorithm");
+  }
+  const bad = JSON.stringify({ ...JSON.parse(next.privateJwk), alg: "ES256" });
+  let rejected = false;
+  try { await signJitTicket(claims, { privateJwk: bad }); } catch { rejected = true; }
+  assert(rejected, "signer must reject conflicting alg and curve");
+});
+
+function toBase64UrlForTest(value: unknown) {
+  return btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}

@@ -24,10 +24,19 @@ export const verifyExternalAuthClaims = async (authorization: string) => {
       cachedJwks = createRemoteJWKSet(new URL(jwksUrl));
       cachedJwksUrl = jwksUrl;
     }
-    const { payload } = await jwtVerify(token, cachedJwks, {
+    const jwks = cachedJwks;
+    const { payload } = await jwtVerify(token, async (header, jws) => {
+      // JOSE otherwise allows kid-less tokens and JWKs without alg.
+      if (typeof header.kid !== "string" || !header.kid.trim()) throw new Error("Missing kid");
+      const key = await jwks(header, jws);
+      const matches = jwks.jwks()?.keys.filter(candidate => candidate.kid === header.kid);
+      if (matches?.length !== 1 || matches[0].alg !== header.alg) throw new Error("Invalid key binding");
+      return key;
+    }, {
       issuer,
       audience,
-      algorithms: ["ES256"],
+      algorithms: ["RS256", "ES256"],
+      requiredClaims: ["exp"],
     });
     return typeof payload.sub === "string" ? payload : null;
   } catch {

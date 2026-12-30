@@ -112,9 +112,9 @@ export async function startDatabase(id, report, signal) {
     catch (error) { throw new Error(file + ': ' + error.message); }
     report.assertions.push(file);
   }
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = key => ({ ...key.export({ format: 'jwk' }), kid: id, alg: 'ES256', use: 'sig' });
-  const token = role => new SignJWT({ role }).setProtectedHeader({ alg: 'ES256', kid: id })
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const jwk = key => ({ ...key.export({ format: 'jwk' }), kid: id, alg: 'RS256', use: 'sig' });
+  const token = role => new SignJWT({ role }).setProtectedHeader({ alg: 'RS256', kid: id })
     .setIssuedAt().setExpirationTime('1h').sign(privateKey);
   const service = await token('service_role');
   const anon = await token('anon');

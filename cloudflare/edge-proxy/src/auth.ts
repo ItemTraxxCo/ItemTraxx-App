@@ -5,7 +5,7 @@ import { admin, captcha, jwt, organization, twoFactor } from "better-auth/plugin
 import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
 import { dash, sentinel } from "@better-auth/infra";
-import { importJWK, SignJWT, type JWK, type JWTPayload } from "jose";
+import { publicJwks, supabaseJwtSigner } from "./auth/jwtKeys.ts";
 import {
   globalAccess,
   globalRoles,
@@ -68,27 +68,6 @@ type BetterAuthEnv = Env & {
   ITX_EMAIL_NOREPLY?: string;
   ITX_EMAIL_FROM?: string;
   ITX_INTERNAL_AUTH_SECRET?: string;
-};
-
-const parseJwk = (value: string, label: string): JWK => {
-  try {
-    return JSON.parse(value) as JWK;
-  } catch {
-    throw new Error(`${label} is not valid JSON`);
-  }
-};
-
-const signSupabaseJwt = async (
-  env: BetterAuthEnv,
-  payload: JWTPayload,
-  header: { typ?: string; cty?: string } = {},
-) => {
-  const jwk = parseJwk(env.BETTER_AUTH_JWT_PRIVATE_JWK, "BETTER_AUTH_JWT_PRIVATE_JWK");
-  if (!jwk.kid) throw new Error("BETTER_AUTH_JWT_PRIVATE_JWK must include kid");
-  const key = await importJWK(jwk, "ES256");
-  return new SignJWT(payload)
-    .setProtectedHeader({ ...header, alg: "ES256", kid: jwk.kid, typ: header.typ ?? "JWT" })
-    .sign(key);
 };
 
 let cachedKey = "";
@@ -590,14 +569,10 @@ export const getBetterAuth = (rawEnv: Env) => {
   const supabaseUrl = env.SUPABASE_URL?.trim();
   if (!serviceRoleKey || !supabaseUrl) throw new Error("Better Auth Data API configuration is missing");
   const turnstile = getTurnstileConfig(env);
-  const signingKeyId = parseJwk(
-    env.BETTER_AUTH_JWT_PRIVATE_JWK,
-    "BETTER_AUTH_JWT_PRIVATE_JWK",
-  ).kid;
-  if (!signingKeyId) throw new Error("BETTER_AUTH_JWT_PRIVATE_JWK must include kid");
-  const cacheKey = `${supabaseUrl}|${serviceRoleKey.slice(-8)}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}|${JSON.stringify(turnstile)}`;
+  const cacheKey = `${supabaseUrl}|${serviceRoleKey.slice(-8)}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_AUDIENCE}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}|${env.BETTER_AUTH_JWT_PUBLIC_JWK}|${JSON.stringify(turnstile)}`;
   if (cachedAuth && cachedKey === cacheKey) return cachedAuth;
 
+  const signer = supabaseJwtSigner(env.BETTER_AUTH_JWT_PRIVATE_JWK, env.BETTER_AUTH_JWT_PUBLIC_JWK);
   const dataClient = createBetterAuthDataClient(supabaseUrl, serviceRoleKey);
   cachedDataClient = dataClient;
   const configuredUrl = new URL(env.BETTER_AUTH_URL);
@@ -974,7 +949,7 @@ export const getBetterAuth = (rawEnv: Env) => {
       jwt({
         jwks: {
           remoteUrl: `${env.BETTER_AUTH_URL}/api/auth/.well-known/jwks.json`,
-          keyPairConfig: { alg: "ES256" },
+          keyPairConfig: { alg: signer.alg },
         },
         jwt: {
           issuer: env.BETTER_AUTH_JWT_ISSUER,
@@ -995,7 +970,7 @@ export const getBetterAuth = (rawEnv: Env) => {
             if (!profileId) throw new Error("Better Auth user is not linked to an active ItemTraxx profile");
             return profileId;
           },
-          sign: (payload, header) => signSupabaseJwt(env, payload, header),
+          sign: signer.sign,
         },
       }),
       ...(turnstile ? [captcha({
@@ -1677,8 +1652,7 @@ export const handleBetterAuthRequest = async (request: Request, rawEnv: Env) => 
     );
   }
   if (url.pathname === "/api/auth/.well-known/jwks.json") {
-    const publicJwk = parseJwk(env.BETTER_AUTH_JWT_PUBLIC_JWK, "BETTER_AUTH_JWT_PUBLIC_JWK");
-    return Response.json({ keys: [{ ...publicJwk, use: "sig", alg: "ES256" }] });
+    return Response.json(publicJwks(env.BETTER_AUTH_JWT_PUBLIC_JWK));
   }
   // Keep Better Auth's generic reset response for public requests so an email
   // delivery failure cannot be used to enumerate registered accounts. The

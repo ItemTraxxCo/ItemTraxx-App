@@ -1,12 +1,13 @@
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { exportJWK, generateKeyPair, SignJWT } from "npm:jose@6.1.3";
 import {
   getExternalAuthUser,
   verifyExternalAuthClaims,
 } from "../../../supabase/functions/_shared/externalAuth.ts";
 
-const assert = (condition: unknown, message: string): asserts condition => {
+function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
-};
+}
 
 const encodeBase64Url = (value: string) =>
   btoa(value).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -26,12 +27,12 @@ Deno.test("Better Auth rejects forged claim edits and resolves identity through 
   const subjectA = "11000000-0000-4000-8000-000000000002";
   const subjectB = "11000000-0000-4000-8000-000000000003";
   const kid = "itx-security-jwks-test";
-  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const { publicKey, privateKey } = await generateKeyPair("RS256", { modulusLength: 3072 });
   const originalFetch = globalThis.fetch;
   const publicJwk = {
     ...await exportJWK(publicKey),
     kid,
-    alg: "ES256",
+    alg: "RS256",
     use: "sig",
   };
   const jwksUrl = "https://better-auth.security-test.invalid/jwks.json";
@@ -66,7 +67,7 @@ Deno.test("Better Auth rejects forged claim edits and resolves identity through 
       app_metadata: { role: "super_admin" },
       session_id: "itx-security-session-forged-claims",
     })
-      .setProtectedHeader({ alg: "ES256", kid })
+      .setProtectedHeader({ alg: "RS256", kid })
       .setIssuer(input.tokenIssuer ?? issuer)
       .setAudience(input.tokenAudience ?? audience)
       .setSubject(input.subject ?? subjectA)
@@ -205,5 +206,73 @@ Deno.test("Better Auth rejects forged claim edits and resolves identity through 
     restoreEnv("BETTER_AUTH_JWKS_URL", oldJwksUrl);
     restoreEnv("BETTER_AUTH_JWT_ISSUER", oldIssuer);
     restoreEnv("BETTER_AUTH_JWT_AUDIENCE", oldAudience);
+  }
+});
+
+Deno.test("JWT rollover binds kid and alg, including the super-ops getClaims path", async () => {
+  const issuer = "https://rollover.invalid";
+  const audience = "authenticated";
+  const jwksUrl = issuer + "/auth/v1/.well-known/jwks.json";
+  const env = {
+    BETTER_AUTH_JWKS_URL: jwksUrl,
+    BETTER_AUTH_JWT_ISSUER: issuer,
+    BETTER_AUTH_JWT_AUDIENCE: audience,
+  };
+  const saved = Object.keys(env).map(name => [name, previousEnv(name)] as const);
+  const originalFetch = globalThis.fetch;
+  const ec = await generateKeyPair("ES256");
+  const rsa = await generateKeyPair("RS256", { modulusLength: 3072 });
+  const old = { ...await exportJWK(ec.publicKey), kid: "old", alg: "ES256", use: "sig" };
+  const next = { ...await exportJWK(rsa.publicKey), kid: "new", alg: "RS256", use: "sig" };
+  const session = crypto.randomUUID();
+  const sign = (alg: string, kid: string | undefined, key: CryptoKey | Uint8Array) =>
+    new SignJWT({ session_id: session }).setIssuer(issuer).setAudience(audience)
+      .setSubject("rollover-user").setExpirationTime("5m").setProtectedHeader({ alg, kid }).sign(key);
+  const first = await sign("ES256", old.kid, ec.privateKey);
+  const second = await sign("RS256", next.kid, rsa.privateKey);
+  let keys = [old, next];
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith(jwksUrl)) throw new Error("Unexpected request in rollover test");
+    return Promise.resolve(Response.json({ keys }));
+  }) as typeof fetch;
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    const client = createClient(issuer, "test-only", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    for (const token of [first, second]) {
+      assert((await verifyExternalAuthClaims(token))?.session_id === session, "dual verification failed");
+      const { data } = await client.auth.getClaims(token);
+      assert(data?.claims.session_id === session, "Supabase getClaims failed");
+    }
+    const [, payload, signature] = second.split(".");
+    const invalid = [
+      await sign("RS256", undefined, rsa.privateKey),
+      await sign("RS256", "unknown", rsa.privateKey),
+      await sign("RS256", old.kid, rsa.privateKey),
+      await sign("ES256", next.kid, ec.privateKey),
+      await sign("RS384", next.kid, (await generateKeyPair("RS384")).privateKey),
+      await sign("HS256", next.kid, crypto.getRandomValues(new Uint8Array(32))),
+      encodeBase64Url(JSON.stringify({ alg: "none", kid: next.kid })) + "." + payload + ".",
+      second.replace(signature, (signature[0] === "A" ? "B" : "A") + signature.slice(1)),
+    ];
+    for (const token of invalid) {
+      assert(await verifyExternalAuthClaims(token) === null, "invalid JWT accepted");
+    }
+    // A new URL forces a fresh resolver, modeling the end of the cache window.
+    keys = [{ ...next, alg: "ES256" }];
+    Deno.env.set("BETTER_AUTH_JWKS_URL", jwksUrl + "?mismatch");
+    assert(await verifyExternalAuthClaims(second) === null, "inconsistent JWK alg accepted");
+    keys = [next, { ...old, kid: next.kid }];
+    Deno.env.set("BETTER_AUTH_JWKS_URL", jwksUrl + "?duplicate");
+    assert(await verifyExternalAuthClaims(second) === null, "duplicate kid accepted");
+    keys = [next];
+    Deno.env.set("BETTER_AUTH_JWKS_URL", jwksUrl + "?retired");
+    assert(await verifyExternalAuthClaims(first) === null, "retired key accepted");
+    assert((await verifyExternalAuthClaims(second))?.session_id === session, "new key lost");
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of saved) restoreEnv(name, value);
   }
 });

@@ -23,6 +23,7 @@ export type JitSigningConfig = {
 
 export type JitVerificationConfig = {
   publicJwk?: string | null;
+  previousPublicJwk?: string | null;
 };
 
 // Permit up to 30 seconds of issuer clock lead. Expiry is always strict.
@@ -53,12 +54,22 @@ const fromBase64Url = (value: string): Uint8Array => {
   return out;
 };
 
-const parseJwk = (raw: string): JsonWebKey => {
-  const parsed = JSON.parse(raw) as JsonWebKey;
-  if (!parsed || typeof parsed !== "object" || parsed.kty !== "EC" || parsed.crv !== "P-256") {
-    throw new Error("JIT JWK must be an EC P-256 key");
+const parseJwk = (raw: string) => {
+  let jwk: JsonWebKey & { kid?: string };
+  try {
+    jwk = JSON.parse(raw);
+  } catch {
+    throw new Error("Invalid JIT JWK");
   }
-  return parsed;
+  // ES256 is retained only for rollover and rollback.
+  const suite = jwk?.crv === "P-384" ? { alg: "ES384", hash: "SHA-384", namedCurve: jwk.crv }
+    : jwk?.crv === "P-256" ? { alg: "ES256", hash: "SHA-256", namedCurve: jwk.crv }
+    : null;
+  if (!suite || jwk.kty !== "EC" || (jwk.alg !== undefined && jwk.alg !== suite.alg) ||
+    (jwk.kid !== undefined && (typeof jwk.kid !== "string" || !jwk.kid.trim()))) {
+    throw new Error("Invalid JIT signing algorithm or key");
+  }
+  return { jwk, ...suite };
 };
 
 export const resolveJitSigningConfig = (
@@ -71,6 +82,7 @@ export const resolveJitVerificationConfig = (
   getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): JitVerificationConfig => ({
   publicJwk: getEnv("ITX_JIT_TICKET_PUBLIC_JWK")?.trim() || null,
+  previousPublicJwk: getEnv("ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK")?.trim() || null,
 });
 
 export const resolveJitTtlConfig = (
@@ -103,22 +115,24 @@ export const signJitTicket = async (
   };
 
   if (config.privateJwk) {
-    const jwk = parseJwk(config.privateJwk);
+    const { jwk, alg, hash, namedCurve } = parseJwk(config.privateJwk);
     const key = await crypto.subtle.importKey(
       "jwk",
       jwk,
-      { name: "ECDSA", namedCurve: "P-256" },
+      { name: "ECDSA", namedCurve },
       false,
       ["sign"],
     );
+    // Preserve the original kid-less header when rolling back to ES256.
+    const kid = alg === "ES384" ? jwk.kid : undefined;
     const header = toBase64Url(
-      encoder.encode(JSON.stringify({ alg: "ES256", typ: "itx-jit+jwt" })),
+      encoder.encode(JSON.stringify({ alg, typ: "itx-jit+jwt", kid })),
     );
     const payload = toBase64Url(encoder.encode(JSON.stringify(claims)));
     const signingInput = `${header}.${payload}`;
     const signature = new Uint8Array(
       await crypto.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
+        { name: "ECDSA", hash },
         key,
         encoder.encode(signingInput),
       ),
@@ -163,34 +177,35 @@ export const verifyJitTicketSignature = async (
   }
 
   const signingInput = encoder.encode(`${headerB64}.${payloadB64}`);
-  if (header.alg === "ES256") {
-    if (!config.publicJwk) return { ok: false, reason: "verifier_unconfigured" };
-    try {
-      const jwk = parseJwk(config.publicJwk);
-      const { d: _privatePart, ...publicOnly } = jwk;
-      const key = await crypto.subtle.importKey(
-        "jwk",
-        publicOnly,
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["verify"],
-      );
-      const valid = await crypto.subtle.verify(
-        { name: "ECDSA", hash: "SHA-256" },
-        key,
-        signatureBytes as unknown as BufferSource,
-        signingInput,
-      );
-      if (!valid) return { ok: false, reason: "invalid_signature" };
-    } catch {
+  if (header.alg !== "ES384" && header.alg !== "ES256") {
+    return { ok: false, reason: "unsupported_algorithm" };
+  }
+  const raw = header.alg === "ES256" && config.previousPublicJwk
+    ? config.previousPublicJwk : config.publicJwk;
+  if (!raw) return { ok: false, reason: "verifier_unconfigured" };
+  try {
+    const { jwk, alg, hash, namedCurve } = parseJwk(raw);
+    // Pre-rollover ES256 tickets never carried a kid.
+    const legacy = alg === "ES256" && header.kid === undefined;
+    if (jwk.d !== undefined || alg !== header.alg || (!legacy && header.kid !== jwk.kid)) {
       return { ok: false, reason: "invalid_signature" };
     }
-  } else {
-    return { ok: false, reason: "unsupported_algorithm" };
+    const key = await crypto.subtle.importKey(
+      "jwk", jwk, { name: "ECDSA", namedCurve }, false, ["verify"],
+    );
+    const valid = await crypto.subtle.verify(
+      { name: "ECDSA", hash },
+      key,
+      signatureBytes as unknown as BufferSource,
+      signingInput,
+    );
+    if (!valid) return { ok: false, reason: "invalid_signature" };
+  } catch {
+    return { ok: false, reason: "invalid_signature" };
   }
 
   if (
-    payload.iss !== JIT_TICKET_ISSUER ||
+    payload?.iss !== JIT_TICKET_ISSUER ||
     payload.aud !== JIT_TICKET_AUDIENCE ||
     typeof payload.jti !== "string" || !UUID_RE.test(payload.jti) ||
     typeof payload.tid !== "string" || !UUID_RE.test(payload.tid) ||

@@ -119,9 +119,11 @@ jobs:
       # The checks below are each a few seconds, so they keep running after an
       # earlier one fails to report every static failure in one pass. Deno
       # runtime checks and Worker types are separate parallel jobs below.
-      - name: Check workflow permissions, install scripts and integration setup
+      - name: Check workflow permissions, install scripts, Supabase versions and integration setup
         if: ${{ !cancelled() }}
-        run: node --test scripts/ci-codeql-isolation.test.mjs scripts/edge-proxy-audit-contract.test.mjs scripts/install-scripts.test.mjs tests/integration/*.test.mjs
+        run: >-
+          node --test scripts/ci-codeql-isolation.test.mjs scripts/edge-proxy-audit-contract.test.mjs
+          scripts/install-scripts.test.mjs scripts/supabase-version.test.mjs tests/integration/*.test.mjs
 
       - name: Verify env parity
         if: ${{ !cancelled() }}

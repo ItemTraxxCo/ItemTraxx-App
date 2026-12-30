@@ -212,7 +212,7 @@ test("item exports keep notes and status separate and report original rows for s
   });
   await page.getByLabel("CSV rows").fill([
     "name,barcode,serial_number,status,notes,tenant_accounts",
-    'Tripod,ITX-1,S1,in_repair,"Studio, A",All',
+    'Tripod,ITX-1,S1,In repair,"Studio, A",All',
     "",
     "Missing code,",
     "Camera,ITX-2,,available,,staff@example.test",
@@ -230,6 +230,45 @@ test("item exports keep notes and status separate and report original rows for s
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download Import Validation Report" }).click();
   expect(await readFile(await (await download).path(), "utf8")).toBe("row,barcode,reason\n5,ITX-2,Barcode already exists.");
+});
+
+test("CSV replacement immediately clears stale rows even when reading fails", async ({ page }) => {
+  await navigateApp(page, "/admin/item-import");
+  const csv = page.getByLabel("CSV rows");
+  const parse = page.getByRole("button", { name: "Parse rows" });
+  const submit = page.getByRole("button", { name: "Step 3: Import rows" });
+  await csv.fill("Camera,001");
+  await parse.click();
+  await expect(submit).toBeEnabled();
+
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    File.prototype.text = function () {
+      File.prototype.text = original;
+      return new Promise<string>((_, reject) => {
+        window.addEventListener("fail-file-read", () => reject(new Error("Read failed")), { once: true });
+      });
+    };
+  });
+  const file = page.getByLabel("Import CSV file");
+  await file.setInputFiles({ name: "replacement.csv", mimeType: "text/csv", buffer: Buffer.from("Tripod,002") });
+  await expect(submit).toHaveCount(0);
+  await expect(csv).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Reading CSV..." })).toBeDisabled();
+  await expect(file).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("fail-file-read")));
+  await expect(page.getByText("Unable to read CSV file.").filter({ visible: true })).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(csv).toBeEditable();
+  await csv.fill("name,sku\nTripod,002");
+  await parse.click();
+  await expect(page.getByText("Row 1 needs a barcode column.").filter({ visible: true })).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await file.setInputFiles({ name: "replacement.csv", mimeType: "text/csv", buffer: Buffer.from("Tripod,002") });
+  await expect(csv).toHaveValue("Tripod,002");
+  await parse.click();
+  await expect(submit).toBeEnabled();
+  await expect(page.getByRole("cell", { name: "Tripod" })).toBeVisible();
 });
 
 test("CSV preview blocks more than 1,000 eligible rows and clears the warning when corrected", async ({ page }) => {

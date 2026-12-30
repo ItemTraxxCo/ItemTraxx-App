@@ -96,7 +96,10 @@ export function parseItemCsv(raw: string): ItemPreview {
   const names = first.fields.map(field => field.toLowerCase().replace(/[ -]+/g, "_"));
   // A single value like "Notes" can be an item name in a file without headers.
   const knownColumn = (name: string) => supported.includes(name) || name === "tenant_accounts";
-  const hasHeader = names.filter(knownColumn).length >= 2;
+  // Treat common spreadsheet headings as a header, but never silently use an SKU as a barcode.
+  const looksLikeItemHeader = names.some(name => ["name", "item", "item_name"].includes(name))
+    && names.some(name => name === "barcode" || name === "sku");
+  const hasHeader = names.filter(knownColumn).length >= 2 || looksLikeItemHeader;
   const columns = hasHeader ? names : template;
   if (hasHeader) {
     for (const name of ["name", "barcode"]) {
@@ -128,7 +131,7 @@ export function parseItemCsv(raw: string): ItemPreview {
       if (!BARCODE_PATTERN.test(barcode)) throw new ValidationError("Barcode contains unsupported characters.");
       const serial = readText(cell("serial_number"), "Serial number", 64);
       const notes = readText(positional ? fields.slice(3).join(",") : cell("notes"), "Notes", 500);
-      const status = cell("status").toLowerCase();
+      const status = cell("status").toLowerCase().replace(/ +/g, "_");
       if (status && !ITEM_STATUS_OPTIONS.some(option => option === status)) {
         throw new ValidationError("Unknown status. Use " + ITEM_STATUS_OPTIONS.join(", ") + ".");
       }

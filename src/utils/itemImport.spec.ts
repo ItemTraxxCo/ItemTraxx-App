@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseItemCsv } from "./itemImport";
+import { formatItemStatus, ITEM_STATUS_OPTIONS } from "./itemStatus";
 
 describe("item import preview", () => {
   it("maps reordered headers, quoted fields and a missing optional column", () => {
@@ -26,6 +27,19 @@ describe("item import preview", () => {
       { name: "Camera", barcode: "001", serial_number: "SN1", notes: "Room A,shelf 2" },
       { name: "Tripod", barcode: "002" },
     ]);
+  });
+
+  it("keeps single header-like values in positional data", () => {
+    for (const row of ["Notes,001", "Name,ABC", "Camera,SKU", "Camera,barcode"]) {
+      expect(parseItemCsv(row).items).toHaveLength(1);
+    }
+  });
+
+  it.each(ITEM_STATUS_OPTIONS)("accepts both the display label and code for %s", status => {
+    const label = formatItemStatus(status).toUpperCase().replaceAll(" ", "  ");
+    const result = parseItemCsv(`name,barcode,status\nCamera,A,${label}\nTripod,B,${status}`);
+    expect(result.items.map(item => item.status)).toEqual([status, status]);
+    expect(result.issues).toEqual([]);
   });
 
   it("does not treat an unknown column or the optional notes column as a serial number", () => {
@@ -79,6 +93,10 @@ describe("item import preview", () => {
   });
 
   it.each([
+    ["name,sku\nCamera,001", /row 1.*barcode/i],
+    [" SKU , Name \n001,Camera", /row 1.*barcode/i],
+    ["Item name,barcode\nCamera,001", /row 1.*name/i],
+    ["Item,SKU\nCamera,001", /row 1.*name/i],
     ["name,barcode,BARCODE\nCamera,1,2", /duplicate.*barcode/i],
     ["barcode,notes\n1,note", /name/i],
     ["name,serial_number,notes\nCamera,1,note", /barcode/i],

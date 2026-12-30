@@ -23,18 +23,20 @@
       </div>
       <label>
         <span class="visually-hidden">Import CSV file</span>
-        <input class="ph-no-capture" type="file" accept=".csv,text/csv" :disabled="isImporting" @change="handleCsvFileSelect" />
+        <input class="ph-no-capture" type="file" accept=".csv,text/csv" :disabled="isImporting || isReading" @change="handleCsvFileSelect" />
       </label>
       <label for="csv-rows">CSV rows</label>
       <textarea
         v-model="rawInput"
-        :disabled="isImporting"
+        :disabled="isImporting || isReading"
         id="csv-rows" aria-label="CSV rows" data-session-replay-mask rows="7"
         placeholder="name,barcode,serial_number,notes&#10;Camera A,ITX-001,SN1001,Main checkout camera"
         @input="invalidatePreview"
       ></textarea>
       <div class="form-actions">
-        <button type="button" :disabled="isImporting" @click="parseRows">Parse rows</button>
+        <button type="button" :disabled="isImporting || isReading" @click="parseRows">
+          {{ isReading ? "Reading CSV..." : "Parse rows" }}
+        </button>
       </div>
     </div>
 
@@ -153,6 +155,7 @@ const limitLabel = importLimit.toLocaleString("en-US");
 const overLimit = computed(() => parsedRows.value.length > importLimit);
 const parseSkipped = computed(() => preview.value?.issues ?? []);
 const isImporting = ref(false);
+const isReading = ref(false);
 const error = ref("");
 const success = ref("");
 const featureEnabled = ref(true);
@@ -249,14 +252,16 @@ const handleCsvFileSelect = async (event: Event) => {
   if (!file) {
     return;
   }
+  isReading.value = true;
+  invalidatePreview();
+  rawInput.value = "";
   try {
     rawInput.value = await file.text();
-    invalidatePreview();
-    error.value = "";
     success.value = "CSV loaded. Click \"Parse rows\" to preview.";
   } catch {
     error.value = "Unable to read CSV file.";
   } finally {
+    isReading.value = false;
     if (input) {
       input.value = "";
     }

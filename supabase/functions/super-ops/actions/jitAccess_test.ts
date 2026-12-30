@@ -2,9 +2,9 @@ import { handleJitAccessAction, JIT_ACCESS_ACTIONS } from "./jitAccess.ts";
 import { verifyJitTicketSignature } from "../../_shared/jitTicket.ts";
 import type { SuperOpsContext } from "../context.ts";
 
-const assert = (condition: unknown, message: string) => {
+function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
-};
+}
 
 const jsonResponse = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify({ ok: status < 400, ...body }), {
@@ -14,7 +14,7 @@ const jsonResponse = (status: number, body: Record<string, unknown>) =>
 
 const generateKeys = async () => {
   const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
+    { name: "ECDSA", namedCurve: "P-384" },
     true,
     ["sign", "verify"],
   );
@@ -58,7 +58,7 @@ Deno.test("JIT_ACCESS_ACTIONS exposes all 5 ticket and audit actions", () => {
   assert(JIT_ACCESS_ACTIONS.length === 5, "expected 5 JIT actions");
 });
 
-Deno.test("request_jit_ticket issues signed ES256 read_only ticket and dispatches webhooks", async () => {
+Deno.test("request_jit_ticket issues signed ES384 read_only ticket and dispatches webhooks", async () => {
   const { privateJwk, publicJwk } = await generateKeys();
   const webhookEvents: string[] = [];
   const rpcCalls: string[] = [];

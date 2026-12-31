@@ -108,13 +108,16 @@ async function verifyJitTicketToken(token, workspaceId, requiredScope, env, veri
   const hash = legacy ? 'SHA-256' : 'SHA-384';
   const signingInput = encoder.encode(`${parts[0]}.${parts[1]}`);
   try {
-    const raw = legacy && env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK?.trim()
-      ? env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK : env.ITX_JIT_TICKET_PUBLIC_JWK;
+    const split = env.ITX_JIT_TICKET_ES384_PUBLIC_JWK !== undefined;
+    const raw = split
+      ? (legacy ? env.ITX_JIT_TICKET_PUBLIC_JWK : env.ITX_JIT_TICKET_ES384_PUBLIC_JWK)
+      : (legacy && env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK?.trim()) || env.ITX_JIT_TICKET_PUBLIC_JWK;
     const jwk = JSON.parse(raw);
     if (!object(jwk) || jwk.kty !== 'EC' || jwk.crv !== namedCurve || jwk.d !== undefined ||
         (jwk.alg !== undefined && jwk.alg !== header.alg) ||
         (jwk.kid !== undefined && (typeof jwk.kid !== 'string' || !jwk.kid.trim()))) return false;
     // Pre-rollover ES256 tickets never carried a kid.
+    if (split && !legacy && !jwk.kid) return false;
     if (!(legacy && header.kid === undefined) && header.kid !== jwk.kid) return false;
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve }, false, ['verify']);
     if (!await crypto.subtle.verify({ name: 'ECDSA', hash }, key, signature, signingInput)) return false;

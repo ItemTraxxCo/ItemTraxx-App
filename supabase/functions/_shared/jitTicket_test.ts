@@ -1,7 +1,10 @@
 import {
   JIT_TICKET_HEADER,
   type JitVerificationConfig,
+  prepareJitSigner,
   requireValidJitTicket,
+  resolveJitSigningConfig,
+  resolveJitVerificationConfig,
   signJitTicket,
   verifyJitTicketSignature,
 } from "./jitTicket.ts";
@@ -277,3 +280,88 @@ Deno.test("JIT rollover binds each algorithm to its own curve and retires legacy
 function toBase64UrlForTest(value: unknown) {
   return btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
+
+Deno.test("encrypted JIT bindings survive publish, flip, rollback, re-flip and retirement", async () => {
+  const old = await generateTicketKeyPair("P-256");
+  const next = await generateTicketKeyPair();
+  const tagged = (raw: string) => JSON.stringify({ ...JSON.parse(raw), kid: "next", alg: "ES384" });
+  const env: Record<string, string> = {
+    ITX_JIT_TICKET_PRIVATE_JWK: old.privateJwk,
+    ITX_JIT_TICKET_PUBLIC_JWK: old.publicJwk,
+  };
+  const get = (name: string) => env[name];
+  const iat = 1_700_000_000;
+  const issue = () => signJitTicket({
+    jti: TOKEN_JTI, tid: TICKET_ID, sub: ADMIN_ID, ws: WORKSPACE_A,
+    scope: "read_only", rsn: "SUP-102", iat, exp: iat + 900,
+  }, resolveJitSigningConfig(get));
+  const accepts = async (token: string) =>
+    (await verifyJitTicketSignature(token, resolveJitVerificationConfig(get), iat * 1000)).ok;
+  const first = await issue();
+  env.ITX_JIT_TICKET_SIGNER = "ES256";
+  env.ITX_JIT_TICKET_ES384_PUBLIC_JWK = tagged(next.publicJwk);
+  env.ITX_JIT_TICKET_ES384_PRIVATE_JWK = tagged(next.privateJwk);
+  assert(await accepts(first) && await accepts(await issue()), "publish preserves old tickets");
+  env.ITX_JIT_TICKET_SIGNER = "ES384";
+  const current = await issue();
+  const header = (token: string) =>
+    JSON.parse(atob(token.split(".")[0].replaceAll("-", "+").replaceAll("_", "/")));
+  assert(header(current).alg === "ES384" && header(current).kid === "next", "selected P-384");
+  assert(await accepts(current) && await accepts(first), "both verify after switching");
+  env.ITX_JIT_TICKET_SIGNER = "ES256";
+  const rollback = await issue();
+  assert(header(rollback).alg === "ES256" && !("kid" in header(rollback)), "legacy header");
+  assert(await accepts(rollback) && await accepts(current), "both verify on rollback");
+  env.ITX_JIT_TICKET_SIGNER = "ES384";
+  delete env.ITX_JIT_TICKET_PUBLIC_JWK;
+  env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK = old.publicJwk;
+  assert(!await accepts(first) && !await accepts(rollback), "no fallback to stale previous key");
+  delete env.ITX_JIT_TICKET_PRIVATE_JWK;
+  assert(await accepts(current) && await accepts(await issue()), "new slot works alone");
+});
+
+Deno.test("signer rejects an unrelated private scalar before issuing a ticket", async () => {
+  const pair = await generateTicketKeyPair();
+  const other = await generateTicketKeyPair();
+  let rejected = false;
+  try {
+    await prepareJitSigner({
+      privateJwk: JSON.stringify({
+        ...JSON.parse(pair.privateJwk), d: JSON.parse(other.privateJwk).d,
+      }),
+      publicJwk: pair.publicJwk,
+    });
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, "matching metadata alone cannot prove a signing pair");
+});
+
+Deno.test("split JIT signing fails closed on configuration drift", async () => {
+  const old = await generateTicketKeyPair("P-256");
+  const next = await generateTicketKeyPair();
+  const tagged = (raw: string, kid = "next") => JSON.stringify({ ...JSON.parse(raw), kid });
+  const base: Record<string, string> = {
+    ITX_JIT_TICKET_SIGNER: "ES384",
+    ITX_JIT_TICKET_PRIVATE_JWK: old.privateJwk,
+    ITX_JIT_TICKET_PUBLIC_JWK: old.publicJwk,
+    ITX_JIT_TICKET_ES384_PUBLIC_JWK: tagged(next.publicJwk),
+    ITX_JIT_TICKET_ES384_PRIVATE_JWK: tagged(next.privateJwk),
+  };
+  for (const override of [
+    { ITX_JIT_TICKET_SIGNER: undefined }, { ITX_JIT_TICKET_SIGNER: "" },
+    { ITX_JIT_TICKET_SIGNER: "HS256" }, { ITX_JIT_TICKET_ES384_PRIVATE_JWK: undefined },
+    { ITX_JIT_TICKET_ES384_PUBLIC_JWK: undefined },
+    { ITX_JIT_TICKET_ES384_PRIVATE_JWK: old.privateJwk },
+    { ITX_JIT_TICKET_ES384_PUBLIC_JWK: tagged(next.privateJwk) },
+    { ITX_JIT_TICKET_ES384_PUBLIC_JWK: tagged(next.publicJwk, "wrong") },
+    { ITX_JIT_TICKET_ES384_PUBLIC_JWK: tagged((await generateTicketKeyPair()).publicJwk) },
+    { ITX_JIT_TICKET_ES384_PRIVATE_JWK: next.privateJwk, ITX_JIT_TICKET_ES384_PUBLIC_JWK: next.publicJwk },
+    { ITX_JIT_TICKET_SIGNER: "ES256", ITX_JIT_TICKET_PRIVATE_JWK: next.privateJwk },
+  ]) {
+    const env: Record<string, string | undefined> = { ...base, ...override };
+    let invalid = false;
+    try { resolveJitSigningConfig((key) => env[key]); } catch { invalid = true; }
+    assert(invalid, "never silently select another key");
+  }
+});

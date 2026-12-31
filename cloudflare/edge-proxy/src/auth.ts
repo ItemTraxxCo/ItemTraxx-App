@@ -16,6 +16,7 @@ import { parseCsv } from "./cors.ts";
 import { trimTrailingSlash } from "./url.ts";
 import {
   createBetterAuthDataClient,
+  resolveBetterAuthDataKey,
   supabaseBetterAuthAdapter,
 } from "./supabaseBetterAuthAdapter.ts";
 import {
@@ -48,6 +49,7 @@ export { normalizeBetterAuthCaptchaRequest } from "./authCaptcha.ts";
 
 type BetterAuthEnv = Env & {
   ITX_ENVIRONMENT?: string;
+  SUPABASE_SECRET_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   SUPABASE_URL?: string;
   BETTER_AUTH_URL: string;
@@ -69,10 +71,6 @@ type BetterAuthEnv = Env & {
   ITX_EMAIL_FROM?: string;
   ITX_INTERNAL_AUTH_SECRET?: string;
 };
-
-let cachedKey = "";
-let cachedAuth: any = null;
-let cachedDataClient: ReturnType<typeof createBetterAuthDataClient> | null = null;
 
 const getTurnstileConfig = (env: BetterAuthEnv) => {
   const secret = env.BETTER_AUTH_TURNSTILE_SECRET_KEY?.trim();
@@ -563,18 +561,39 @@ const isSsoSessionAuthorized = async (
   return await hasSsoSessionGrant(dataClient, actor, sessionId);
 };
 
-export const getBetterAuth = (rawEnv: Env) => {
-  const env = rawEnv as BetterAuthEnv;
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const supabaseUrl = env.SUPABASE_URL?.trim();
-  if (!serviceRoleKey || !supabaseUrl) throw new Error("Better Auth Data API configuration is missing");
-  const turnstile = getTurnstileConfig(env);
-  const cacheKey = `${supabaseUrl}|${serviceRoleKey.slice(-8)}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_AUDIENCE}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}|${env.BETTER_AUTH_JWT_PUBLIC_JWK}|${JSON.stringify(turnstile)}`;
-  if (cachedAuth && cachedKey === cacheKey) return cachedAuth;
+// A binding change may reuse the isolate. Replace the cached pair together and
+// let each request retain its own pair across awaits, including during rollback.
+let cachedContext: {
+  cacheKey: string;
+  dataKey: string;
+  context: ReturnType<typeof createBetterAuthContext>;
+} | undefined;
 
+const getBetterAuthContext = (rawEnv: Env) => {
+  const env = rawEnv as BetterAuthEnv;
+  const dataKey = resolveBetterAuthDataKey(env);
+  const supabaseUrl = env.SUPABASE_URL?.trim();
+  if (!supabaseUrl) throw new Error("Better Auth Data API configuration is missing");
+  const turnstile = getTurnstileConfig(env);
+  const cacheKey = `${supabaseUrl}|${env.BETTER_AUTH_URL}|${env.BETTER_AUTH_JWT_ISSUER}|${env.BETTER_AUTH_JWT_AUDIENCE}|${env.BETTER_AUTH_JWT_PRIVATE_JWK}|${env.BETTER_AUTH_JWT_PUBLIC_JWK}|${JSON.stringify(turnstile)}`;
+  if (cachedContext?.cacheKey === cacheKey && cachedContext.dataKey === dataKey) {
+    return cachedContext.context;
+  }
+  const context = createBetterAuthContext(env, supabaseUrl, dataKey, turnstile);
+  cachedContext = { cacheKey, dataKey, context };
+  return context;
+};
+
+export const getBetterAuth = (env: Env) => getBetterAuthContext(env).auth;
+
+const createBetterAuthContext = (
+  env: BetterAuthEnv,
+  supabaseUrl: string,
+  dataKey: string,
+  turnstile: ReturnType<typeof getTurnstileConfig>,
+) => {
   const signer = supabaseJwtSigner(env.BETTER_AUTH_JWT_PRIVATE_JWK, env.BETTER_AUTH_JWT_PUBLIC_JWK);
-  const dataClient = createBetterAuthDataClient(supabaseUrl, serviceRoleKey);
-  cachedDataClient = dataClient;
+  const dataClient = createBetterAuthDataClient(supabaseUrl, dataKey);
   const configuredUrl = new URL(env.BETTER_AUTH_URL);
   // Secure cookies follow the configured protocol, not the hostname, so
   // preview deploys and custom subdomains keep the flag. Anything non-HTTPS
@@ -591,7 +610,7 @@ export const getBetterAuth = (rawEnv: Env) => {
     );
   }
   const passkeyOrigins = parseCsv(env.BETTER_AUTH_PASSKEY_ORIGIN);
-  cachedAuth = betterAuth({
+  const auth = betterAuth({
     appName: "ItemTraxx",
     database: supabaseBetterAuthAdapter(dataClient),
     baseURL: env.BETTER_AUTH_URL,
@@ -983,8 +1002,7 @@ export const getBetterAuth = (rawEnv: Env) => {
       ...(env.BETTER_AUTH_API_KEY ? [dash({ apiKey: env.BETTER_AUTH_API_KEY })] : []),
     ],
   });
-  cachedKey = cacheKey;
-  return cachedAuth;
+  return { auth, dataClient };
 };
 
 const parseStoredJson = (value: string | null) => {
@@ -1051,16 +1069,15 @@ export const summarizeSso = (
 };
 
 export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) => {
-  const auth = getBetterAuth(rawEnv);
+  const { auth, dataClient } = getBetterAuthContext(rawEnv);
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session?.user || !cachedDataClient) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const actor = await resolveSsoActor(cachedDataClient, session.user.id);
-  const authorized = actor && await isSsoSessionAuthorized(cachedDataClient, session as BetterAuthSessionLike);
+  if (!session?.user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const actor = await resolveSsoActor(dataClient, session.user.id);
+  const authorized = actor && await isSsoSessionAuthorized(dataClient, session as BetterAuthSessionLike);
   if (!actor || !authorized) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
   if (actor.role === "super_admin" && request.method === "GET") {
-    const client = cachedDataClient;
     const providers: OversightProvider[] = [];
     const workspaces: { id: string; name: string; better_auth_organization_id: string | null }[] = [];
     // Page both lists to avoid silently truncating the directory at the API row limit.
@@ -1068,7 +1085,7 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
     // Filter on config presence so credentials never leave the database for oversight.
     for (const protocol of ["SAML 2.0", "OpenID Connect"] as const) {
       for (let start = 0;; start += size) {
-        const { data, error } = await client.schema("better_auth").from("ssoProvider")
+        const { data, error } = await dataClient.schema("better_auth").from("ssoProvider")
           .select("organizationId,domainVerified").not("organizationId", "is", null)
           .or(protocol === "SAML 2.0" ? "samlConfig.not.is.null" : "and(samlConfig.is.null,oidcConfig.not.is.null)")
           .order("providerId").range(start, start + size - 1);
@@ -1078,7 +1095,7 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
       }
     }
     while (providers.length) {
-      const { data, error } = await client.schema("public").from("workspaces")
+      const { data, error } = await dataClient.schema("public").from("workspaces")
         .select("id,name,better_auth_organization_id").is("archived_at", null)
         .not("better_auth_organization_id", "is", null).order("name").order("id")
         .range(workspaces.length, workspaces.length + size - 1);
@@ -1096,7 +1113,7 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
   if (request.method === "GET") {
-    const { data, error } = await cachedDataClient.schema("better_auth").from("ssoProvider")
+    const { data, error } = await dataClient.schema("better_auth").from("ssoProvider")
       .select("providerId,issuer,domain,domainVerified,organizationId,oidcConfig,samlConfig")
       .eq("organizationId", actor.organizationId).order("domain").order("providerId");
     if (error) throw error;
@@ -1105,14 +1122,14 @@ export const handleSsoManagementRequest = async (request: Request, rawEnv: Env) 
   if (request.method === "DELETE") {
     const providerId = url.searchParams.get("providerId");
     if (!providerId) return Response.json({ error: "providerId is required" }, { status: 400 });
-    const { data: target, error } = await cachedDataClient.schema("better_auth").from("ssoProvider")
+    const { data: target, error } = await dataClient.schema("better_auth").from("ssoProvider")
       .select("organizationId").eq("providerId", providerId).maybeSingle();
     if (error) throw error;
     if (!target) return Response.json({ error: "Not found" }, { status: 404 });
     if (target.organizationId !== actor.organizationId) {
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
-    const { error: deleteError } = await cachedDataClient.schema("better_auth").from("ssoProvider").delete().eq("providerId", providerId).eq("organizationId", actor.organizationId);
+    const { error: deleteError } = await dataClient.schema("better_auth").from("ssoProvider").delete().eq("providerId", providerId).eq("organizationId", actor.organizationId);
     if (deleteError) throw deleteError;
     return Response.json({ success: true });
   }
@@ -1233,20 +1250,20 @@ export const handleOrganizationLogoUpload = async (
     return Response.json({ error: "Logo storage is unavailable" }, { status: 503 });
   }
 
-  const auth = getBetterAuth(env);
+  const { auth, dataClient } = getBetterAuthContext(env);
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session?.user || !session.session?.id || !cachedDataClient) {
+  if (!session?.user || !session.session?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!await isActiveLinkedBetterAuthProfile(cachedDataClient, session.user.id)) {
+  if (!await isActiveLinkedBetterAuthProfile(dataClient, session.user.id)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
-  const actor = await resolveSsoActor(cachedDataClient, session.user.id);
-  if (!actor || await hasRevokedSsoSession(cachedDataClient, actor, session.session.id)) {
+  const actor = await resolveSsoActor(dataClient, session.user.id);
+  if (!actor || await hasRevokedSsoSession(dataClient, actor, session.session.id)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: member, error: memberError } = await cachedDataClient
+  const { data: member, error: memberError } = await dataClient
     .schema("better_auth")
     .from("member")
     .select("role")
@@ -1258,7 +1275,7 @@ export const handleOrganizationLogoUpload = async (
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: workspace, error: workspaceError } = await cachedDataClient
+  const { data: workspace, error: workspaceError } = await dataClient
     .schema("public")
     .from("workspaces")
     .select("id,status,archived_at")
@@ -1336,20 +1353,20 @@ export const handleOrganizationLogoRead = async (
   }
 
   const env = rawEnv as BetterAuthEnv;
-  const auth = getBetterAuth(env);
+  const { auth, dataClient } = getBetterAuthContext(env);
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session?.user?.id || !session.session?.id || !cachedDataClient) {
+  if (!session?.user?.id || !session.session?.id) {
     return Response.json({ error: "Unauthorized" }, {
       status: 401,
       headers: { "Cache-Control": "no-store" },
     });
   }
-  const actor = await resolveSsoActor(cachedDataClient, session.user.id);
+  const actor = await resolveSsoActor(dataClient, session.user.id);
   if (
     !actor ||
-    await hasRevokedSsoSession(cachedDataClient, actor, session.session.id) ||
+    await hasRevokedSsoSession(dataClient, actor, session.session.id) ||
     !await isActiveBetterAuthOrganizationMember(
-      cachedDataClient,
+      dataClient,
       session.user.id,
       organizationId,
     )
@@ -1389,8 +1406,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
   if (!provided || !await constantTimeSecretMatches(provided, env.ITX_INTERNAL_AUTH_SECRET)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  getBetterAuth(env);
-  if (!cachedDataClient) return Response.json({ error: "Unavailable" }, { status: 503 });
+  const { auth, dataClient } = getBetterAuthContext(env);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const action = typeof body?.action === "string" ? body.action : "";
   const profileId = typeof body?.profileId === "string" ? body.profileId : "";
@@ -1453,7 +1469,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       const accountId = crypto.randomUUID();
       const memberId = crypto.randomUUID();
       const passwordHash = await hashPassword(password);
-      const { error } = await cachedDataClient.schema("public").rpc(
+      const { error } = await dataClient.schema("public").rpc(
         "accept_workspace_account_invitation",
         {
           p_token_hash: tokenHash,
@@ -1473,7 +1489,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       const slug = typeof body?.slug === "string" ? body.slug.trim().toLowerCase() : "";
       if (!workspaceId || !name || !slug) return Response.json({ error: "Invalid request" }, { status: 400 });
       const organizationId = workspaceId;
-      const { error } = await cachedDataClient.schema("public").rpc("better_auth_create_organization", {
+      const { error } = await dataClient.schema("public").rpc("better_auth_create_organization", {
         p_workspace_id: workspaceId, p_name: name, p_slug: slug,
       });
       if (error) throw error;
@@ -1487,7 +1503,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       if (rawEnv.ORGANIZATION_LOGOS) {
         await rawEnv.ORGANIZATION_LOGOS.delete(organizationLogoObjectPath(organizationId));
       }
-      const { error } = await cachedDataClient.schema("better_auth").from("organization").delete().eq("id", organizationId);
+      const { error } = await dataClient.schema("better_auth").from("organization").delete().eq("id", organizationId);
       if (error) throw error;
       return Response.json({ success: true });
     }
@@ -1506,7 +1522,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
         : body?.profileRole === "individual_account"
         ? "individual_account"
         : "tenant_account";
-      const { error } = await cachedDataClient.schema("public").rpc("better_auth_create_user", {
+      const { error } = await dataClient.schema("public").rpc("better_auth_create_user", {
         p_profile_id: profileId, p_user_id: userId, p_account_id: accountId,
         p_email: email, p_name: name, p_global_role: role, p_password_hash: passwordHash,
         p_workspace_id: workspaceId, p_member_id: memberId,
@@ -1514,7 +1530,6 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       });
       if (error) throw error;
       if (workspaceId && memberRole === "workspace_admin") {
-        const dataClient = cachedDataClient;
         await ensureWorkspaceAdminMembership(async () => {
           const { data, error } = await dataClient.schema("better_auth").from("member")
             .select("id,role").eq("id", memberId).eq("userId", userId).maybeSingle();
@@ -1531,7 +1546,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
     }
     const explicitBetterAuthUserId = typeof body?.betterAuthUserId === "string" ? body.betterAuthUserId : "";
     const target = await resolveInternalAuthAdminTarget({
-      dataClient: cachedDataClient,
+      dataClient,
       action,
       profileId,
       explicitBetterAuthUserId,
@@ -1540,25 +1555,25 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
     if (action === "update_email") {
       const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
       if (!email) return Response.json({ error: "Invalid email" }, { status: 400 });
-      const { error } = await cachedDataClient.schema("better_auth").from("user")
+      const { error } = await dataClient.schema("better_auth").from("user")
         .update({ email, updatedAt: new Date().toISOString() }).eq("id", target.user_id);
       if (error) throw error;
       return Response.json({ success: true });
     }
     if (action === "delete_user") {
-      const { error } = await cachedDataClient.schema("better_auth").from("user").delete().eq("id", target.user_id);
+      const { error } = await dataClient.schema("better_auth").from("user").delete().eq("id", target.user_id);
       if (error) throw error;
       return Response.json({ success: true });
     }
     if (action === "revoke_sessions") {
-      const { error } = await cachedDataClient.schema("better_auth").from("session").delete().eq("userId", target.user_id);
+      const { error } = await dataClient.schema("better_auth").from("session").delete().eq("userId", target.user_id);
       if (error) throw error;
       return Response.json({ success: true });
     }
     if (action === "revoke_sessions_by_id") {
       const sessionIds = parseInternalAuthSessionIds(body?.sessionIds);
       if (!sessionIds) return Response.json({ error: "Invalid request" }, { status: 400 });
-      const { data: deleted, error } = await cachedDataClient.schema("better_auth").from("session")
+      const { data: deleted, error } = await dataClient.schema("better_auth").from("session")
         .delete().eq("userId", target.user_id).in("id", sessionIds).select("id");
       if (error) throw error;
       return Response.json({ revoked: deleted?.length ?? 0 });
@@ -1567,20 +1582,20 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
       // This is an in-session proof check only. Never call Better Auth sign-in
       // APIs here: they would create another active device session.
       const password = typeof body?.password === "string" ? body.password : "";
-      const { data: account, error } = await cachedDataClient.schema("better_auth").from("account")
+      const { data: account, error } = await dataClient.schema("better_auth").from("account")
         .select("password").eq("userId", target.user_id).eq("providerId", "credential").maybeSingle();
       if (error) throw error;
       return Response.json({ verified: Boolean(account?.password && await verifyPassword({ hash: account.password, password })) });
     }
     if (action === "list_passkeys") {
-      let { data: passkeys, error } = await cachedDataClient.schema("better_auth").from("passkey")
+      let { data: passkeys, error } = await dataClient.schema("better_auth").from("passkey")
         .select("id,name,createdAt,lastUsedAt").eq("userId", target.user_id).order("createdAt", { ascending: false });
       // Keep the inventory endpoint compatible during a rolling deployment in
       // which the Worker is updated before the nullable metadata column. The
       // authentication hook is already best-effort, so older rows can safely
       // be listed as unrecorded until the migration is applied.
       if (error?.code === "42703" && /lastUsedAt/i.test(error.message ?? "")) {
-        const fallback = await cachedDataClient.schema("better_auth").from("passkey")
+        const fallback = await dataClient.schema("better_auth").from("passkey")
           .select("id,name,createdAt").eq("userId", target.user_id).order("createdAt", { ascending: false });
         passkeys = fallback.data?.map((row) => ({ ...row, lastUsedAt: null })) ?? null;
         error = fallback.error;
@@ -1595,7 +1610,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
     }
     if (action === "delete_passkey") {
       const passkeyId = typeof body?.passkeyId === "string" ? body.passkeyId : "";
-      const { data: deleted, error } = await cachedDataClient.schema("better_auth").from("passkey")
+      const { data: deleted, error } = await dataClient.schema("better_auth").from("passkey")
         .delete().eq("id", passkeyId).eq("userId", target.user_id).select("id");
       if (error) throw error;
       return Response.json({ success: (deleted?.length ?? 0) === 1 });
@@ -1608,7 +1623,7 @@ export const handleInternalAuthAdminRequest = async (request: Request, rawEnv: E
         method: "POST",
         headers: request.headers,
       });
-      await getBetterAuth(env).api.requestPasswordReset({
+      await auth.api.requestPasswordReset({
         body: {
           email: target.email,
           redirectTo: resolvePasswordResetRedirect(env, body?.redirectTo),

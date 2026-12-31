@@ -54,6 +54,7 @@ const configuredBetterAuthEnv = async () => {
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_ANON_KEY: "anon-test-key",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key",
+    SUPABASE_SECRET_KEY: "sb_secret_test-only",
     BETTER_AUTH_URL: "https://edge.itemtraxx.com",
     BETTER_AUTH_SECRET: "security-boundary-test-secret-0123456789abcdef",
     BETTER_AUTH_TRUSTED_ORIGINS: "https://itemtraxx.com",
@@ -68,6 +69,17 @@ const configuredBetterAuthEnv = async () => {
     BETTER_AUTH_PASSKEY_ORIGIN: "https://itemtraxx.com",
   };
 };
+
+Deno.test("Security: Better Auth refreshes cached clients on full key changes and rollback", async () => {
+  const env = await configuredBetterAuthEnv();
+  const auth = (key?: string) => getBetterAuth({
+    ...env, SUPABASE_SECRET_KEY: key,
+  } as Parameters<typeof getBetterAuth>[0]);
+  const first = auth("sb_secret_first_same-end");
+  if (first !== auth("sb_secret_first_same-end")) throw new Error("Client cache miss");
+  const second = auth("sb_secret_second_same-end");
+  if (first === second || second === auth()) throw new Error("Stale Better Auth client");
+});
 
 Deno.test("Security: forged bearer tokens and session cookies cannot reach protected Data API routes", async () => {
   const env = await configuredBetterAuthEnv();

@@ -242,19 +242,19 @@ test('coordinator local HTTP override is restricted to explicit loopback develop
 async function signTestJitToken(claims, privateKey, overrides = {}) {
   const legacy = privateKey.algorithm.namedCurve === 'P-256';
   const encodeB64Url = (obj) => btoa(JSON.stringify(obj)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-  const header = encodeB64Url({ alg: legacy ? 'ES256' : 'ES384', typ: 'itx-jit+jwt', ...overrides });
+  const header = encodeB64Url({ alg: legacy ? 'ES256' : 'ES384', typ: 'itx-jit+jwt', kid: legacy ? undefined : 'current', ...overrides });
   const payload = encodeB64Url({ iss: 'itemtraxx-jit', aud: 'itemtraxx-sgw', ...claims });
   const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: legacy ? 'SHA-256' : 'SHA-384' }, privateKey, new TextEncoder().encode(`${header}.${payload}`)));
   const sigB64 = btoa(String.fromCharCode(...sig)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
   return `${header}.${payload}.${sigB64}`;
 }
 
-test('JIT gateway verifies both curves during rollover and bounds issuer clock lead', async () => {
+test('JIT gateway requires ES384 with a matching kid and bounds issuer clock lead', async () => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify']);
-  const publicJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));
+  const publicJwk = JSON.stringify({ ...await crypto.subtle.exportKey('jwk', pair.publicKey), alg: 'ES384', kid: 'current' });
   const secret = 'c'.repeat(64);
   const hmac = 'd'.repeat(64);
-  const jitEnv = { ...env, KMS_JIT_SECRET: secret, ITX_JIT_TICKET_PUBLIC_JWK: publicJwk, ITX_JIT_TICKET_SIGNING_SECRET: hmac };
+  const jitEnv = { ...env, KMS_JIT_SECRET: secret, ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk, ITX_JIT_TICKET_SIGNING_SECRET: hmac };
   store.set(workspace, JSON.stringify(await generateWorkspaceKeys(key, workspace)));
   const iat = 1_700_000_000;
   const claims = { iss: 'itemtraxx-jit', aud: 'itemtraxx-sgw', jti: crypto.randomUUID(), tid: crypto.randomUUID(),
@@ -276,9 +276,11 @@ test('JIT gateway verifies both curves during rollover and bounds issuer clock l
   const old = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const oldToken = await signTestJitToken(claims, old.privateKey);
   jitEnv.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK = JSON.stringify(await crypto.subtle.exportKey('jwk', old.publicKey));
-  assert.equal(await verify(oldToken, iat * 1000), 200);
+  jitEnv.ITX_JIT_TICKET_PUBLIC_JWK = jitEnv.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK;
+  assert.equal(await verify(oldToken, iat * 1000), 403);
+  assert.equal(await verify(await signTestJitToken(claims, old.privateKey, { kid: 'current' }), iat * 1000), 403);
   assert.equal(await verify(token, iat * 1000), 200);
-  for (const header of [{ alg: 'none' }, { alg: 'ES256' }, { alg: 'ES512' }, { typ: 'JWT' }, { kid: 'wrong' }]) {
+  for (const header of [{ alg: 'none' }, { alg: 'ES256' }, { alg: 'ES512' }, { typ: 'JWT' }, { kid: 'wrong' }, { kid: undefined }, { kid: '' }]) {
     assert.equal(await verify(await signTestJitToken(claims, pair.privateKey, header), iat * 1000), 403);
   }
   for (const override of [{ iss: 'wrong' }, { aud: 'wrong' }, { exp: iat + 3601 }]) {
@@ -287,37 +289,29 @@ test('JIT gateway verifies both curves during rollover and bounds issuer clock l
   const [header, payload, signature] = token.split('.');
   const altered = (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1);
   assert.equal(await verify([header, payload, altered].join('.'), iat * 1000), 403);
-  delete jitEnv.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK;
-  assert.equal(await verify(oldToken, iat * 1000), 403);
-  assert.equal(await verify(token, iat * 1000), 200);
-  // Exercise the actual issuer as well as the independent Web Crypto fixtures.
-  const tagged = async (key) => JSON.stringify({ ...await crypto.subtle.exportKey('jwk', key), kid: 'current' });
-  jitEnv.ITX_JIT_TICKET_PUBLIC_JWK = await tagged(pair.publicKey);
-  const issued = await signJitTicket(claims, { privateJwk: await tagged(pair.privateKey) });
+  // Interoperate with the issuer using only the dedicated public key.
+  const privateJwk = JSON.stringify({ ...await crypto.subtle.exportKey('jwk', pair.privateKey), alg: 'ES384', kid: 'current' });
+  const issued = await signJitTicket(claims, { privateJwk, publicJwk });
   assert.equal(await verify(issued, iat * 1000), 200);
-  assert.equal(await verify(token, iat * 1000), 403);
-  assert.equal(checks, 7);
-  // Original encrypted public binding stays in place throughout the overlap.
-  jitEnv.ITX_JIT_TICKET_ES384_PUBLIC_JWK = await tagged(pair.publicKey);
-  jitEnv.ITX_JIT_TICKET_PUBLIC_JWK = JSON.stringify(await crypto.subtle.exportKey('jwk', old.publicKey));
-  assert.equal(await verify(oldToken, iat * 1000), 200);
-  assert.equal(await verify(issued, iat * 1000), 200);
-  assert.equal(await verify(token, iat * 1000), 403);
-  jitEnv.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK = jitEnv.ITX_JIT_TICKET_PUBLIC_JWK;
-  delete jitEnv.ITX_JIT_TICKET_PUBLIC_JWK;
-  assert.equal(await verify(oldToken, iat * 1000), 403);
-  assert.equal(await verify(issued, iat * 1000), 200);
-  jitEnv.ITX_JIT_TICKET_ES384_PUBLIC_JWK = publicJwk;
-  assert.equal(await verify(token, iat * 1000), 403);
-  assert.equal(checks, 10);
+  const keyData = JSON.parse(publicJwk);
+  for (const invalid of [
+    undefined, '', privateJwk, jitEnv.ITX_JIT_TICKET_PUBLIC_JWK,
+    ...[{ kid: undefined }, { kid: 'wrong' }, { kid: ' ' }, { alg: 'ES256' }, { alg: undefined }, { use: 'enc' }]
+      .map(fields => JSON.stringify({ ...keyData, ...fields })),
+  ]) {
+    jitEnv.ITX_JIT_TICKET_ES384_PUBLIC_JWK = invalid;
+    assert.equal(await verify(oldToken, iat * 1000), 403);
+    assert.equal(await verify(issued, iat * 1000), 403);
+  }
+  assert.equal(checks, 5, 'invalid tickets must never reach the database');
 });
 
 test('JIT gateway routes enforce signed ticket, expiry at T+1s, workspace binding, scope, and DB revocation', async () => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify']);
-  const publicJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));
+  const publicJwk = JSON.stringify({ ...await crypto.subtle.exportKey('jwk', pair.publicKey), alg: 'ES384', kid: 'current' });
   const jitSecret = 'c'.repeat(64);
   store.set(workspace, JSON.stringify(await generateWorkspaceKeys(key, workspace)));
-  const jitEnv = { ...env, KMS_JIT_SECRET: jitSecret, ITX_JIT_TICKET_PUBLIC_JWK: publicJwk };
+  const jitEnv = { ...env, KMS_JIT_SECRET: jitSecret, ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk };
 
   const encrypted = await (await call('/v1/crypto/encrypt', { workspace_id: workspace, id, payload: { first_name: 'Maya', borrower_id: 'B100' } })).json();
   const iat = 1_700_000_000;

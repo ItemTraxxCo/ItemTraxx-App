@@ -164,7 +164,7 @@ Deno.test("Security: removed legacy session endpoints return indistinguishable H
   }
 });
 
-Deno.test("Better Auth signs with the configured key and publishes only public rollover fields", async () => {
+Deno.test("Better Auth signs with the configured key and publishes only public RSA fields", async () => {
   const env = await configuredBetterAuthEnv();
   const rsa = JSON.parse(env.BETTER_AUTH_JWT_PUBLIC_JWK);
   const pair = await crypto.subtle.generateKey(
@@ -172,21 +172,20 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
   );
   const ec = { ...await crypto.subtle.exportKey("jwk", pair.publicKey), kid: "old" };
   const oldPrivate = { ...await crypto.subtle.exportKey("jwk", pair.privateKey), kid: ec.kid };
-  const dual = {
+  const configured = {
     ...env,
     BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({
-      keys: [{ ...ec, d: "excluded" }, { ...rsa, d: "excluded", p: "excluded", extra: "excluded" }],
+      keys: [{ ...rsa, d: "excluded", p: "excluded", extra: "excluded" }],
     }),
   };
   const response = await worker.fetch(
     new Request(env.BETTER_AUTH_URL + "/api/auth/.well-known/jwks.json"),
-    dual, executionContext,
+    configured, executionContext,
   );
   if (!response.ok) throw new Error("JWKS route unavailable");
   const { keys } = await response.json();
-  if (keys.length !== 2 || keys[0].alg !== "ES256" || keys[1].alg !== "RS256" ||
-    Object.keys(keys[0]).sort().join() !== "alg,crv,kid,kty,use,x,y" ||
-    Object.keys(keys[1]).sort().join() !== "alg,e,kid,kty,n,use") {
+  if (keys.length !== 1 || keys[0].alg !== "RS256" || keys[0].kid !== rsa.kid ||
+    Object.keys(keys[0]).sort().join() !== "alg,e,kid,kty,n,use") {
     throw new Error("Invalid public projection");
   }
 
@@ -197,14 +196,10 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
     expiry: Date.now() - 1000, admin: "excluded", api: "excluded", device: "excluded", reference: "excluded",
     key: { kty, n, e, d, p, q, dp, dq, qi, alg, kid, use: "sig" },
   };
-  for (const [privateRaw, key] of [
-    [JSON.stringify(oldPrivate), keys[0]],
-    [env.BETTER_AUTH_JWT_PRIVATE_JWK, keys[1]],
-    [JSON.stringify(inherited), keys[1]],
-    [JSON.stringify(oldPrivate), keys[0]],
-  ]) {
-    const auth = getAuth({ ...dual, BETTER_AUTH_JWT_PRIVATE_JWK: privateRaw });
-    const { token } = await auth.api.signJWT({ body: { payload: { sub: "rollover" } } });
+  const [key] = keys;
+  for (const privateRaw of [env.BETTER_AUTH_JWT_PRIVATE_JWK, JSON.stringify(inherited)]) {
+    const auth = getAuth({ ...configured, BETTER_AUTH_JWT_PRIVATE_JWK: privateRaw });
+    const { token } = await auth.api.signJWT({ body: { payload: { sub: "rsa-user" } } });
     const [header, body, signature] = token.split(".");
     const bytes = (part: string) => Uint8Array.from(
       atob(part.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0),
@@ -216,9 +211,7 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
     if (parsed.alg !== key.alg || parsed.kid !== key.kid || parsed.typ !== "JWT") {
       throw new Error("Signer does not match published key");
     }
-    const algorithm = key.alg === "RS256"
-      ? { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
-      : { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
     const pub = await crypto.subtle.importKey("jwk", key, algorithm, false, ["verify"]);
     if (!await crypto.subtle.verify(algorithm, pub, bytes(signature), new TextEncoder().encode(header + "." + body))) {
       throw new Error("Invalid Better Auth signature");
@@ -236,9 +229,14 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
       { ...inherited, key: { ...inherited.key, alg: "HS256" } },
       { ...inherited, key: { ...inherited.key, d: undefined } },
       { ...inherited, key: { ...inherited.key, key: inherited.key } },
-    ].map(value => ({ ...dual, BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(value) })),
+    ].map(value => ({ ...configured, BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(value) })),
     { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ keys: [rsa, rsa] }) },
-    { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify(ec) },
+    { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ keys: [rsa, ec] }) },
+    ...[undefined, "ES256"].map(alg => ({
+      ...env,
+      BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify({ ...oldPrivate, alg }),
+      BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ ...ec, alg }),
+    })),
     ...["none", "HS256", "ES256", "RS384"].map(alg => ({
       ...env,
       BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify({ ...JSON.parse(env.BETTER_AUTH_JWT_PRIVATE_JWK), alg }),

@@ -17,16 +17,16 @@ export type JitTicketClaims = {
   exp: number;
 };
 
-export type JitSigningConfig = {
-  privateJwk?: string | null;
-  publicJwk?: string | null;
+export type JitVerificationConfig = {
+  publicJwk: string | null;
 };
 
-export type JitVerificationConfig = {
-  publicJwk?: string | null;
-  previousPublicJwk?: string | null;
-  es384PublicJwk?: string;
+export type JitSigningConfig = JitVerificationConfig & {
+  privateJwk: string | null;
 };
+
+const curve = { name: "ECDSA", namedCurve: "P-384" };
+const signatureParams = { name: "ECDSA", hash: "SHA-384" };
 
 // Permit up to 30 seconds of issuer clock lead. Expiry is always strict.
 export const JIT_CLOCK_SKEW_SECONDS = 30;
@@ -63,51 +63,25 @@ const parseJwk = (raw: string) => {
   } catch {
     throw new Error("Invalid JIT JWK");
   }
-  // ES256 is retained only for rollover and rollback.
-  const suite = jwk?.crv === "P-384" ? { alg: "ES384", hash: "SHA-384", namedCurve: jwk.crv }
-    : jwk?.crv === "P-256" ? { alg: "ES256", hash: "SHA-256", namedCurve: jwk.crv }
-    : null;
-  if (!suite || jwk.kty !== "EC" || (jwk.alg !== undefined && jwk.alg !== suite.alg) ||
-    (jwk.kid !== undefined && (typeof jwk.kid !== "string" || !jwk.kid.trim()))) {
+  if (jwk?.kty !== "EC" || jwk.crv !== "P-384" || jwk.alg !== "ES384" ||
+    typeof jwk.kid !== "string" || !jwk.kid || jwk.kid.trim() !== jwk.kid ||
+    (jwk.use !== undefined && jwk.use !== "sig") || !jwk.x || !jwk.y) {
     throw new Error("Invalid JIT signing algorithm or key");
   }
-  return { jwk, ...suite };
-};
-
-export const resolveJitSigningConfig = (
-  getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
-): JitSigningConfig => {
-  const signer = getEnv("ITX_JIT_TICKET_SIGNER");
-  const nextPublic = getEnv("ITX_JIT_TICKET_ES384_PUBLIC_JWK");
-  if (signer === undefined && nextPublic === undefined &&
-    getEnv("ITX_JIT_TICKET_ES384_PRIVATE_JWK") === undefined) {
-    // Existing single-pair configurations (including ES384) stay unchanged.
-    return { privateJwk: getEnv("ITX_JIT_TICKET_PRIVATE_JWK")?.trim() || null };
-  }
-  if (signer !== "ES256" && signer !== "ES384") {
-    throw new Error("Invalid JIT ticket signer selection");
-  }
-  const privateJwk = getEnv(signer === "ES384"
-    ? "ITX_JIT_TICKET_ES384_PRIVATE_JWK"
-    : "ITX_JIT_TICKET_PRIVATE_JWK");
-  const publicJwk = signer === "ES384" ? nextPublic : getEnv("ITX_JIT_TICKET_PUBLIC_JWK");
-  if (!privateJwk || !publicJwk) throw new Error("Missing JIT signing pair");
-  const key = parseJwk(privateJwk);
-  const pub = parseJwk(publicJwk);
-  if (key.alg !== signer || pub.alg !== signer || !key.jwk.d || pub.jwk.d !== undefined ||
-    !pub.jwk.x || !pub.jwk.y || key.jwk.x !== pub.jwk.x || key.jwk.y !== pub.jwk.y ||
-    (signer === "ES384" && (!key.jwk.kid || key.jwk.kid !== pub.jwk.kid))) {
-    throw new Error("Mismatched JIT signing pair");
-  }
-  return { privateJwk, publicJwk };
+  return jwk;
 };
 
 export const resolveJitVerificationConfig = (
   getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): JitVerificationConfig => ({
-  publicJwk: getEnv("ITX_JIT_TICKET_PUBLIC_JWK")?.trim() || null,
-  previousPublicJwk: getEnv("ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK")?.trim() || null,
-  es384PublicJwk: getEnv("ITX_JIT_TICKET_ES384_PUBLIC_JWK")?.trim(),
+  publicJwk: getEnv("ITX_JIT_TICKET_ES384_PUBLIC_JWK")?.trim() || null,
+});
+
+export const resolveJitSigningConfig = (
+  getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
+): JitSigningConfig => ({
+  ...resolveJitVerificationConfig(getEnv),
+  privateJwk: getEnv("ITX_JIT_TICKET_ES384_PRIVATE_JWK")?.trim() || null,
 });
 
 export const resolveJitTtlConfig = (
@@ -127,24 +101,21 @@ type JitTicketInput = Omit<JitTicketClaims, "iss" | "aud">;
 // Prepare before dispatching alerts or writing an active ticket. Importing an
 // EC JWK alone does not guarantee every runtime checked its public coordinates.
 export const prepareJitSigner = async (config: JitSigningConfig) => {
-  if (!config.privateJwk) throw new Error("JIT ticket signing key is not configured.");
-  const { jwk, alg, hash, namedCurve } = parseJwk(config.privateJwk);
-  const curve = { name: "ECDSA", namedCurve };
-  const key = await crypto.subtle.importKey("jwk", jwk, curve, false, ["sign"]);
-  if (config.publicJwk) {
-    const pub = parseJwk(config.publicJwk);
-    const verifyKey = await crypto.subtle.importKey("jwk", pub.jwk, curve, false, ["verify"]);
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const params = { name: "ECDSA", hash };
-    const proof = await crypto.subtle.sign(params, key, challenge);
-    if (!await crypto.subtle.verify(params, verifyKey, proof, challenge)) {
-      throw new Error("Mismatched JIT signing pair");
-    }
+  if (!config.privateJwk || !config.publicJwk) throw new Error("Missing JIT signing pair");
+  const jwk = parseJwk(config.privateJwk);
+  const pub = parseJwk(config.publicJwk);
+  if (!jwk.d || pub.d !== undefined || jwk.kid !== pub.kid || jwk.x !== pub.x || jwk.y !== pub.y) {
+    throw new Error("Mismatched JIT signing pair");
   }
-  // Preserve the original kid-less header when rolling back to ES256.
-  const kid = alg === "ES384" ? jwk.kid : undefined;
+  const key = await crypto.subtle.importKey("jwk", jwk, curve, false, ["sign"]);
+  const verifyKey = await crypto.subtle.importKey("jwk", pub, curve, false, ["verify"]);
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const proof = await crypto.subtle.sign(signatureParams, key, challenge);
+  if (!await crypto.subtle.verify(signatureParams, verifyKey, proof, challenge)) {
+    throw new Error("Mismatched JIT signing pair");
+  }
   const header = toBase64Url(
-    encoder.encode(JSON.stringify({ alg, typ: "itx-jit+jwt", kid })),
+    encoder.encode(JSON.stringify({ alg: "ES384", typ: "itx-jit+jwt", kid: jwk.kid })),
   );
   return async (input: JitTicketInput): Promise<string> => {
     const claims: JitTicketClaims = {
@@ -163,7 +134,7 @@ export const prepareJitSigner = async (config: JitSigningConfig) => {
     const signingInput = `${header}.${payload}`;
     const signature = new Uint8Array(
       await crypto.subtle.sign(
-        { name: "ECDSA", hash },
+        signatureParams,
         key,
         encoder.encode(signingInput),
       ),
@@ -211,28 +182,16 @@ export const verifyJitTicketSignature = async (
   }
 
   const signingInput = encoder.encode(`${headerB64}.${payloadB64}`);
-  if (header.alg !== "ES384" && header.alg !== "ES256") {
-    return { ok: false, reason: "unsupported_algorithm" };
-  }
-  // With a dedicated P-384 binding, only the original slot can verify ES256.
-  const split = config.es384PublicJwk !== undefined;
-  const raw = split
-    ? (header.alg === "ES384" ? config.es384PublicJwk : config.publicJwk)
-    : (header.alg === "ES256" && config.previousPublicJwk) || config.publicJwk;
-  if (!raw) return { ok: false, reason: "verifier_unconfigured" };
+  if (header.alg !== "ES384") return { ok: false, reason: "unsupported_algorithm" };
+  if (!config.publicJwk) return { ok: false, reason: "verifier_unconfigured" };
   try {
-    const { jwk, alg, hash, namedCurve } = parseJwk(raw);
-    // Pre-rollover ES256 tickets never carried a kid.
-    const legacy = alg === "ES256" && header.kid === undefined;
-    if (jwk.d !== undefined || alg !== header.alg || (!legacy && header.kid !== jwk.kid) ||
-      (split && alg === "ES384" && !jwk.kid)) {
+    const jwk = parseJwk(config.publicJwk);
+    if (jwk.d !== undefined || header.kid !== jwk.kid) {
       return { ok: false, reason: "invalid_signature" };
     }
-    const key = await crypto.subtle.importKey(
-      "jwk", jwk, { name: "ECDSA", namedCurve }, false, ["verify"],
-    );
+    const key = await crypto.subtle.importKey("jwk", jwk, curve, false, ["verify"]);
     const valid = await crypto.subtle.verify(
-      { name: "ECDSA", hash },
+      signatureParams,
       key,
       signatureBytes as unknown as BufferSource,
       signingInput,

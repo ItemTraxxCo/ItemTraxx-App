@@ -20,3 +20,20 @@ non-production branch builds enabled. Its non-production Version command runs
 to the active deployment. The dashboard still offers the one-time Worker
 Previews setup; until that switch is made, Cloudflare's legacy preview model
 uses production settings for non-production versions.
+
+## Better Auth database access
+
+Provision a separate Supabase secret key named `itemtraxx_edge_auth` for the
+production Worker. Store it as an encrypted `SUPABASE_SECRET_KEY` binding only.
+It grants service-role access across the project. Never put it in a frontend
+environment, a preview-specific test configuration, or a build log.
+
+Keep the encrypted `SUPABASE_SERVICE_ROLE_KEY` available during migration.
+Record the active Worker version before adding the new binding. Verify a
+read on the `better_auth` schema with the dedicated key, then check session
+access and the `itemtraxx-better-auth-server` Data API logs after deployment.
+Expect successful secret-key requests with no legacy bearer. A malformed
+binding or rejected request fails closed. To roll back, restore the recorded
+Worker version without the new binding and verify session access again.
+An empty value does not select rollback. Leave the legacy API keys and JWT
+secret enabled until a separate retirement review.

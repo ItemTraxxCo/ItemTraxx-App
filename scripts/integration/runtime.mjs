@@ -110,9 +110,18 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   report.excluded = ['hosted workspace redirect', 'external identification', 'Turnstile', 'email delivery'];
   const count = name => { calls[name] = (calls[name] ?? 0) + 1; };
   const trace = {};
+  const authApiKey = 'sb_secret_' + secret();
   const api = await listener(scope, (url, init) => {
     if (url.pathname.startsWith('/rest/v1/')) {
       count('rest ' + url.pathname.slice(9));
+      // Simulate the hosted gateway translating a dedicated opaque key for local PostgREST.
+      const authClient = init.headers.get('x-client-info') === 'itemtraxx-better-auth-server';
+      if (authClient || init.headers.get('apikey') === authApiKey) {
+        if (!authClient || init.headers.get('apikey') !== authApiKey || init.headers.has('authorization'))
+          return new Response(null, { status: 401 });
+        init.headers.delete('apikey');
+        init.headers.set('authorization', 'Bearer ' + db.service);
+      }
       // Reproduce local gateway handling of API-key-only SGW requests.
       if (!init.headers.has('authorization') && init.headers.get('apikey') === db.service)
         init.headers.set('authorization', 'Bearer ' + db.service);
@@ -201,6 +210,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   proxy = await worker(scope, bundleWorker('edge-proxy', cacheDir, report), api, {
     r2Buckets: ['ORGANIZATION_LOGOS'],
     bindings: { ...common, ALLOWED_FUNCTIONS: names, ALLOWED_ORIGINS: app,
+      SUPABASE_SECRET_KEY: authApiKey,
       BETTER_AUTH_URL: edge, BETTER_AUTH_TRUSTED_ORIGINS: app, BETTER_AUTH_SECRET: secret(),
       BETTER_AUTH_PASSKEY_RP_ID: host, BETTER_AUTH_PASSKEY_ORIGIN: app,
       BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(db.privateJwk),

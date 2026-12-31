@@ -2,7 +2,7 @@
 
 The Worker is deployed, but the borrower encryption rollout is incomplete. Existing production borrower identifiers remain plaintext until each workspace completes verified backfill and cutover. Restore reconciliation remains an operator-controlled procedure under development.
 
-JIT tickets use ES384 with P-384 and SHA-384. During [rollover](../../docs/devops/signing-key-rollover.md), retain the original encrypted `ITX_JIT_TICKET_PUBLIC_JWK` for ES256 and add `ITX_JIT_TICKET_ES384_PUBLIC_JWK` with the new P-384 public key and its unique `kid`. Remove the original public binding only after the drain. The earlier single-key and previous-key configuration remains supported when the dedicated P-384 binding is absent. The gateway never receives the signing key. The gateway and Edge Function verifier allow an issuer's `iat` to lead the local clock by at most 30 seconds. Expiry is strict: a ticket is rejected at `exp` with no grace period. Ticket lifetime cannot exceed 3600 seconds.
+JIT tickets require ES384 with P-384 and SHA-384. Set `ITX_JIT_TICKET_ES384_PUBLIC_JWK` to the public JWK with `alg=ES384` and the issuer’s exact nonempty `kid`. Keep the private key in Supabase Functions only. Both verifiers reject ES256, missing key IDs and mismatched keys before the database check. An issuer may be up to 30 seconds ahead. Tickets expire at `exp` without a grace period and cannot last longer than 3,600 seconds. See the [signing key runbook](../../docs/devops/signing-key-rollover.md).
 
 ## Cloudflare Workers Builds
 

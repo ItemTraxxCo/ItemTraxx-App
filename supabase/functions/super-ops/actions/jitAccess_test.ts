@@ -19,8 +19,8 @@ const generateKeys = async () => {
     ["sign", "verify"],
   );
   return {
-    privateJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.privateKey), kid: "new" }),
-    publicJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.publicKey), kid: "new" }),
+    privateJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.privateKey), kid: "new", alg: "ES384" }),
+    publicJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.publicKey), kid: "new", alg: "ES384" }),
   };
 };
 
@@ -92,7 +92,6 @@ Deno.test("request_jit_ticket issues signed ES384 read_only ticket and dispatche
   };
 
   const envMap: Record<string, string> = {
-    ITX_JIT_TICKET_SIGNER: "ES384",
     ITX_JIT_TICKET_ES384_PRIVATE_JWK: privateJwk,
     ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk,
     ITX_JIT_AUDIT_WEBHOOK_URLS: "https://hooks.example.test/jit",
@@ -165,7 +164,6 @@ Deno.test("invoke_break_glass succeeds with optional incident_id omitted when al
   };
 
   const envMap: Record<string, string> = {
-    ITX_JIT_TICKET_SIGNER: "ES384",
     ITX_JIT_TICKET_ES384_PRIVATE_JWK: privateJwk,
     ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk,
     ITX_JIT_AUDIT_WEBHOOK_URLS: "https://hooks.example.test/bg",
@@ -204,7 +202,7 @@ Deno.test("invoke_break_glass succeeds with optional incident_id omitted when al
 });
 
 Deno.test("invoke_break_glass fails closed (503) when zero alert channels deliver", async () => {
-  const { privateJwk } = await generateKeys();
+  const { privateJwk, publicJwk } = await generateKeys();
   const auditTypes: string[] = [];
   let invokedRpc = false;
 
@@ -233,7 +231,7 @@ Deno.test("invoke_break_glass fails closed (503) when zero alert channels delive
       adminClient,
     ),
     {
-      signingConfig: { privateJwk },
+      signingConfig: { privateJwk, publicJwk },
       getEnv: (name) => envMap[name],
       webhookDeps: {
         getEnv: (name) => envMap[name],
@@ -258,7 +256,7 @@ Deno.test("invalid JIT signer prevents ticket writes and alerts for both scopes"
         acknowledged_by: "Test operator", justification: "Synthetic incident",
       }, { rpc: () => { calls++; } }),
       {
-        getEnv: name => name === "ITX_JIT_TICKET_SIGNER" ? "ES384" : undefined,
+        getEnv: () => undefined,
         webhookDeps: { fetcher: async () => { calls++; return new Response("ok"); } },
       },
     );

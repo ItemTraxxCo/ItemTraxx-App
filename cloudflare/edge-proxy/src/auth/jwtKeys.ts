@@ -11,8 +11,7 @@ const parse = (raw: string) => {
 const field = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value === value.trim();
 
-// Older Supabase exports omit alg. Infer only these two key shapes, and
-// construct a fresh public JWK so even accidental private fields stay private.
+// Project only public RSA parameters. Some exports omit the algorithm.
 const publicKey = (jwk: JWK) => {
   if (!field(jwk?.kid) || (jwk.use !== undefined && jwk.use !== "sig")) {
     throw new Error("Expected a JWT signing key with a kid");
@@ -21,11 +20,6 @@ const publicKey = (jwk: JWK) => {
   if (jwk.kty === "RSA" && field(jwk.n) && field(jwk.e) &&
     (jwk.alg === undefined || jwk.alg === "RS256")) {
     return { ...base, kty: "RSA", alg: "RS256", n: jwk.n, e: jwk.e } as const;
-  }
-  // Rollover and rollback only.
-  if (jwk.kty === "EC" && jwk.crv === "P-256" && field(jwk.x) && field(jwk.y) &&
-    (jwk.alg === undefined || jwk.alg === "ES256")) {
-    return { ...base, kty: "EC", alg: "ES256", crv: jwk.crv, x: jwk.x, y: jwk.y } as const;
   }
   throw new Error("Unsupported or inconsistent Better Auth JWT key");
 };

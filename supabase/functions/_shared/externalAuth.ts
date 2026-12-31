@@ -35,7 +35,7 @@ export const verifyExternalAuthClaims = async (authorization: string) => {
     }, {
       issuer,
       audience,
-      algorithms: ["RS256", "ES256"],
+      algorithms: ["RS256"],
       requiredClaims: ["exp"],
     });
     return typeof payload.sub === "string" ? payload : null;

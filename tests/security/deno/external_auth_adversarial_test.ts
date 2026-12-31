@@ -209,7 +209,7 @@ Deno.test("Better Auth rejects forged claim edits and resolves identity through 
   }
 });
 
-Deno.test("JWT rollover binds kid and alg, including the super-ops getClaims path", async () => {
+Deno.test("RS256 is required even if a cached JWKS still includes the retired EC key", async () => {
   const issuer = "https://rollover.invalid";
   const audience = "authenticated";
   const jwksUrl = issuer + "/auth/v1/.well-known/jwks.json";
@@ -241,13 +241,15 @@ Deno.test("JWT rollover binds kid and alg, including the super-ops getClaims pat
     const client = createClient(issuer, "test-only", {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
-    for (const token of [first, second]) {
-      assert((await verifyExternalAuthClaims(token))?.session_id === session, "dual verification failed");
-      const { data } = await client.auth.getClaims(token);
-      assert(data?.claims.session_id === session, "Supabase getClaims failed");
-    }
+    // super-ops gates access through getExternalAuthUser before it calls getClaims.
+    const denied = await getExternalAuthUser({}, first);
+    assert(denied.error && !denied.data.user, "ES256 reached profile lookup");
+    assert((await verifyExternalAuthClaims(second))?.session_id === session, "RS256 failed");
+    const { data } = await client.auth.getClaims(second);
+    assert(data?.claims.session_id === session, "Supabase getClaims failed");
     const [, payload, signature] = second.split(".");
     const invalid = [
+      first,
       await sign("RS256", undefined, rsa.privateKey),
       await sign("RS256", "unknown", rsa.privateKey),
       await sign("RS256", old.kid, rsa.privateKey),

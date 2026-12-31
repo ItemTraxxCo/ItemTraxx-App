@@ -1,6 +1,6 @@
 # ItemTraxx Terms of Service
 
-**Effective date:** [[EFFECTIVE_DATE]]  
+**Effective date:** [[BORROWER_POLICY_EFFECTIVE_DATE]]\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** legal@itemtraxx.com · [[MAILING_ADDRESS]]
 
@@ -38,7 +38,7 @@ You and your Authorized Users will not, and will not help others to:
 
 1. use the Service in violation of law or anyone's rights, or to track or harass any person;
 2. enter into any field (including notes, usernames, borrower IDs, and file imports) **Social Security or other government ID numbers, payment-card or bank numbers, health or medical information, biometric data, grades or discipline records, photographs, precise location data, passwords, or other secrets.** ItemTraxx is not designed for them and does not protect them as such;
-3. enter more personal information about borrowers than the Customer needs. We recommend using the generated codenames and IDs instead of real names or student numbers (see Section 7);
+3. enter more personal information about borrowers than the Customer needs. We recommend using pseudonyms and codes where possible and leaving optional email addresses blank unless needed (see Section 7);
 4. attempt to access another workspace's data, bypass access controls, or probe, scan, or test the Service's security except under our [Vulnerability Disclosure Policy](vulnerability-disclosure-policy.md);
 5. interfere with or overload the Service, evade rate limits or plan limits, or use bots or scrapers on it;
 6. upload malware, or attach files other than the PNG, JPG, WEBP, or GIF images accepted by our support form, or any content you do not have the right to share;

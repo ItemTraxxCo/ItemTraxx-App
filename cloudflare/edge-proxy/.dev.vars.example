@@ -22,9 +22,9 @@ BETTER_AUTH_SECRET=""
 ITX_INTERNAL_AUTH_SECRET=""
 BETTER_AUTH_API_KEY=""
 BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
-# RS256 private RSA JWK with a unique Supabase kid. ES256 only during rollover.
+# RS256 private RSA JWK with a unique Supabase kid. Keep this binding on the auth Worker.
 BETTER_AUTH_JWT_PRIVATE_JWK=""
-# Single public JWK or {"keys":[...]} with both public JWKs during rollover.
+# Matching public RSA JWK or {"keys":[...]} containing only RS256 public keys.
 # See docs/devops/signing-key-rollover.md. Never include private parameters.
 BETTER_AUTH_JWT_PUBLIC_JWK=""
 BETTER_AUTH_JWT_ISSUER="http://localhost:8787/api/auth"

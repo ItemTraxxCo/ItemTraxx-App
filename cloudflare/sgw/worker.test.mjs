@@ -297,6 +297,19 @@ test('JIT gateway verifies both curves during rollover and bounds issuer clock l
   assert.equal(await verify(issued, iat * 1000), 200);
   assert.equal(await verify(token, iat * 1000), 403);
   assert.equal(checks, 7);
+  // Original encrypted public binding stays in place throughout the overlap.
+  jitEnv.ITX_JIT_TICKET_ES384_PUBLIC_JWK = await tagged(pair.publicKey);
+  jitEnv.ITX_JIT_TICKET_PUBLIC_JWK = JSON.stringify(await crypto.subtle.exportKey('jwk', old.publicKey));
+  assert.equal(await verify(oldToken, iat * 1000), 200);
+  assert.equal(await verify(issued, iat * 1000), 200);
+  assert.equal(await verify(token, iat * 1000), 403);
+  jitEnv.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK = jitEnv.ITX_JIT_TICKET_PUBLIC_JWK;
+  delete jitEnv.ITX_JIT_TICKET_PUBLIC_JWK;
+  assert.equal(await verify(oldToken, iat * 1000), 403);
+  assert.equal(await verify(issued, iat * 1000), 200);
+  jitEnv.ITX_JIT_TICKET_ES384_PUBLIC_JWK = publicJwk;
+  assert.equal(await verify(token, iat * 1000), 403);
+  assert.equal(checks, 10);
 });
 
 test('JIT gateway routes enforce signed ticket, expiry at T+1s, workspace binding, scope, and DB revocation', async () => {

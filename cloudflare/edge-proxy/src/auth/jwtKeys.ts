@@ -41,8 +41,27 @@ export const publicJwks = (raw: string) => {
   return { keys };
 };
 
+// Cloudflare can inherit an encrypted binding intact. Accept the retired
+// runner's envelope only here, never in discovery or from a request.
+const privateKey = (raw: string): JWK => {
+  const config = parse(raw);
+  if (!config || !Object.hasOwn(config, "key")) return config;
+  const { key, expiry } = config as { key?: JWK; expiry?: number };
+  if (
+    Object.keys(config).sort().join() !== "admin,api,device,expiry,key,reference" ||
+    typeof expiry !== "number" || !Number.isSafeInteger(expiry) || expiry <= 0 || expiry > Date.now() ||
+    key?.kty !== "RSA" || key.alg !== "RS256" || key.use !== "sig" ||
+    !field(key.n) || !/^[g-z0-9_-][A-Za-z0-9_-]{511}$/.test(key.n) || key.e !== "AQAB" ||
+    ![key.d, key.p, key.q, key.dp, key.dq, key.qi].every(field) ||
+    Object.keys(key).sort().join() !== "alg,d,dp,dq,e,kid,kty,n,p,q,qi,use"
+  ) {
+    throw new Error("Invalid inherited RSA signing configuration");
+  }
+  return key;
+};
+
 export const supabaseJwtSigner = (privateRaw: string, publicRaw: string) => {
-  const jwk = parse(privateRaw);
+  const jwk = privateKey(privateRaw);
   const expected = publicKey(jwk);
   const published = publicJwks(publicRaw).keys.find(key => key.kid === expected.kid);
   if (!field(jwk.d) || JSON.stringify(published) !== JSON.stringify(expected)) {

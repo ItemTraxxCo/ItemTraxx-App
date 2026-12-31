@@ -9,7 +9,7 @@ import {
   hashClientIp,
   resolveJitSigningConfig,
   resolveJitTtlConfig,
-  signJitTicket,
+  prepareJitSigner,
   type JitSigningConfig,
 } from "../../_shared/jitTicket.ts";
 import {
@@ -50,6 +50,14 @@ export const handleJitAccessAction = async (
   const actorEmail = profile.auth_email ?? user.email ?? null;
   const getEnv = deps.getEnv ?? ((name: string) => Deno.env.get(name));
 
+  const prepareSigner = async () => {
+    try {
+      return await prepareJitSigner(deps.signingConfig ?? resolveJitSigningConfig(getEnv));
+    } catch {
+      return null;
+    }
+  };
+
   if (action === "request_jit_ticket") {
     const workspaceId = requireUuid(payload.workspace_id);
     const reason = requireText(payload.reason, { minLen: 3, maxLen: 1000 });
@@ -66,6 +74,8 @@ export const handleJitAccessAction = async (
     );
 
     const clientCtx = await clientContextFromRequest(req, getEnv);
+    const signTicket = await prepareSigner();
+    if (!signTicket) return jsonResponse(503, { error: "JIT ticket signing unavailable." });
     const tokenJti = crypto.randomUUID();
 
     // Emit requested webhook before issuance.
@@ -146,19 +156,16 @@ export const handleJitAccessAction = async (
 
     const iatSec = Math.floor(Date.parse(row.issued_at) / 1000);
     const expSec = Math.floor(Date.parse(row.expires_at) / 1000);
-    const token = await signJitTicket(
-      {
-        jti: row.token_jti,
-        tid: row.id,
-        sub: row.admin_user_id,
-        ws: row.workspace_id,
-        scope: "read_only",
-        rsn: row.external_ticket_id ?? reason.slice(0, 64),
-        iat: iatSec,
-        exp: expSec,
-      },
-      deps.signingConfig ?? resolveJitSigningConfig(getEnv),
-    );
+    const token = await signTicket({
+      jti: row.token_jti,
+      tid: row.id,
+      sub: row.admin_user_id,
+      ws: row.workspace_id,
+      scope: "read_only",
+      rsn: row.external_ticket_id ?? reason.slice(0, 64),
+      iat: iatSec,
+      exp: expSec,
+    });
 
     const grantedEvent: JitWebhookPayload = {
       event_id: crypto.randomUUID(),
@@ -226,6 +233,8 @@ export const handleJitAccessAction = async (
     );
 
     const clientCtx = await clientContextFromRequest(req, getEnv);
+    const signTicket = await prepareSigner();
+    if (!signTicket) return jsonResponse(503, { error: "JIT ticket signing unavailable." });
     const tokenJti = crypto.randomUUID();
     const nowIso = new Date().toISOString();
 
@@ -319,19 +328,16 @@ export const handleJitAccessAction = async (
 
     const iatSec = Math.floor(Date.parse(row.issued_at) / 1000);
     const expSec = Math.floor(Date.parse(row.expires_at) / 1000);
-    const token = await signJitTicket(
-      {
-        jti: row.token_jti,
-        tid: row.ticket_id,
-        sub: user.id,
-        ws: workspaceId,
-        scope: "break_glass",
-        rsn: incidentId ?? externalTicketId ?? "break_glass",
-        iat: iatSec,
-        exp: expSec,
-      },
-      deps.signingConfig ?? resolveJitSigningConfig(getEnv),
-    );
+    const token = await signTicket({
+      jti: row.token_jti,
+      tid: row.ticket_id,
+      sub: user.id,
+      ws: workspaceId,
+      scope: "break_glass",
+      rsn: incidentId ?? externalTicketId ?? "break_glass",
+      iat: iatSec,
+      exp: expSec,
+    });
 
     return jsonResponse(200, {
       data: {

@@ -31,13 +31,25 @@ Use this procedure only after steps 1–5 have passed for the same key pair. Kee
 
 Use an independent EC P-384 key pair for ES384 with SHA-384. HS256 would let every verifier, including SGW, mint tickets. Keep signing authority with the issuer. The existing database authorization and revocation checks remain mandatory.
 
-1. Generate a fresh pair and assign the same new `kid` to its public and private JWKs. Keep the old P-256 pair available for rollback. Only public keys go to SGW.
-2. Deploy the compatible verifier and issuer code with existing bindings unchanged. Include SGW, `super-borrower-mutate`, `super-item-mutate`, `super-logs-query` and `super-ops`. Confirm an existing ticket still works.
-3. In both the Functions and SGW environments, copy the old public JWK to `ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK` **before** setting `ITX_JIT_TICKET_PUBLIC_JWK` to P-384. Confirm propagation on both sides. Verify old tickets, including those without a `kid`, and controlled ES384 tickets backed by active test records. Check actor, workspace, scope, expiry and revocation. A read-only ticket must fail a break-glass operation.
-4. Change only `ITX_JIT_TICKET_PRIVATE_JWK` on the issuer to the new private key. Verify new read-only and approved break-glass flows, audit delivery and revocation through both verifiers. Confirm no more ES256 issuance.
-5. Wait at least 70 minutes after the last old issuance, covering the 60-minute maximum lifetime and clock lead. Extend this for any longer propagation or cache interval. Remove `ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK` from both environments. Verify ES384 still succeeds and ES256 fails on each verifier. Retire the old private key after the rollback window.
+### Preserve the encrypted original pair
 
-**Rollback.** Keep both public bindings. If necessary, restore the old public key to the previous slot in both environments first and confirm old-ticket acceptance. Restore the old issuer private binding. Keep P-384 verification available for at least 70 minutes after the last ES384 issuance. For a complete revert, restore the old primary public key on both sides only after that window, then clear the previous slot.
+Use the same slot names on Functions and SGW. Only Functions receives private bindings or the signer selector. Leave optional settings absent until their step. An empty selector fails closed. A standalone pair, including an existing P-384 deployment, keeps working with no new settings.
+
+| Setting | Initial state | Overlap | After retirement |
+| --- | --- | --- | --- |
+| `ITX_JIT_TICKET_PUBLIC_JWK` | Original P-256 | Unchanged | Absent |
+| `ITX_JIT_TICKET_PRIVATE_JWK` | Original P-256 | Unchanged | Remove after rollback closes |
+| `ITX_JIT_TICKET_ES384_PUBLIC_JWK` | Absent | New P-384 | Keep |
+| `ITX_JIT_TICKET_ES384_PRIVATE_JWK` | Absent | New P-384 | Keep |
+| `ITX_JIT_TICKET_SIGNER` | Absent | ES256, then ES384 | ES384 |
+
+1. Record the current SGW version and verify the original pair is present on Functions and only the public binding is on SGW. Confirm that `ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK` and the three new bindings are absent. Stop on a mixed layout. Never extract or overwrite the encrypted originals. Generate an independent P-384 pair with matching unique `kid` and `alg=ES384`. Keep private material exclusively in memory during provisioning and in the issuer's encrypted secret store.
+2. Rehearse publication, switch, rollback, re-switch and removal with isolated keys. Deploy the compatible SGW and all Functions consumers, including `super-borrower-mutate`, `super-item-mutate`, `super-logs-query` and `super-ops`, with the original bindings unchanged. Verify the deployed builds and a controlled existing ES256 ticket through both verifiers.
+3. Set `ITX_JIT_TICKET_SIGNER=ES256` on Functions first. Confirm old issuance. Add the dedicated ES384 public binding on both sides, confirm propagation, then add the dedicated ES384 private binding on Functions only. Keep the selector at ES256. Confirm the originals are unchanged. Verify kid-less ES256 and controlled ES384 tickets against active test records through both verifiers. Check actor, workspace, scope, expiry, database revocation and denial of break-glass operations to read-only tickets. Use only an approved test workspace and authorized operator. Stop on any discrepancy.
+4. Change only `ITX_JIT_TICKET_SIGNER` to `ES384`. Verify new read-only and approved break-glass issuance, matching key ID, audit delivery and revocation through both verifiers. Confirm a still-valid ES256 ticket remains usable. Record the last ES256 issuance and the time all issuers switched. Do not redeploy single-slot code during the overlap.
+5. Wait at least **70 minutes** from the later of those timestamps. This covers the 60-minute maximum lifetime and clock lead. Extend for any longer cache or propagation interval. Restart after any further ES256 issuance. Confirm no old issuance or outstanding old tickets before closing rollback. Remove only the original `ITX_JIT_TICKET_PUBLIC_JWK` on both sides. Confirm new ES384 success and ES256 rejection on each verifier, including an unexpired old ticket in isolation. Retire the original private binding only after successful checks and closure of the rollback window. Keep both dedicated ES384 bindings and the selector.
+
+**Rollback before retirement.** Verify the original public binding on both sides and old-ticket acceptance, then change only the selector to `ES256`. Confirm ES256 issuance and both verification paths. Keep the new pair and ES384 verification available for at least 70 minutes after the last ES384 issuance, longer for caches. For a complete revert remove the dedicated public bindings and dedicated private binding only after that interval, then unset the selector last. If the original pair is incomplete, do not select it. After retirement roll forward with a new pair.
 
 ## Local evidence and cleanup
 
@@ -51,4 +63,4 @@ The isolated check used Supabase Postgres 17.11.0.004, GoTrue v2.197.0, PostgRES
 
 This exercised fresh local processes. Hosted import validation, cache propagation and the hosted gateway were outside the test. ItemTraxx config sets `verify_jwt = false` for the relevant handlers. In-function JWT verification and the RLS query are essential. The separate integration suite runs the Worker and Deno functions with the Worker JWKS. Supabase JS 2.121.0 supports both algorithms in `getClaims()`, tested against a synthetic JWKS. The Better Auth custom signer and its `keyPairConfig` use the same algorithm. Neither proxy needs a signing algorithm setting.
 
-After both rollback windows close, remove the ES256 branches in `cloudflare/edge-proxy/src/auth/jwtKeys.ts`, `supabase/functions/_shared/externalAuth.ts`, `supabase/functions/_shared/jitTicket.ts` and `cloudflare/sgw/worker.mjs`. Remove the previous JIT binding and legacy header exception, and convert rollover success tests to permanent rejection tests.
+After both rollback windows close, remove the ES256 branches in `cloudflare/edge-proxy/src/auth/jwtKeys.ts`, `supabase/functions/_shared/externalAuth.ts`, `supabase/functions/_shared/jitTicket.ts` and `cloudflare/sgw/worker.mjs`. Remove the old JIT slots, selector and legacy header exception while preserving the active dedicated P-384 bindings, and convert rollover success tests to permanent rejection tests.

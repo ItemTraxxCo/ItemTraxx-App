@@ -1,6 +1,6 @@
 # Workspace borrower envelope encryption: design and implementation plan
 
-Status: proposed for approval. Project P-ITX-10.
+**Historical design for project P-ITX-10.** Production completed the borrower encryption cutover on November 26, 2026. The [retirement migration](../../../supabase/migrations/20261126225205_retire_plaintext_borrower_columns.sql) removed the plaintext display name and external ID columns and retired the backfill and cutover RPCs. The original plan below records the proposed sequence and validation goals. See the [gateway runbook](../../../cloudflare/sgw/README.md) for current operations and the limits of manual restore reconciliation.
 
 ## Goal and boundary
 
@@ -43,6 +43,6 @@ Authorization remains enforced by the existing Better Auth, trusted ingress, wor
 - Rehearse migration on representative non-production data, verify source-to-encrypted counts and decryptability, test rollback at each stage, and inspect deployed Worker, route, KV binding, secrets presence and health. A staging test does not prove production is migrated or that existing backups are clean.
 - Confirm actual Cloudflare deletion propagation and provider retention policy; document limits. Verify cleanup and key-destruction runbooks independently before claiming shredding.
 
-## Execution sequence
+## Original execution sequence
 
 After approval: finish repository-wide inventory and implement gateway and focused tests; add schema and broker with authorization tests; implement backfill and rollout controls; update all borrower, checkout and offline paths and UI; run full relevant verification and staging rehearsal; then prepare production migration/deployment and dashboard configuration for review. Do not silently perform destructive key deletion or plaintext cleanup while data migration and recovery have not been verified.

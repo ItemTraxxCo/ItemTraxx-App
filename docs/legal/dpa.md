@@ -1,6 +1,6 @@
 # ItemTraxx Data Processing Addendum
 
-**Effective date:** [[EFFECTIVE_DATE]]  
+**Effective date:** [[BORROWER_POLICY_EFFECTIVE_DATE]]\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com · [[MAILING_ADDRESS]]
 
@@ -21,6 +21,8 @@ If Customer submits Student Data, the Student Data Addendum applies in addition 
 The terms on ItemTraxx's school-official status under FERPA, COPPA, SOPIPA, and California Education Code section 49073.1 are in the Student Data Addendum (Part B, Sections 1 to 3).
 
 ## 4. Confidentiality and Security
+
+ItemTraxx encrypts borrower names, external borrower IDs and optional email addresses at rest. The application encrypts these fields before writing them to the database, using a separate key for each workspace. ItemTraxx decrypts these fields as needed to provide authorized access under Customer's instructions.
 
 ItemTraxx maintains application safeguards implemented in the current service, including role and workspace-scoped access controls, authentication and privileged-session protections, request filtering, audit logging, dependency and code scanning, emergency protective controls, and incident alerting. ItemTraxx limits access to Customer Data to personnel who need it for support, security, and operations and who are bound by confidentiality obligations. A summary of the measures appears in Annex A.
 
@@ -83,11 +85,11 @@ To the extent the California Consumer Privacy Act (CCPA) or California Privacy R
 | **Purposes** | Providing, securing, supporting, and maintaining the service for Customer, as set out in Section 1. For Student Data, the purposes in the Student Data Addendum. |
 | **Duration** | The term of the Agreement plus the recovery period and deletion process in Section 8. |
 | **Data subjects** | Customer's staff and other Authorized Users; borrowers recorded by Customer (which may include students); people who contact ItemTraxx on Customer's behalf. |
-| **Categories of data** | Borrower username, borrower ID, access setting, and checkout history; item records and notes; workspace settings, organization name and logo; audit entries; staff and user account data (name, email, role, authentication data, session and device records); support requests and uploaded image attachments; error reports. ItemTraxx has no fields for a borrower's email address, phone number, date of birth, grade, photo, or address, and Customer must not enter sensitive categories (see Terms of Service, Section 5). |
+| **Categories of data** | Borrower records include names or pseudonyms, external borrower IDs, optional email addresses and access settings. Customer Data also includes checkout history, item records and notes, workspace settings, organization name and logo, audit entries, staff and user account data (name, email, role, authentication data, session and device records), support requests and uploaded image attachments, and error reports. Customer must not enter the sensitive categories prohibited by Section 5 of the Terms of Service. |
 | **Sensitive data** | None intended. |
 | **Locations** | Database and file storage in [[DATABASE_REGION]]; backups created, verified, and stored in encrypted form in [[BACKUP_LOCATION]]; network delivery through a global edge network. Locations for each subprocessor are in the Subprocessor Directory. |
 | **Retention** | As in Section 8 of this DPA and Section 6 of the Privacy Policy. |
-| **Security measures** | Encryption in transit and, by our hosting providers, at rest; workspace isolation enforced in the database; role-based access; strong authentication options (passwords of at least 12 characters, passkeys, two-factor authentication, and single sign-on); session management and revocation; encrypted offline storage with 24-hour pack expiry; rate limiting and bot protection; logging and audit trails of administrative and security-relevant actions; continuous automated security testing and periodic third-party assessments; incident response with automated alerting; backups; and personnel access limited to those who need it and bound by confidentiality. |
+| **Security measures** | Application-level encryption at rest for borrower names, external borrower IDs and optional email addresses (Section 4). Other safeguards include encryption in transit and hosting-provider encryption at rest; workspace isolation enforced in the database; role-based access; strong authentication options (passwords of at least 12 characters, passkeys, two-factor authentication, and single sign-on); session management and revocation; encrypted offline storage with 24-hour pack expiry; rate limiting and bot protection; logging and audit trails of administrative and security-relevant actions; continuous automated security testing and periodic third-party assessments; incident response with automated alerting; backups; and personnel access limited to those who need it and bound by confidentiality. |
 
 ## Annex B: Subprocessors
 

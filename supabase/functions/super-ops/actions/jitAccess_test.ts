@@ -19,8 +19,8 @@ const generateKeys = async () => {
     ["sign", "verify"],
   );
   return {
-    privateJwk: JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)),
-    publicJwk: JSON.stringify(await crypto.subtle.exportKey("jwk", pair.publicKey)),
+    privateJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.privateKey), kid: "new" }),
+    publicJwk: JSON.stringify({ ...await crypto.subtle.exportKey("jwk", pair.publicKey), kid: "new" }),
   };
 };
 
@@ -92,6 +92,9 @@ Deno.test("request_jit_ticket issues signed ES384 read_only ticket and dispatche
   };
 
   const envMap: Record<string, string> = {
+    ITX_JIT_TICKET_SIGNER: "ES384",
+    ITX_JIT_TICKET_ES384_PRIVATE_JWK: privateJwk,
+    ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk,
     ITX_JIT_AUDIT_WEBHOOK_URLS: "https://hooks.example.test/jit",
     ITX_AUDIT_WEBHOOK_SIGNING_SECRET: "k".repeat(48),
   };
@@ -108,7 +111,6 @@ Deno.test("request_jit_ticket issues signed ES384 read_only ticket and dispatche
       adminClient,
     ),
     {
-      signingConfig: { privateJwk },
       getEnv: (name) => envMap[name],
       webhookDeps: {
         getEnv: (name) => envMap[name],
@@ -163,6 +165,9 @@ Deno.test("invoke_break_glass succeeds with optional incident_id omitted when al
   };
 
   const envMap: Record<string, string> = {
+    ITX_JIT_TICKET_SIGNER: "ES384",
+    ITX_JIT_TICKET_ES384_PRIVATE_JWK: privateJwk,
+    ITX_JIT_TICKET_ES384_PUBLIC_JWK: publicJwk,
     ITX_JIT_AUDIT_WEBHOOK_URLS: "https://hooks.example.test/bg",
     ITX_AUDIT_WEBHOOK_SIGNING_SECRET: "k".repeat(48),
   };
@@ -178,7 +183,6 @@ Deno.test("invoke_break_glass succeeds with optional incident_id omitted when al
       adminClient,
     ),
     {
-      signingConfig: { privateJwk },
       getEnv: (name) => envMap[name],
       webhookDeps: {
         getEnv: (name) => envMap[name],
@@ -243,4 +247,21 @@ Deno.test("invoke_break_glass fails closed (503) when zero alert channels delive
   assert(response !== null && response.status === 503, "must fail closed with 503");
   assert(invokedRpc === false, "must NOT grant break-glass ticket when zero alerts delivered");
   assert(auditTypes.includes("jit.break_glass.alert_failed"), "expected alert_failed audit log");
+});
+
+Deno.test("invalid JIT signer prevents ticket writes and alerts for both scopes", async () => {
+  for (const action of ["request_jit_ticket", "invoke_break_glass"]) {
+    let calls = 0;
+    const response = await handleJitAccessAction(
+      contextFor(action, {
+        workspace_id: WORKSPACE_ID, reason: "Investigate issue", external_ticket_id: "TEST-1",
+        acknowledged_by: "Test operator", justification: "Synthetic incident",
+      }, { rpc: () => { calls++; } }),
+      {
+        getEnv: name => name === "ITX_JIT_TICKET_SIGNER" ? "ES384" : undefined,
+        webhookDeps: { fetcher: async () => { calls++; return new Response("ok"); } },
+      },
+    );
+    assert(response?.status === 503 && calls === 0, "must fail before side effects");
+  }
 });

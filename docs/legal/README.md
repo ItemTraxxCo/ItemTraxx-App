@@ -79,6 +79,7 @@ Current tokens: `EFFECTIVE_DATE`, `ENTITY_DESCRIPTION`, `MAILING_ADDRESS`, `GOVE
 | Consent cookie names, 1-year duration, cross-tab sync | `src/services/cookieConsentService.ts` |
 | Analytics and diagnostics opt-in; replay needs both | `src/services/cookieConsentService.ts`, `src/services/posthogService.ts` |
 | Offline pack: 24-hour expiry, encrypted queue, 25 MB cap | `src/services/offlineCheckoutWorkflow.ts`, `supabase/functions/offline-checkout/index.ts` |
+| Borrower names, external IDs and optional email addresses are encrypted at rest with a key for each workspace | `src/pages/workspace/admin/Borrowers.vue`, `supabase/functions/crypto-broker/handler.ts`, `cloudflare/sgw/crypto.mjs`, [column retirement migration](../../supabase/migrations/20261126225205_retire_plaintext_borrower_columns.sql) |
 | Borrower purge keeps history; 30-day workspace purge and certificate | `supabase/migrations/20261104120000_*.sql`, `20261104130000_*.sql`, `supabase/functions/job-worker/workspacePurge.ts` |
 | Acceptance record fields | `supabase/migrations/20261104140000_legal_acceptance_audit_trail.sql` |
 | Security headers, HSTS preload | `vercel.json` |

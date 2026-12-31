@@ -1,6 +1,6 @@
 # ItemTraxx Cookie Notice
 
-**Effective date:** [[EFFECTIVE_DATE]]  
+**Effective date:** [[BORROWER_POLICY_EFFECTIVE_DATE]]\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com
 
@@ -57,7 +57,7 @@ When the app hits a failure, it sends an error report to our own servers. We tre
 | Vercel Web Analytics and Speed Insights | Vercel | Analytics | Page-view counts and page-speed measurements. Vercel's analytics do not use cookies. | Not applicable |
 | Diagnostic logs | PostHog | Diagnostics | Technical diagnostics sent to PostHog so we can find and fix failures. Diagnostics-only visitors use a temporary in-memory identity with no cookie or storage; reports have emails, tokens, and sensitive URL parameters removed. | Not stored in your browser |
 | Diagnostic attachments to error reports | ItemTraxx (our servers) | Diagnostics | Console and network diagnostics attached to an error report (Section 2.3) only if Diagnostics is on, with sensitive values redacted. | Not stored in your browser |
-| Session replay | PostHog | Analytics **and** Diagnostics (both required) | Records a privacy-masked replay of how you used the screen, to find usability and technical problems. **All form inputs are masked**, as are borrower usernames and IDs, email addresses, passwords, one-time codes, and security settings. Request headers and bodies are not recorded. | Not stored in your browser |
+| Session replay | PostHog | Analytics **and** Diagnostics (both required) | Records a privacy-masked replay of how you used the screen, to find usability and technical problems. **All form inputs are masked**, as are borrower names and external IDs, email addresses, passwords, one-time codes, and security settings. Request headers and bodies are not recorded. | Not stored in your browser |
 
 We configure PostHog so that it does not autocapture clicks, does not record campaign or referrer data in your browser, and does not load surveys, web experiments, or feature flags.
 

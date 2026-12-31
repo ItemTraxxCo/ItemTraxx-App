@@ -191,9 +191,16 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
   }
 
   const getAuth = (config: typeof env) => getBetterAuth(config as Parameters<typeof getBetterAuth>[0]);
+  // Match the Node crypto export used by the retired runner.
+  const { kty, n, e, d, p, q, dp, dq, qi, alg, kid } = JSON.parse(env.BETTER_AUTH_JWT_PRIVATE_JWK);
+  const inherited = {
+    expiry: Date.now() - 1000, admin: "excluded", api: "excluded", device: "excluded", reference: "excluded",
+    key: { kty, n, e, d, p, q, dp, dq, qi, alg, kid, use: "sig" },
+  };
   for (const [privateRaw, key] of [
     [JSON.stringify(oldPrivate), keys[0]],
     [env.BETTER_AUTH_JWT_PRIVATE_JWK, keys[1]],
+    [JSON.stringify(inherited), keys[1]],
     [JSON.stringify(oldPrivate), keys[0]],
   ]) {
     const auth = getAuth({ ...dual, BETTER_AUTH_JWT_PRIVATE_JWK: privateRaw });
@@ -203,6 +210,9 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
       atob(part.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0),
     );
     const parsed = JSON.parse(new TextDecoder().decode(bytes(header)));
+    if ([header, body].some(part => new TextDecoder().decode(bytes(part)).includes("excluded"))) {
+      throw new Error("Unexpected runner metadata in token");
+    }
     if (parsed.alg !== key.alg || parsed.kid !== key.kid || parsed.typ !== "JWT") {
       throw new Error("Signer does not match published key");
     }
@@ -215,6 +225,18 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
     }
   }
   for (const invalid of [
+    ...[
+      { ...inherited, expiry: Date.now() + 60000 },
+      { ...inherited, expiry: "invalid" },
+      { ...inherited, key: oldPrivate },
+      { ...inherited, ...oldPrivate },
+      { key: inherited.key },
+      { ...inherited, key: { ...inherited.key, kid: "old" } },
+      { ...inherited, key: { ...inherited.key, n: "g" + n.slice(1, -1) } },
+      { ...inherited, key: { ...inherited.key, alg: "HS256" } },
+      { ...inherited, key: { ...inherited.key, d: undefined } },
+      { ...inherited, key: { ...inherited.key, key: inherited.key } },
+    ].map(value => ({ ...dual, BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(value) })),
     { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify({ keys: [rsa, rsa] }) },
     { ...env, BETTER_AUTH_JWT_PUBLIC_JWK: JSON.stringify(ec) },
     ...["none", "HS256", "ES256", "RS384"].map(alg => ({
@@ -226,4 +248,7 @@ Deno.test("Better Auth signs with the configured key and publishes only public r
     try { getAuth(invalid); } catch { rejected = true; }
     if (!rejected) throw new Error("Invalid signer configuration accepted");
   }
+  const rsaOnly = getAuth({ ...env, BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(inherited) });
+  const signed = await rsaOnly.api.signJWT({ body: { payload: { sub: "after-retirement" } } });
+  if (!signed.token) throw new Error("Inherited signer unavailable after ES256 removal");
 });

@@ -1,4 +1,4 @@
-import { passkey } from "@better-auth/passkey";
+import { passkey } from "./passkey.ts";
 import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createBetterAuthDataClient, resolveBetterAuthDataKey, supabaseBetterAuthAdapter } from "./supabaseBetterAuthAdapter.ts";

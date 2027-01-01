@@ -1,3 +1,4 @@
+import { proxyPublishableKey } from "./publishableKey.ts";
 import {
   appendSetCookies,
   clearLegacySessionCookies,
@@ -99,7 +100,7 @@ export const proxyFunctionRequest = async (
   const invoke = async (sessionAccessToken?: string | null) => {
     const proxiedHeaders = sanitizeRequestHeaders(
       request,
-      env.SUPABASE_ANON_KEY,
+      proxyPublishableKey(env),
       requestId,
       functionName,
       sessionAccessToken,

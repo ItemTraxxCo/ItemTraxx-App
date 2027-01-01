@@ -1,6 +1,6 @@
 SUPABASE_URL=""
-# Historical name for the modern publishable API key.
-SUPABASE_ANON_KEY=""
+# Supabase publishable API key only.
+SUPABASE_PUBLISHABLE_KEY=""
 ITX_EDGE_PROXY_SHARED_SECRET=""
 ITX_MAINTENANCE_ENABLED="false"
 ITX_MAINTENANCE_MESSAGE="Maintenance is currently in progress. Please see the status page for more information."

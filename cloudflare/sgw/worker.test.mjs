@@ -217,7 +217,7 @@ test('production coordinator sends the secret API key without a bearer token', a
     return new Response(JSON.stringify(false), { status: 200 });
   };
   try {
-    const custom = { ...env, SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_key' };
+    const custom = { ...env, SUPABASE_URL: 'https://example.supabase.co', SGW_SUPABASE_SECRET_KEY: 'sb_secret_test_key' };
     const response = await worker.fetch(request('/v1/crypto/hash-index', { workspace_id: workspace, values: { borrower_id: 'a' } }), custom);
     assert.equal(response.status, 404);
     assert.deepEqual(seen, [{ url: 'https://example.supabase.co/rest/v1/rpc/sgw_key_lifecycle_transition', body: { p_workspace_id: workspace, p_action: 'is_active' }, headers: { 'content-type': 'application/json', apikey: 'sb_secret_test_key' } }]);
@@ -508,4 +508,27 @@ test('revocation removes only the affected workspace’s item updates before com
     { workspace_id: workspace }, env.KMS_LIFECYCLE_SECRET), config, async () => true);
   assert.equal(response.status, 200);
   assert.deepEqual([...keys], ['v1/' + id + '/other']);
+});
+
+test('SGW uses only its own modern secret and never falls back after an invalid override', async () => {
+  const original = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (_url, init) => {
+    seen.push(init.headers.apikey);
+    return Response.json(false);
+  };
+  try {
+    const invoke = (bindings) => worker.fetch(request('/v1/crypto/hash-index', {
+      workspace_id: workspace, values: {},
+    }), { ...env, SUPABASE_URL: 'https://example.supabase.co', ...bindings });
+    const old = { SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_previous' };
+    assert.equal((await invoke(old)).status, 404);
+    assert.equal((await invoke({ ...old, SGW_SUPABASE_SECRET_KEY: 'sb_secret_next' })).status, 404);
+    assert.equal((await invoke({ SUPABASE_SECRET_KEY: 'sb_secret_unrelated' })).status, 500);
+    for (const invalid of ['', ' ', 'header.payload.signature', 'sb_publishable_fixture', 'sb_secret_']) {
+      assert.equal((await invoke({ ...old, SGW_SUPABASE_SECRET_KEY: invalid })).status, 500);
+      assert.equal((await invoke({ SUPABASE_SERVICE_ROLE_KEY: invalid })).status, 500);
+    }
+    assert.deepEqual(seen, ['sb_secret_previous', 'sb_secret_next']);
+  } finally { globalThis.fetch = original; }
 });

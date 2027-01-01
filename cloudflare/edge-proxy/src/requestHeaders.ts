@@ -58,14 +58,14 @@ const applyApproxLocationHeaders = (headers: Headers, request: Request) => {
 
 export const sanitizeRequestHeaders = (
   request: Request,
-  anonKey: string,
+  publishableKey: string,
   requestId: string,
   functionName: string,
   sessionAccessToken?: string | null,
 ) => {
   const headers = new Headers();
   headers.set("x-request-id", requestId);
-  headers.set("apikey", anonKey);
+  headers.set("apikey", publishableKey);
   headers.set(
     "Content-Type",
     request.headers.get("Content-Type") ?? "application/json",
@@ -107,13 +107,13 @@ export const sanitizeRequestHeaders = (
 
 export const sanitizeUpstreamHeaders = (
   request: Request,
-  anonKey: string,
+  publishableKey: string,
   requestId: string,
   sessionAccessToken?: string | null,
 ) => {
   const headers = new Headers();
   headers.set("x-request-id", requestId);
-  headers.set("apikey", anonKey);
+  headers.set("apikey", publishableKey);
   const contentType = request.headers.get("Content-Type");
   if (contentType) headers.set("Content-Type", contentType);
   const resolvedAuth = resolveAuthorization(request, sessionAccessToken);

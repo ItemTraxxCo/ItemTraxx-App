@@ -132,7 +132,7 @@ console.log("No unsafe eval/new Function patterns found.");
 console.log("[security] checking sample env file for committed private keys");
 const secretMatches = findMatches(
   join(repositoryRoot, ".env.example"),
-  /sb_secret_|SUPABASE_SERVICE_ROLE_KEY=.+|CLOUDFLARE_API_TOKEN=.+/,
+  /sb_secret_|(?:SGW_SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)=.+|CLOUDFLARE_API_TOKEN=.+/,
 );
 failOnMatches("Potential private secret assignment in .env.example", secretMatches);
 console.log("No private secret assignments found in .env.example.");

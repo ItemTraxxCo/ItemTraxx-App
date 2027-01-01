@@ -45,6 +45,15 @@ async function readBody(request, limit) {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
+function coordinatorKey(env) {
+  // Compatibility during the encrypted binding rename only.
+  const key = env.SGW_SUPABASE_SECRET_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
+  if (typeof key !== 'string' || !/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error('Invalid coordinator credential');
+  }
+  return key;
+}
+
 function rpcUrl(env, rpcName) {
   const base = new URL(env.SUPABASE_URL);
   const local = env.SGW_LOCAL_DEV === 'true' && base.protocol === 'http:' && base.hostname === '127.0.0.1' && !!base.port;
@@ -60,7 +69,7 @@ async function coordinate(action, workspaceId, env) {
   const response = await fetch(coordinatorUrl(env), {
     method: 'POST',
     redirect: 'manual',
-    headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
+    headers: { 'content-type': 'application/json', apikey: coordinatorKey(env) },
     body: JSON.stringify({ p_workspace_id: workspaceId, p_action: action }),
     signal: AbortSignal.timeout(5000),
   });
@@ -74,7 +83,7 @@ async function verifyJitTicketWithCoordinator(claims, requiredScope, env) {
   const response = await fetch(rpcUrl(env, 'verify_jit_support_ticket'), {
     method: 'POST',
     redirect: 'manual',
-    headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
+    headers: { 'content-type': 'application/json', apikey: coordinatorKey(env) },
     body: JSON.stringify({
       p_ticket_id: claims.tid,
       p_token_jti: claims.jti,

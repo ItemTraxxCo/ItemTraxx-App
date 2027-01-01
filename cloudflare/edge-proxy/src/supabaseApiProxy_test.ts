@@ -63,7 +63,7 @@ Deno.test("Data API proxy rejects legacy Supabase cookies", async () => {
       request,
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         SESSION_REFRESH_RATE_LIMITER: {
           limit: () => Promise.resolve({ success: true }),
         },
@@ -99,7 +99,7 @@ Deno.test("successful targeted item reads create signed, actor-scoped audit requ
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-audit-1",
@@ -174,7 +174,7 @@ Deno.test("item status-history reads are sent to the audit endpoint", async () =
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-history-audit",
@@ -208,7 +208,7 @@ Deno.test("ID-filtered activity reads are classified as targeted reads", async (
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-activity-target-audit",

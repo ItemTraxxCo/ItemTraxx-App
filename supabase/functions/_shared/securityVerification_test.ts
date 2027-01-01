@@ -232,7 +232,7 @@ Deno.test("security verification exercises edge rejection, incident paging, auth
         {
           ...workerEnv,
           SUPABASE_URL: "https://supabase.test",
-          SUPABASE_ANON_KEY: "verification-anon-key",
+          SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         } as never,
         executionContext as never,
       );
@@ -255,7 +255,7 @@ Deno.test("security verification exercises edge rejection, incident paging, auth
       {
         ...workerEnv,
         SUPABASE_URL: "https://supabase.test",
-        SUPABASE_ANON_KEY: "verification-anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       } as never,
       executionContext as never,
     );

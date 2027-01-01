@@ -37,13 +37,14 @@ withDefaults(
   }
 );
 
+const currentYear = new Date().getFullYear();
 const fixtureValues = [
-  ["Morgan Ellis", "BR-0142", "All", "Details", "2026-08-22 09:14"],
-  ["Jordan Lee", "BR-0189", "team@north.example", "Details", "2026-08-22 09:06"],
-  ["Sam Rivera", "BR-0217", "All", "Details", "2026-08-22 08:48"],
-  ["Taylor Brooks", "BR-0244", "No tenant accounts", "Details", "2026-08-21 16:33"],
-  ["Avery Chen", "BR-0291", "All", "Details", "2026-08-21 15:57"],
-  ["Casey Patel", "BR-0310", "library@example.com", "Details", "2026-08-21 15:21"],
+  ["Morgan Ellis", "BR-0142", "All", "Details", `${currentYear}-08-22 09:14`],
+  ["Jordan Lee", "BR-0189", "team@north.example", "Details", `${currentYear}-08-22 09:06`],
+  ["Sam Rivera", "BR-0217", "All", "Details", `${currentYear}-08-22 08:48`],
+  ["Taylor Brooks", "BR-0244", "No tenant accounts", "Details", `${currentYear}-08-21 16:33`],
+  ["Avery Chen", "BR-0291", "All", "Details", `${currentYear}-08-21 15:57`],
+  ["Casey Patel", "BR-0310", "library@example.com", "Details", `${currentYear}-08-21 15:21`],
 ] as const;
 
 const fixtureValue = (columnIndex: number, rowIndex: number) =>

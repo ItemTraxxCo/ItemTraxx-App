@@ -102,15 +102,16 @@ export const downloadTransactionReceiptPdf = async (receipt: TransactionReceipt)
   doc.setFontSize(10);
   doc.text(doc.splitTextToSize(footer, right - left), left, y);
 
+  const generatedAt = new Date();
   const pageCount = doc.getNumberOfPages();
   for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
     doc.setPage(pageNumber);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(110, 118, 131);
-    doc.text("© 2026 ItemTraxx", left, 760);
+    doc.text(`© ${generatedAt.getFullYear()} ItemTraxx`, left, 760);
   }
   doc.setTextColor(0, 0, 0);
 
-  doc.save(`transaction-receipt-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pdf`);
+  doc.save(`transaction-receipt-${generatedAt.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pdf`);
 };

@@ -4,7 +4,9 @@ import {
 } from "./observability.ts";
 import {
   classifySecurityAuditTargets,
+  recordItemReadAudit,
   resolveSecurityAuditCors,
+  verifyArchivedActivity,
   writeSecurityAuditEntries,
 } from "./securityAudit.ts";
 import { resolveCorsHeaders } from "./cors.ts";
@@ -19,6 +21,7 @@ Deno.test("audit-only origins extend the shared list for preflight and signed re
   const previous = [shared, extra].map((key) => [key, Deno.env.get(key)] as const);
   const app = "https://app.itemtraxx.com";
   const preview = "https://dennis-dev.itemtraxx.com";
+  const origins = [preview, "https://itxdemo.app.itemtraxx.com", "https://itxinternal.app.itemtraxx.com"];
   try {
     Deno.env.set(shared, app);
     for (const method of ["OPTIONS", "POST"]) {
@@ -26,14 +29,18 @@ Deno.test("audit-only origins extend the shared list for preflight and signed re
         new Request("https://example.test/functions/v1/security-audit", { method, headers: { origin } });
       Deno.env.delete(extra);
       assert(!resolveSecurityAuditCors(request(preview), {}).originAllowed, "extra origins default off");
-      Deno.env.set(extra, preview);
-      const result = resolveSecurityAuditCors(request(preview), {});
-      assert(result.originAllowed && result.headers["Access-Control-Allow-Origin"] === preview,
-        "the audit endpoint accepts and echoes the configured preview origin");
+      Deno.env.set(extra, origins.join(","));
+      for (const origin of origins) {
+        const result = resolveSecurityAuditCors(request(origin), {});
+        assert(result.originAllowed && result.headers["Access-Control-Allow-Origin"] === origin,
+          "the audit endpoint accepts and echoes each configured origin");
+        assert(!resolveCorsHeaders(request(origin), {}).originAllowed, "other endpoints stay unchanged");
+        assert(!resolveSecurityAuditCors(request(origin + ".example"), {}).originAllowed,
+          "the audit allowlist requires an exact match");
+      }
       assert(resolveSecurityAuditCors(request(app), {}).originAllowed, "shared origins still work");
-      assert(!resolveCorsHeaders(request(preview), {}).originAllowed, "other endpoints stay unchanged");
-      assert(!resolveSecurityAuditCors(request(preview + ".example"), {}).originAllowed,
-        "the audit allowlist requires an exact match");
+      assert(!resolveSecurityAuditCors(request("https://unknown.app.itemtraxx.com"), {}).originAllowed,
+        "other workspace origins are not inferred from the hostname");
     }
   } finally {
     for (const [key, value] of previous) {
@@ -41,6 +48,102 @@ Deno.test("audit-only origins extend the shared list for preflight and signed re
       else Deno.env.set(key, value);
     }
   }
+});
+
+const archived = { workspace_id: "own", deleted_at: "2026-12-15T12:00:00Z" };
+
+Deno.test("archived history requires returned, same-workspace, RLS-readable log evidence", async () => {
+  const log = crypto.randomUUID();
+  const hidden = crypto.randomUUID();
+  const targets = [
+    { ...archived, id: "archived" },
+    { ...archived, id: "hidden" },
+    { ...archived, id: "filter-only" },
+    { ...archived, id: "foreign", workspace_id: "other" },
+    { ...archived, id: "active", deleted_at: null },
+    { ...archived, id: "invalid", deleted_at: "invalid" },
+  ];
+  const returned = ["archived", "hidden", "foreign", "active", "invalid", "missing"];
+  const evidence = Object.fromEntries([...returned, "filter-only"].map((id) => [
+    id, { workspace_id: "own", log_ids: [id === "archived" ? log : id === "hidden" ? hidden : crypto.randomUUID()] },
+  ]));
+  const visible = await verifyArchivedActivity("read_item_activity", returned, "own", targets, evidence,
+    async (ids) => {
+      assert(ids.join() === [log, hidden].join(), "only returned, local archived targets are rechecked");
+      return [
+        { id: log, item_id: "archived", workspace_id: "own" },
+        { id: hidden, item_id: "hidden", workspace_id: "other" },
+      ];
+    });
+  const result = classifySecurityAuditTargets(
+    [...returned, "filter-only"], returned, visible, "own",
+    new Map(targets.map((target) => [target.id, target.workspace_id])),
+  );
+  assert(result.visibleTargetIds.join() === "archived", "only the readable archived reference qualifies");
+  assert(result.deniedTargetIds.join() === "hidden,foreign,active,invalid,missing,filter-only",
+    "missing evidence, filtered targets and other denied reads remain denied");
+  assert(result.confirmedUnauthorizedTargetIds.join() === "foreign",
+    "an archived foreign item in the same response still confirms unauthorized access");
+});
+
+Deno.test("every signed log must match the exact visible row, item and workspace", async () => {
+  const first = { id: crypto.randomUUID(), item_id: "item", workspace_id: "own" };
+  const second = { ...first, id: crypto.randomUUID() };
+  const targets = [{ ...archived, id: "item" }];
+  const proof = { item: { workspace_id: "own", log_ids: [first.id, second.id] } };
+  for (const rows of [
+    [first], [first, first], [first, { ...second, id: crypto.randomUUID() }],
+    [first, { ...second, item_id: "other" }], [first, { ...second, workspace_id: "other" }],
+  ]) {
+    const seen = await verifyArchivedActivity("read_item_activity", ["item"], "own", targets, proof,
+      async () => rows);
+    assert(!seen.size, "a readable sibling cannot establish access to a different log");
+  }
+  const matched = await verifyArchivedActivity("read_item_activity", ["item"], "own", targets, proof,
+    async () => [second, first]);
+  assert(matched.has("item"), "exact evidence works in either order");
+});
+
+Deno.test("missing, malformed or inapplicable activity evidence stays denied without a lookup", async () => {
+  const id = crypto.randomUUID();
+  const targets = [{ ...archived, id: "item" }];
+  const noLookup = () => { throw new Error("unexpected history query"); };
+  for (const evidence of [
+    undefined, null, [], {}, { item: null },
+    { item: { workspace_id: "other", log_ids: [id] } },
+    ...[[], [id, id], ["invalid"], [id, 1], Array.from({ length: 1001 }, () => crypto.randomUUID())]
+      .map((log_ids) => ({ item: { workspace_id: "own", log_ids } })),
+  ]) {
+    const seen = await verifyArchivedActivity("read_item_activity", ["item"], "own", targets, evidence, noLookup);
+    assert(!seen.size, "unverified history must not qualify");
+  }
+  for (const action of ["read_items", "read_item_target", "read_access_grants", "read_status_history"]) {
+    const visible = await verifyArchivedActivity(action, ["item"], "own", targets,
+      { item: { workspace_id: "own", log_ids: [id] } }, noLookup);
+    assert(!visible.size, "the exception applies only to activity reads");
+  }
+});
+
+Deno.test("1,000 repeated item references use bounded parallel primary-key reads", async () => {
+  const groups = Array.from({ length: 20 }, (_, i) => ({ ...archived, id: String(i) }));
+  const logRows = groups.flatMap((item) => Array.from({ length: 50 }, () => ({
+    id: crypto.randomUUID(), item_id: item.id, workspace_id: "own",
+  })));
+  const evidence = Object.fromEntries(groups.map(({ id }, index) => [id, {
+    workspace_id: "own", log_ids: logRows.slice(index * 50, index * 50 + 50).map((row) => row.id),
+  }]));
+  const requested = new Set<string>();
+  let reads = 0;
+  const result = await verifyArchivedActivity("read_item_activity", groups.map((x) => x.id), "own",
+    groups, evidence, async (ids) => {
+      reads++;
+      assert(ids.length <= 100, "bounded lookup URL");
+      for (const id of ids) requested.add(id);
+      await Promise.resolve();
+      assert(reads === 10, "queries must start together instead of waiting for duplicate pages");
+      return logRows.filter((row) => ids.includes(row.id));
+    });
+  assert(reads === 10 && requested.size === 1000 && result.size === 20, "no log skipped or queried twice");
 });
 
 Deno.test("audit evidence separates requested IDs from unauthorized returned IDs", () => {
@@ -203,7 +306,35 @@ Deno.test("security audit writes emit hashed audit events and the enumeration tr
       "later classification updates retain the same deduplication key",
     );
     assert(!JSON.stringify(tenantConfirmed.payload).includes("203.0.113.102"), "tenant page contains no raw IP");
-    assert(!JSON.stringify(tenantConfirmed.payload).includes("00000000-0000-4000-8000-000000006"), "tenant page contains no raw actor ID");
+    assert(!JSON.stringify(tenantConfirmed.payload).includes(tenantProbe.actorId), "tenant page contains no raw actor ID");
+
+    // Simulate both a failed first write and a failed follow-up batch.
+    const base = {
+      actor_id: tenantProbe.actorId, workspace_id: "own", target_type: "item",
+      route: "/rest/v1/item_logs", method: "GET", request_id: "mixed-activity",
+    };
+    for (const failAt of [1, 2]) {
+      const before: number = incidentPages.length;
+      const batches: string[][] = [];
+      const persisted = await recordItemReadAudit({
+        rpc: async (_name: string, args: { p_entries: Array<{ action: string }> }) => {
+          batches.push(args.p_entries.map((entry) => entry.action));
+          if (batches.length === failAt) throw new Error("simulated write failure");
+          return { error: null };
+        },
+      }, base, "read_activity", {
+        visibleTargetIds: Array.from({ length: 250 }, (_, i) => String(i)),
+        deniedTargetIds: ["unknown", "foreign"],
+        confirmedUnauthorizedTargetIds: ["foreign"],
+      }, { httpStatus: 200 });
+      await flushEventExports();
+      assert(!persisted && batches.length === 2, "a failed batch still reports a persistence failure");
+      assert(batches[0][0] === "confirmed_unauthorized_read", "persist the confirmed evidence first");
+      assert(incidentPages.length === before + 1, "dispatch exactly one breach page despite the error");
+      const metadata = incidentPages[before].payload.metadata as Record<string, unknown>;
+      assert(metadata.outcome === "CONFIRMED UNAUTHORIZED ACCESS" && metadata.request_id === base.request_id,
+        "a failed write must not downgrade the incident");
+    }
   } finally {
     globalThis.fetch = originalFetch;
     for (const [name, value] of Object.entries({

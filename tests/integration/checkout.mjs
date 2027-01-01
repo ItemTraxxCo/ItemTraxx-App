@@ -1,5 +1,6 @@
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 export async function signIn(browser, stack, user, route, report) {
   const context = await browser.newContext({ baseURL: stack.app, serviceWorkers: 'block' });
@@ -60,6 +61,70 @@ async function scan(page) {
   await page.getByRole('textbox', { name: 'Item barcode' }).fill('ITEM-1');
   await page.getByRole('button', { name: 'Add barcode' }).click();
   await page.getByRole('button', { name: 'Complete transaction' }).click();
+}
+
+// The Worker returns the read before its signed audit finishes. Check the
+// persisted evidence for that request, not just the browser's 200 response.
+async function checkArchivedActivity(sql, admin, stack, users) {
+  const { ws, id } = users.workspace_admin;
+  const archived = workspace => sql(`select id from public.items
+    where workspace_id='${workspace}' and barcode='ITEM-3' and deleted_at is not null;`);
+  const own = archived(ws);
+  const foreign = archived(users.individual_account.ws);
+  assert.ok(own && foreign && own !== foreign);
+  const localLog = randomUUID();
+  const foreignLog = randomUUID();
+  // Simulate a bad reference in a log that is itself visible to this admin.
+  // Its item must still be classified as a confirmed foreign target.
+  sql(`insert into public.item_logs(id, workspace_id, item_id, action_type) values
+    ('${localLog}', '${ws}', '${own}', 'return'),
+    ('${foreignLog}', '${ws}', '${foreign}', 'return');`);
+  try {
+    const read = async (path, expectedRows, expectedActions) => {
+      const response = await admin.request.get(stack.edge + '/rest/v1/' + path, {
+        headers: { origin: stack.app }, maxRedirects: 0,
+      });
+      assert.equal(response.status(), 200);
+      assert.equal((await response.json()).length, expectedRows);
+      const requestId = response.headers()['x-request-id'];
+      assert.match(requestId, /^[a-zA-Z0-9_-]+$/);
+      await expect.poll(() => sql(`select string_agg(action || ':' || target_resource_id, ',' order by action)
+        from public.security_audit_logs where request_id='${requestId}'
+        and workspace_id='${ws}' and actor_id='${id}';`)).toBe(expectedActions);
+    };
+    const history = 'item_logs?select=id,workspace_id,item_id';
+    await read(`${history}&id=eq.${localLog}`, 1, 'read_activity:' + own);
+    const mixed = `${history}&id=in.(${localLog},${foreignLog})`;
+    await read(mixed, 2, 'confirmed_unauthorized_read:' + foreign + ',read_activity:' + own);
+    // An incomplete projection is insufficient even when a readable sibling exists.
+    await read(`item_logs?select=item_id&id=eq.${localLog}`, 1, 'denied_read_target:' + own);
+    await read(`items?select=id&id=eq.${own}`, 0, 'denied_read_target:' + own);
+
+    // Simulate one unexpected log alongside the real row for the SAME item.
+    // The caller's actual RLS recheck must verify both log IDs.
+    let inject = true;
+    stack.trace.rest = async (path, send) => {
+      if (path !== 'item_logs' || !inject) return send();
+      inject = false;
+      const logs = await (await send()).json();
+      return Response.json([...logs, { id: randomUUID(), workspace_id: ws, item_id: own }]);
+    };
+    await read(`${history}&id=eq.${localLog}`, 2, 'denied_read_target:' + own);
+
+    // Let the original read succeed, then fail only the audit's RLS recheck.
+    // A verification outage must not drop the confirmed foreign read.
+    let logReads = 0;
+    stack.trace.rest = (path, send) => {
+      if (path === 'item_logs' && ++logReads === 2) return new Response(null, { status: 403 });
+      return send();
+    };
+    await read(mixed, 2, 'confirmed_unauthorized_read:' + foreign + ',denied_read_target:' + own);
+    assert.equal(logReads, 2);
+    console.log('Archived activity and cross-workspace audit confirmed');
+  } finally {
+    delete stack.trace.rest;
+    sql(`delete from public.item_logs where id in ('${localLog}', '${foreignLog}');`);
+  }
 }
 
 export async function journeys({ sql }, stack, users, report, signal) {
@@ -133,6 +198,7 @@ export async function journeys({ sql }, stack, users, report, signal) {
       and actor_id='${users.workspace_admin.id}' and action_type='quick_return'
       and metadata->>'source'='server_checkout';`), '1');
     assert.equal(sql(`select count(distinct device_id) from public.account_sessions where workspace_id='${user.ws}';`), '2');
+    await checkArchivedActivity(sql, admin, stack, users);
     const onlineRpc = report.engines.online === 'batch'
       ? 'rest rpc/apply_checkout_return_batch_v1' : 'rest rpc/apply_checkout_return_item';
     for (const name of ['worker /api/auth/sign-in/email', 'function admin-ops', 'function checkoutReturn',

@@ -510,7 +510,7 @@ test('revocation removes only the affected workspace’s item updates before com
   assert.deepEqual([...keys], ['v1/' + id + '/other']);
 });
 
-test('SGW uses only its own modern secret and never falls back after an invalid override', async () => {
+test('SGW requires its dedicated secret and ignores retired and unrelated bindings', async () => {
   const original = globalThis.fetch;
   const seen = [];
   globalThis.fetch = async (_url, init) => {
@@ -522,13 +522,12 @@ test('SGW uses only its own modern secret and never falls back after an invalid 
       workspace_id: workspace, values: {},
     }), { ...env, SUPABASE_URL: 'https://example.supabase.co', ...bindings });
     const old = { SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_previous' };
-    assert.equal((await invoke(old)).status, 404);
+    assert.equal((await invoke(old)).status, 500);
     assert.equal((await invoke({ ...old, SGW_SUPABASE_SECRET_KEY: 'sb_secret_next' })).status, 404);
     assert.equal((await invoke({ SUPABASE_SECRET_KEY: 'sb_secret_unrelated' })).status, 500);
     for (const invalid of ['', ' ', 'header.payload.signature', 'sb_publishable_fixture', 'sb_secret_']) {
       assert.equal((await invoke({ ...old, SGW_SUPABASE_SECRET_KEY: invalid })).status, 500);
-      assert.equal((await invoke({ SUPABASE_SERVICE_ROLE_KEY: invalid })).status, 500);
     }
-    assert.deepEqual(seen, ['sb_secret_previous', 'sb_secret_next']);
+    assert.deepEqual(seen, ['sb_secret_next']);
   } finally { globalThis.fetch = original; }
 });

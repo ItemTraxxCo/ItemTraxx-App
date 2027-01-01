@@ -14,7 +14,7 @@ const BRAND_LOGO_URL = import.meta.env.VITE_BRAND_LOGO_LIGHT_URL as string | und
 const loadReceiptLogo = async (): Promise<{ dataUrl: string; width: number; height: number } | null> => {
   if (!BRAND_LOGO_URL) return null;
   try {
-    const response = await fetch(BRAND_LOGO_URL, { mode: "cors" });
+    const response = await fetch(BRAND_LOGO_URL, { mode: "cors", credentials: "omit" });
     if (!response.ok) return null;
     const blob = await response.blob();
     const dataUrl = await new Promise<string>((resolve, reject) => {

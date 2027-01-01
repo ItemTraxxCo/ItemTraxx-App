@@ -18,7 +18,7 @@ let cutoverAttempted = false;
 try {
   if (!url || new URL(url).protocol !== 'https:' || !serviceKey || !secret || secret.length < 32) throw new Error('Missing configuration');
   const gatewayOrigin = gatewayOriginForProject(url);
-  const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = createClient(url, serviceKey, { global: { fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }) }, auth: { persistSession: false, autoRefreshToken: false } });
   const columns = 'id,workspace_id,username,borrower_id,encrypted_data,nonce,auth_tag,key_version,borrower_id_hash';
   const dataOrFail = ({ data, error }) => { if (error || !data) throw new Error('Database operation failed'); return data; };
   const store = {

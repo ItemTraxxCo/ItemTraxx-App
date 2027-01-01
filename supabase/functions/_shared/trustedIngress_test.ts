@@ -764,6 +764,7 @@ const withSharedReplayStore = async (
     "ITX_TRUSTED_INGRESS_REPLAY_STORE",
     "ITX_SUPABASE_URL",
     "ITX_SECRET_KEY",
+    "SUPABASE_SECRET_KEYS",
   ];
   const previous = Object.fromEntries(names.map((name) => [name, Deno.env.get(name)]));
   const originalFetch = globalThis.fetch;
@@ -771,7 +772,7 @@ const withSharedReplayStore = async (
   if (enabled) Deno.env.set("ITX_TRUSTED_INGRESS_REPLAY_STORE", "database");
   else Deno.env.delete("ITX_TRUSTED_INGRESS_REPLAY_STORE");
   Deno.env.set("ITX_SUPABASE_URL", "https://replay-store.supabase.test/");
-  Deno.env.set("ITX_SECRET_KEY", "service-role-test-key");
+  Deno.env.set("ITX_SECRET_KEY", "sb_secret_test_replay");
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
     calls.push(request.clone());
@@ -802,14 +803,15 @@ Deno.test("shared replay store claim admits a first-seen envelope with a hashed 
     await assertIngressAccepted(request, "first-seen envelope");
     assert(calls.length === 1, "expected exactly one shared-store claim");
     const [call] = calls;
+    assert(call.redirect === "error", "shared replay claims must reject redirects");
     assert(
       call.url === "https://replay-store.supabase.test/rest/v1/rpc/claim_trusted_ingress_request",
       `unexpected claim URL ${call.url}`,
     );
     assert(
-      call.headers.get("authorization") === "Bearer service-role-test-key" &&
-        call.headers.get("apikey") === "service-role-test-key",
-      "expected the claim to authenticate as service_role",
+      call.headers.get("authorization") === null &&
+        call.headers.get("apikey") === "sb_secret_test_replay",
+      "expected only the secret apikey header",
     );
     const body = await call.json() as { p_claim_key: string; p_ttl_seconds: number };
     assert(/^[0-9a-f]{64}$/.test(body.p_claim_key), "claim key must be a sha256 hex digest");
@@ -835,15 +837,26 @@ Deno.test("shared replay store rejects an envelope another isolate already claim
   });
 });
 
-Deno.test("shared replay store uses Supabase secret API keys only in the apikey header", async () => {
+Deno.test("shared replay store uses only apikey with the injected modern key map", async () => {
   await withSharedReplayStore((request) => {
     assert(request.headers.get("apikey") === "sb_secret_test_key", "expected the secret API key");
     assert(request.headers.get("authorization") === null, "secret API keys are not bearer JWTs");
     return Response.json(true);
   }, async () => {
-    Deno.env.set("ITX_SECRET_KEY", "sb_secret_test_key");
+    Deno.env.delete("ITX_SECRET_KEY");
+    Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ default: "sb_secret_test_key" }));
     const request = await makeSignedIngressRequest({ requestId: "shared-store-secret-api-key" });
     await assertIngressAccepted(request, "secret API key");
+  });
+});
+
+Deno.test("shared replay store rejects an invalid override before sending the claim", async () => {
+  await withSharedReplayStore(() => Response.json(true), async (calls) => {
+    Deno.env.set("ITX_SECRET_KEY", "test.legacy.jwt");
+    Deno.env.set("SUPABASE_SECRET_KEYS", JSON.stringify({ default: "sb_secret_test_key" }));
+    const request = await makeSignedIngressRequest({ requestId: "shared-store-invalid-key" });
+    await assertIngressDenied(request, "invalid key", 503, "Trusted edge replay protection unavailable.");
+    assert(calls.length === 0, "invalid credentials must never reach the network");
   });
 });
 

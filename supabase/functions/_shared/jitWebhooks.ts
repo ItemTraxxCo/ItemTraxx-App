@@ -384,6 +384,7 @@ export const deliverSingleWebhookTarget = async (
     }
 
     const response = await fetcher("https://api.resend.com/emails", {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -405,6 +406,7 @@ export const deliverSingleWebhookTarget = async (
     ? JSON.stringify({ text: formatSlackJitMessage(params.payload) })
     : params.rawBody;
   const response = await fetcher(params.url, {
+    redirect: "error",
     method: "POST",
     headers: {
       "Content-Type": "application/json",

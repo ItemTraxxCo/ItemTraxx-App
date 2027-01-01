@@ -51,6 +51,7 @@ async function vercelFetch(endpoint, token, teamId) {
   if (teamId) url.searchParams.set("teamId", teamId);
 
   const res = await fetch(url.toString(), {
+    redirect: "error",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
@@ -439,6 +440,7 @@ export function buildSlackMessage(data) {
 
 async function postToSlack(webhookUrl, message) {
   const res = await fetch(webhookUrl, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(message),

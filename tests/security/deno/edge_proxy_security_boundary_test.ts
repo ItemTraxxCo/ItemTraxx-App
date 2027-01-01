@@ -1,3 +1,4 @@
+import { assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import worker from "../../../cloudflare/edge-proxy/src/index.ts";
 import { getBetterAuth } from "../../../cloudflare/edge-proxy/src/auth.ts";
 
@@ -70,7 +71,7 @@ const configuredBetterAuthEnv = async () => {
   };
 };
 
-Deno.test("Security: Better Auth refreshes cached clients on full key changes and rollback", async () => {
+Deno.test("Security: Better Auth refreshes cached clients on rotation and rejects missing credentials", async () => {
   const env = await configuredBetterAuthEnv();
   const auth = (key?: string) => getBetterAuth({
     ...env, SUPABASE_SECRET_KEY: key,
@@ -78,7 +79,11 @@ Deno.test("Security: Better Auth refreshes cached clients on full key changes an
   const first = auth("sb_secret_first_same-end");
   if (first !== auth("sb_secret_first_same-end")) throw new Error("Client cache miss");
   const second = auth("sb_secret_second_same-end");
-  if (first === second || second === auth()) throw new Error("Stale Better Auth client");
+  if (first === second) throw new Error("Stale Better Auth client");
+  assertThrows(() => auth(), Error, "configuration is missing");
+  assertThrows(() => auth("test.legacy.jwt"), Error, "Invalid Better Auth");
+  if (second !== auth("sb_secret_second_same-end")) throw new Error("Valid cache entry was lost");
+  if (second === auth("sb_secret_first_same-end")) throw new Error("Stale Better Auth client after rotation");
 });
 
 Deno.test("Security: forged bearer tokens and session cookies cannot reach protected Data API routes", async () => {

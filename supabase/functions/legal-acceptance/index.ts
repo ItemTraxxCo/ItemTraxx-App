@@ -1,6 +1,7 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import { isAccountTokenBlockedBySessionRevocation } from "../_shared/accountSessions.ts";
 import { isSuperAdminTokenBlockedBySessionRevocation } from "../_shared/superAdminSessions.ts";
@@ -49,8 +50,8 @@ serve(async (req) => {
   if (ingressError) return ingressError;
 
   const supabaseUrl = (Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL"))?.trim();
-  const publishableKey = (Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY"))?.trim();
-  const serviceKey = (Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"))?.trim();
+  const publishableKey = getSupabasePublishableKey();
+  const serviceKey = getSupabaseSecretKey();
   if (!supabaseUrl || !publishableKey || !serviceKey) {
     return jsonResponse(500, { error: "Server misconfiguration." });
   }

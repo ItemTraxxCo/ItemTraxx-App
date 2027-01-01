@@ -161,7 +161,7 @@ jobs:
           route_probe() {
             local route_metrics
             set +e
-            route_metrics="$(curl --silent --show-error --location --ipv4 --http1.1 \
+            route_metrics="$(curl --silent --show-error --location --max-redirs 0 --ipv4 --http1.1 \
               --connect-timeout "$connect_timeout" \
               --max-time "$route_timeout" \
               --dump-header "$route_headers_file" \
@@ -200,7 +200,7 @@ jobs:
             local output_file="${5:-$response_file}"
             local output_headers="${6:-$headers_file}"
             local -a curl_args=(
-              --silent --show-error --location --ipv4 --http1.1
+              --silent --show-error --location --max-redirs 0 --ipv4 --http1.1
               --connect-timeout "$connect_timeout"
               --max-time "$timeout"
               --dump-header "$output_headers"

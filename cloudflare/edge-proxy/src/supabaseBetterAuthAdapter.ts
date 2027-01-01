@@ -73,24 +73,17 @@ const applyWhere = (query: any, where: CleanWhere[] | undefined) => {
   return query;
 };
 
-export const resolveBetterAuthDataKey = (env: {
-  SUPABASE_SECRET_KEY?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
-}) => {
-  // Only a deployment without the new binding may use the rollback credential.
-  if (env.SUPABASE_SECRET_KEY !== undefined) {
-    const key = env.SUPABASE_SECRET_KEY.trim();
-    if (!/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) {
-      throw new Error("Invalid Better Auth Data API secret configuration");
-    }
-    return key;
+export const resolveBetterAuthDataKey = (env: { SUPABASE_SECRET_KEY?: string }) => {
+  if (env.SUPABASE_SECRET_KEY === undefined) throw new Error("Better Auth Data API configuration is missing");
+  const key = env.SUPABASE_SECRET_KEY.trim();
+  if (!/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error("Invalid Better Auth Data API secret configuration");
   }
-  const legacy = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!legacy) throw new Error("Better Auth Data API configuration is missing");
-  return legacy;
+  return key;
 };
 
-export const createBetterAuthDataClient = (url: string, dataKey: string) => {
+export const createBetterAuthDataClient = (url: string, key: string) => {
+  const dataKey = resolveBetterAuthDataKey({ SUPABASE_SECRET_KEY: key });
   const origin = new URL(url).origin;
   return createClient(url, dataKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -101,11 +94,10 @@ export const createBetterAuthDataClient = (url: string, dataKey: string) => {
         const request = new Request(input, init);
         if (new URL(request.url).origin !== origin) throw new Error("Unexpected Better Auth Data API origin");
         // supabase-js also copies the API key into Authorization on PostgREST requests.
-        // Only strip that synthetic bearer. Preserve JWTs and the legacy rollback path.
-        if (dataKey.startsWith("sb_secret_") && request.headers.get("authorization") === `Bearer ${dataKey}`) {
+        // Only strip that synthetic bearer. Preserve explicit user JWTs.
+        if (request.headers.get("authorization") === `Bearer ${dataKey}`) {
           request.headers.delete("authorization");
         }
-        // Workers supports manual redirects. Never follow one with server credentials.
         return fetch(request, { redirect: "manual" });
       },
     },

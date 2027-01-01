@@ -21,9 +21,13 @@ test("runtime code cannot reintroduce retired Supabase credential bindings", () 
   const root = new URL("../", import.meta.url);
   for (const [directory, retired] of [
     ["supabase/functions", /\bSUPABASE_(?:SERVICE_ROLE_KEY|ANON_KEY)\b/],
-    ["cloudflare/edge-proxy/src", /\bSUPABASE_SERVICE_ROLE_KEY\b/],
+    ["cloudflare/edge-proxy/src", /\bSUPABASE_(?:SERVICE_ROLE_KEY|ANON_KEY)\b/],
+    ["src", /\bVITE_SUPABASE_ANON_KEY\b/],
+    ["cloudflare/sgw", /\bSUPABASE_SERVICE_ROLE_KEY\b/],
   ]) {
-    const files = globSync(`${directory}/**/*.ts`, { cwd: root, exclude: ["**/*_test.ts"] });
+    const files = globSync(`${directory}/**/*.{ts,mjs,vue}`, {
+      cwd: root, exclude: ["**/*_test.ts", "**/*.spec.ts", "**/*.test.mjs", "**/node_modules/**"],
+    });
     assert.ok(files.length > 0, `No runtime sources found in ${directory}`);
     for (const file of files) {
       const source = readFileSync(new URL(file, root), "utf8");

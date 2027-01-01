@@ -20,10 +20,15 @@ import { getSupabaseAccessToken } from "./auth.ts";
 import { applyTrustedIngressHeaders } from "./trustedIngress.ts";
 import { getRestTableName } from "./routing.ts";
 import { trimTrailingSlash } from "./url.ts";
-import { SECURITY_AUDIT_INGRESS_TARGET } from "../../../supabase/functions/_shared/securityAuditIngress.ts";
+import {
+  ACTIVITY_ITEM_BATCH,
+  type ActivityEvidence,
+  MAX_ACTIVITY_LOGS,
+  SECURITY_AUDIT_INGRESS_TARGET,
+  UUID_RE,
+} from "../../../supabase/functions/_shared/securityAuditIngress.ts";
 
 const MAX_AUDIT_RESPONSE_BYTES = 1024 * 1024;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const AUDITABLE_ITEM_TABLES = new Set([
   "items",
   "item_access_grants",
@@ -81,6 +86,36 @@ const idsFromPostgrestFilter = (value: string | null) => {
   return candidates.filter((candidate) => UUID_RE.test(candidate));
 };
 
+// Only use unaliased identity columns as evidence. The routing allowlist
+// already restricts embeds to the app's known projections.
+const activityEvidence = (url: URL, rows: Array<Record<string, unknown>>): ActivityEvidence => {
+  const select = url.searchParams.get("select");
+  if (select && select !== "*") {
+    const columns = select.split(",");
+    if (!["id", "item_id", "workspace_id"].every((name) => columns.includes(name)) ||
+      columns.some((field) => field.includes(":") && !/^(item:item_id|borrower:checked_out_by)\(/.test(field))) {
+      return {};
+    }
+  }
+  const groups: ActivityEvidence = {};
+  const incomplete = new Set<string>();
+  for (const { id, item_id, workspace_id } of rows) {
+    if (typeof item_id !== "string" || !UUID_RE.test(item_id)) continue;
+    const item = item_id.toLowerCase();
+    if (typeof id !== "string" || !UUID_RE.test(id) ||
+      typeof workspace_id !== "string" || !UUID_RE.test(workspace_id)) {
+      incomplete.add(item);
+      continue;
+    }
+    const group = groups[item] ??= { workspace_id: workspace_id.toLowerCase(), log_ids: [] };
+    if (group.workspace_id !== workspace_id.toLowerCase()) incomplete.add(item);
+    group.log_ids.push(id.toLowerCase());
+  }
+  // A valid sibling must never vouch for a malformed or foreign log.
+  for (const item of incomplete) delete groups[item];
+  return groups;
+};
+
 /** Audit returned and query-filter target IDs through the signed Edge Function path. */
 export const auditSuccessfulSupabaseRead = async (
   request: Request,
@@ -125,12 +160,25 @@ export const auditSuccessfulSupabaseRead = async (
     return;
   }
 
-  for (let offset = 0; offset < itemIds.length; offset += 500) {
-    const itemIdBatch = itemIds.slice(offset, offset + 500);
+  const activity = action === "read_item_activity" ? activityEvidence(url, rows) : undefined;
+  const batchSize = activity ? ACTIVITY_ITEM_BATCH : 500;
+  for (let offset = 0; offset < itemIds.length; offset += batchSize) {
+    const itemIdBatch = itemIds.slice(offset, offset + batchSize);
+    const logs: ActivityEvidence = {};
+    let remaining = MAX_ACTIVITY_LOGS;
+    if (activity) {
+      for (const id of itemIdBatch) {
+        const group = activity[id.toLowerCase()];
+        if (!group || group.log_ids.length > remaining) continue;
+        logs[id.toLowerCase()] = group;
+        remaining -= group.log_ids.length;
+      }
+    }
     const body = new TextEncoder().encode(JSON.stringify({
       action,
       item_ids: itemIdBatch,
       returned_item_ids: itemIdBatch.filter((id) => returnedItemIdSet.has(id)),
+      ...(activity ? { activity_logs: logs } : {}),
       http_status: upstreamResponse.status,
     }));
     const auditRequestId = requestId;

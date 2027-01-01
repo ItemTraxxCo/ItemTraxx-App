@@ -3,17 +3,17 @@ import { serve } from "../_shared/serve.ts";
 import { createClient } from "../_shared/supabaseClient.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import {
-  emitIncidentIoSecurityPage,
   getRequestId,
   logError,
 } from "../_shared/observability.ts";
 import { readJsonBody } from "../_shared/requestBody.ts";
 import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
-import { SECURITY_AUDIT_INGRESS_TARGET } from "../_shared/securityAuditIngress.ts";
+import { SECURITY_AUDIT_INGRESS_TARGET, UUID_RE } from "../_shared/securityAuditIngress.ts";
 import {
   classifySecurityAuditTargets,
   resolveSecurityAuditCors,
-  writeSecurityAuditEntries,
+  verifyArchivedActivity,
+  recordItemReadAudit,
 } from "../_shared/securityAudit.ts";
 
 const BASE_CORS_HEADERS = {
@@ -22,12 +22,12 @@ const BASE_CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   Vary: "Origin",
 };
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type AuditRequest = {
   action?: unknown;
   item_ids?: unknown;
   returned_item_ids?: unknown;
+  activity_logs?: unknown;
   http_status?: unknown;
 };
 
@@ -136,8 +136,8 @@ serve(async (req) => {
     }
     if (itemIds.length === 0) return jsonResponse(200, { audited: 0 });
 
-    // Validate every target with the caller's RLS context. The service role is
-    // used only to append immutable audit rows after this check succeeds.
+    // Only the caller's RLS context can establish visibility. The privileged
+    // lookup below supplies ownership and archive evidence, never read access.
     const { data: visibleItems, error: itemError } = await userClient
       .from("items")
       .select("id")
@@ -146,12 +146,13 @@ serve(async (req) => {
     if (itemError) return jsonResponse(503, { error: "Unable to validate audit targets" });
     const visibleIds = new Set((visibleItems ?? []).map((item: { id: string }) => item.id));
     const requestId = getRequestId(req);
+    const workspaceId = profile.workspace_id.toLowerCase();
     const returnedDeniedIds = returnedItemIds.filter((id) => !visibleIds.has(id));
     const targetWorkspaceById = new Map<string, string>();
     if (returnedDeniedIds.length) {
       const { data: returnedTargets, error: targetVerificationError } = await adminClient
         .from("items")
-        .select("id, workspace_id")
+        .select("id, workspace_id, deleted_at")
         .in("id", returnedDeniedIds);
       if (targetVerificationError) {
         logError(
@@ -166,6 +167,30 @@ serve(async (req) => {
             targetWorkspaceById.set(target.id.toLowerCase(), target.workspace_id.toLowerCase());
           }
         }
+        try {
+          // Leave time in the Worker's two-second deadline to persist the audit.
+          const signal = AbortSignal.timeout(500);
+          const verified = await verifyArchivedActivity(
+            payload.action,
+            returnedDeniedIds,
+            workspaceId,
+            returnedTargets ?? [],
+            payload.activity_logs,
+            async (ids) => {
+              const { data, error } = await userClient.from("item_logs")
+                .select("id,item_id,workspace_id").eq("workspace_id", workspaceId)
+                .in("id", ids).abortSignal(signal);
+              if (error) throw error;
+              return data ?? [];
+            },
+          );
+          for (const id of verified) visibleIds.add(id);
+        } catch (error) {
+          // Keep unverified IDs denied and continue handling any foreign IDs.
+          logError("security_audit.activity_verification_failed", requestId, error, {
+            error_code: "activity_verification_failed",
+          });
+        }
       }
     }
     const {
@@ -176,10 +201,9 @@ serve(async (req) => {
       itemIds,
       returnedItemIds,
       visibleIds,
-      profile.workspace_id.toLowerCase(),
+      workspaceId,
       targetWorkspaceById,
     );
-    const confirmedUnauthorizedIds = new Set(confirmedUnauthorizedTargetIds);
 
     const auditAction = payload.action === "read_item_target"
       ? "read_target"
@@ -209,47 +233,18 @@ serve(async (req) => {
       method: "GET",
       request_id: requestId,
     };
-    const visibleAuditWritten = await writeSecurityAuditEntries(
-      adminClient,
-      visibleTargetIds.map((id) => ({
-        ...auditBase,
-        action: auditAction,
-        target_resource_id: id,
-      })),
-      { request: req, httpStatus },
-    );
-    const deniedAuditWritten = await writeSecurityAuditEntries(
-      adminClient,
-      deniedTargetIds.map((id) => ({
-        ...auditBase,
-        action: confirmedUnauthorizedIds.has(id)
-          ? "confirmed_unauthorized_read"
-          : "denied_read_target",
-        target_resource_id: id,
-      })),
-      { request: req, httpStatus },
-    );
-    if (!visibleAuditWritten || !deniedAuditWritten) {
+    const written = await recordItemReadAudit(adminClient, auditBase, auditAction, {
+      visibleTargetIds,
+      deniedTargetIds,
+      confirmedUnauthorizedTargetIds,
+    }, { request: req, httpStatus });
+    if (!written) {
       logError("security_audit.read_write_failed", requestId, new Error("Audit persistence failed"), {
         error_code: "audit_insert_failed",
       });
       return jsonResponse(503, { error: "Audit persistence unavailable" });
     }
     if (deniedTargetIds.length) {
-      emitIncidentIoSecurityPage({
-        attackType: "rls_tenant_breach",
-        actorId: user.id,
-        requestId,
-        route: auditRoute,
-        request: req,
-        httpStatus,
-        evidence: confirmedUnauthorizedTargetIds.length
-          ? "cross_workspace_resource_returned"
-          : "cross_workspace_target_requested",
-        ...(confirmedUnauthorizedTargetIds.length
-          ? { confirmedBy: "cross_workspace_item_in_upstream_response" as const }
-          : {}),
-      });
       return jsonResponse(403, { error: "Access denied" });
     }
     return jsonResponse(200, { audited: itemIds.length });

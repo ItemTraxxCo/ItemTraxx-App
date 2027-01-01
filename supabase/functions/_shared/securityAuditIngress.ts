@@ -13,3 +13,10 @@
  * imports so it is safe to bundle into either runtime.
  */
 export const SECURITY_AUDIT_INGRESS_TARGET = "security-audit:internal";
+
+// At most 100 item groups plus 1,000 log UUIDs fit in the 64 KiB signed
+// payload. Never split one item's evidence across requests.
+export const ACTIVITY_ITEM_BATCH = 100;
+export const MAX_ACTIVITY_LOGS = 1_000;
+export type ActivityEvidence = Record<string, { workspace_id: string; log_ids: string[] }>;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

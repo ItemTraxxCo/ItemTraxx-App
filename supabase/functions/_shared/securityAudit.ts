@@ -1,4 +1,5 @@
-import { emitAuditEvents, emitEnumerationTripwire } from "./observability.ts";
+import { MAX_ACTIVITY_LOGS, UUID_RE } from "./securityAuditIngress.ts";
+import { emitAuditEvents, emitEnumerationTripwire, emitIncidentIoSecurityPage } from "./observability.ts";
 import { resolveCorsHeaders } from "./cors.ts";
 
 // The Worker forwards the original browser origin on signed read audits.
@@ -25,6 +26,57 @@ export type SecurityAuditEntry = {
 export type SecurityAuditWriteOptions = {
   request?: Request;
   httpStatus?: number;
+};
+
+type ActivityRow = { id: string; item_id: string; workspace_id: string };
+
+// An archived item can be hidden by items RLS while its history is readable.
+// Require the exact signed log rows under caller RLS, never a sibling log.
+export const verifyArchivedActivity = async (
+  action: string,
+  returnedIds: readonly string[],
+  actorWorkspaceId: string,
+  targets: readonly { id: string; workspace_id: string; deleted_at: string | null }[],
+  evidence: unknown,
+  readVisibleLogs: (ids: string[]) => Promise<readonly ActivityRow[]>,
+) => {
+  const verified = new Set<string>();
+  if (action !== "read_item_activity" || !evidence || typeof evidence !== "object" ||
+    Array.isArray(evidence)) return verified;
+  const returned = new Set(returnedIds);
+  const groups = new Map<string, string[]>();
+  const logIds = new Set<string>();
+  for (const target of targets) {
+    if (typeof target.id !== "string" || typeof target.workspace_id !== "string" ||
+      target.workspace_id.toLowerCase() !== actorWorkspaceId ||
+      typeof target.deleted_at !== "string" || !Number.isFinite(Date.parse(target.deleted_at))) continue;
+    const item = target.id.toLowerCase();
+    if (!returned.has(item)) continue;
+    const group = (evidence as Record<string, unknown>)[item];
+    if (!group || typeof group !== "object" ||
+      !("workspace_id" in group) || group.workspace_id !== actorWorkspaceId ||
+      !("log_ids" in group) || !Array.isArray(group.log_ids) || !group.log_ids.length ||
+      !group.log_ids.every((id) => typeof id === "string" && UUID_RE.test(id))) continue;
+    for (const id of group.log_ids) {
+      if (logIds.has(id) || logIds.size >= MAX_ACTIVITY_LOGS) return verified;
+      logIds.add(id);
+    }
+    groups.set(item, group.log_ids);
+  }
+
+  // Primary-key lookups cannot be crowded out by unrelated rows. Bound URL
+  // length and issue at most ten queries, all sharing the caller's deadline.
+  const ids = [...logIds];
+  const reads = [];
+  for (let i = 0; i < ids.length; i += 100) reads.push(readVisibleLogs(ids.slice(i, i + 100)));
+  const visible = new Map<string, string>();
+  for (const row of (await Promise.all(reads)).flat()) {
+    if (row.workspace_id === actorWorkspaceId) visible.set(row.id, row.item_id);
+  }
+  for (const [item, logs] of groups) {
+    if (logs.every((id) => visible.get(id) === item)) verified.add(item);
+  }
+  return verified;
 };
 
 export const classifySecurityAuditTargets = (
@@ -143,4 +195,35 @@ export const writeSecurityAuditEntries = async (
     }
   }
   return succeeded;
+};
+
+// Page independently of storage. Even a failed first RPC must not suppress
+// confirmed foreign evidence. Persist those targets first in the same batch.
+export const recordItemReadAudit = (
+  client: unknown,
+  base: Omit<SecurityAuditEntry, "action" | "target_resource_id">,
+  action: string,
+  targets: ReturnType<typeof classifySecurityAuditTargets>,
+  options: SecurityAuditWriteOptions,
+) => {
+  const { visibleTargetIds, deniedTargetIds, confirmedUnauthorizedTargetIds } = targets;
+  const confirmed = new Set(confirmedUnauthorizedTargetIds);
+  if (deniedTargetIds.length) {
+    emitIncidentIoSecurityPage({
+      attackType: "rls_tenant_breach",
+      actorId: base.actor_id,
+      requestId: base.request_id,
+      route: base.route,
+      ...options,
+      evidence: confirmed.size ? "cross_workspace_resource_returned" : "cross_workspace_target_requested",
+      ...(confirmed.size ? { confirmedBy: "cross_workspace_item_in_upstream_response" as const } : {}),
+    });
+  }
+  const rows = (ids: string[], action: string) =>
+    ids.map((id) => ({ ...base, action, target_resource_id: id }));
+  return writeSecurityAuditEntries(client, [
+    ...rows(confirmedUnauthorizedTargetIds, "confirmed_unauthorized_read"),
+    ...rows(deniedTargetIds.filter((id) => !confirmed.has(id)), "denied_read_target"),
+    ...rows(visibleTargetIds, action),
+  ], options);
 };

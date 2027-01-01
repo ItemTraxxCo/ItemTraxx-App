@@ -45,11 +45,11 @@ Never copy the Better Auth secret to SGW. Check the active version, traffic
 and binding names after a change. A Worker version upload can be newer than
 the version receiving traffic.
 
-During the rename, deploy compatibility code first. Rehearse on staging SGW,
-then inherit each encrypted binding from its active version under the new name.
-Rename the Vercel variable for Preview and Production together. Until the
-second release, the previous names are accepted only if the new names are
-absent. Roll back to the compatible version before reversing a rename.
+The proxy and SGW each require their own named credential. Do not use a
+retired binding name to restore service. If a rollback is necessary, select
+the compatible release with the current binding names and verify the version
+receiving traffic. Vercel Preview and Production use the same publishable
+variable name. A change to that variable takes effect on the next build.
 
 ## Outbound redirects
 

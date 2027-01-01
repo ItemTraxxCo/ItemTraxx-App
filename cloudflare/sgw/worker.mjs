@@ -46,8 +46,7 @@ async function readBody(request, limit) {
 }
 
 function coordinatorKey(env) {
-  // Compatibility during the encrypted binding rename only.
-  const key = env.SGW_SUPABASE_SECRET_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = env.SGW_SUPABASE_SECRET_KEY;
   if (typeof key !== 'string' || !/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) {
     throw new Error('Invalid coordinator credential');
   }

@@ -3,10 +3,10 @@ import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createBetterAuthDataClient, resolveBetterAuthDataKey, supabaseBetterAuthAdapter } from "./supabaseBetterAuthAdapter.ts";
 
-Deno.test("Better Auth requires a server key and never falls back from a broken modern binding", () => {
+Deno.test("Better Auth requires the dedicated secret even if a retired binding is still present", () => {
   const rollback = { SUPABASE_SERVICE_ROLE_KEY: "test.legacy.jwt" };
   const modern = { SUPABASE_SECRET_KEY: "sb_secret_test-only" };
-  assertEquals(resolveBetterAuthDataKey(rollback), rollback.SUPABASE_SERVICE_ROLE_KEY);
+  assertThrows(() => resolveBetterAuthDataKey({ ...rollback, SUPABASE_SECRET_KEY: undefined }), Error, "configuration is missing");
   assertEquals(resolveBetterAuthDataKey(modern), modern.SUPABASE_SECRET_KEY);
   assertEquals(resolveBetterAuthDataKey({ ...rollback, ...modern }), modern.SUPABASE_SECRET_KEY);
   assertThrows(() => resolveBetterAuthDataKey({}), Error, "configuration is missing");
@@ -16,7 +16,7 @@ Deno.test("Better Auth requires a server key and never falls back from a broken 
   }
 });
 
-Deno.test("Better Auth Data API uses apikey only for modern credentials and retains legacy JWT rollback", async () => {
+Deno.test("Better Auth Data API strips synthetic bearers and preserves user JWTs", async () => {
   const original = globalThis.fetch;
   const requests: Request[] = [];
   globalThis.fetch = ((input, init) => {
@@ -31,15 +31,15 @@ Deno.test("Better Auth Data API uses apikey only for modern credentials and reta
     await client.from("session").select("id");
     await client.schema("public").rpc("test_rpc", { test: true });
     await client.from("user").select("id").setHeader("Authorization", "Bearer test.user.jwt");
-    await createBetterAuthDataClient(url, legacy).from("session").select("id");
-    assertEquals(requests.length, 4);
-    for (const [i, request] of requests.entries()) {
+    assertThrows(() => createBetterAuthDataClient(url, legacy), Error, "Invalid Better Auth");
+    assertEquals(requests.length, 3);
+    for (const request of requests) {
       assertEquals(request.redirect, "manual");
-      assertEquals(request.headers.get("apikey"), i === 3 ? legacy : modern);
+      assertEquals(request.headers.get("apikey"), modern);
       assertEquals(request.headers.get("x-client-info"), "itemtraxx-better-auth-server");
     }
     assertEquals(requests.map(r => r.headers.get("authorization")),
-      [null, null, "Bearer test.user.jwt", "Bearer " + legacy]);
+      [null, null, "Bearer test.user.jwt"]);
     assertEquals(requests[0].headers.get("accept-profile"), "better_auth");
     assertEquals(requests[1].headers.get("content-profile"), "public");
     assertEquals(await requests[1].json(), { test: true });
@@ -48,7 +48,7 @@ Deno.test("Better Auth Data API uses apikey only for modern credentials and reta
   }
 });
 
-Deno.test("A rejected modern key does not retry with the rollback key", async () => {
+Deno.test("A rejected modern key does not retry with another credential", async () => {
   const original = globalThis.fetch;
   const seen: string[] = [];
   globalThis.fetch = ((input, init) => {
@@ -58,7 +58,6 @@ Deno.test("A rejected modern key does not retry with the rollback key", async ()
   try {
     const key = resolveBetterAuthDataKey({
       SUPABASE_SECRET_KEY: "sb_secret_invalid",
-      SUPABASE_SERVICE_ROLE_KEY: "test.legacy.jwt",
     });
     const result = await createBetterAuthDataClient("https://example.supabase.co", key).from("user").select("id");
     assertEquals(result.status, 401);

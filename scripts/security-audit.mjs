@@ -105,9 +105,9 @@ run(
   ["--test", join(scriptDirectory, "npm-audit-gate.test.mjs")],
 );
 run(
-  "testing .env.example contract",
+  "testing environment and credential transport contracts",
   runtime.nodePath,
-  ["--test", join(scriptDirectory, "env-example-contract.test.mjs")],
+  ["--test", join(scriptDirectory, "env-example-contract.test.mjs"), join(scriptDirectory, "credential-transport.test.mjs")],
 );
 run(
   "npm audit (moderate+)",

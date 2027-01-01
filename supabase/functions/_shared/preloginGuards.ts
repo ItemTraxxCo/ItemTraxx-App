@@ -263,6 +263,7 @@ export const verifyTurnstileToken = async (
     const response = await fetch(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       {
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: params.toString(),

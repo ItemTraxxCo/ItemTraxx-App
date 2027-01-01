@@ -1,5 +1,6 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { layoutPatch, updatePayload } from './adminPayload.ts';
-import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
+import { createClient } from "../_shared/supabaseClient.ts";
 import { getExternalAuthUser } from '../_shared/externalAuth.ts';
 import { resolveCorsHeaders } from '../_shared/cors.ts';
 import { requireTrustedEdgeIngress } from '../_shared/trustedIngress.ts';
@@ -49,8 +50,8 @@ export function createBrokerHandler(overrides: Partial<Dependencies> = {}) {
     const auth = req.headers.get('authorization');
     const token = auth?.replace(/^Bearer\s+/i, '').trim() ?? '';
     const url = deps.getEnv('ITX_SUPABASE_URL') ?? deps.getEnv('SUPABASE_URL');
-    const publicKey = deps.getEnv('ITX_PUBLISHABLE_KEY') ?? deps.getEnv('SUPABASE_ANON_KEY');
-    const serviceKey = deps.getEnv('ITX_SECRET_KEY') ?? deps.getEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const publicKey = getSupabasePublishableKey(deps.getEnv);
+    const serviceKey = getSupabaseSecretKey(deps.getEnv);
     const gatewaySecret = deps.getEnv('ITX_SGW_INTERNAL_SECRET');
     if (!auth || !token) return reply(401, { error: 'Unauthorized' });
     if (!url || !publicKey || !serviceKey || !gatewaySecret || gatewaySecret.length < 32) return reply(503, { error: 'Service unavailable' });

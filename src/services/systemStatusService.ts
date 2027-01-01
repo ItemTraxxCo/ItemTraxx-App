@@ -185,6 +185,7 @@ export const probeSystemStatusTransport = async (timeoutMs = 3500) => {
     await fetch(withRequestId(functionsBaseUrl, requestId), {
       method: "GET",
       mode: "no-cors",
+      credentials: "omit",
       cache: "no-store",
       signal: controller.signal,
     });

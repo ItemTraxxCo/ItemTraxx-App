@@ -1,3 +1,4 @@
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
@@ -5,7 +6,7 @@ import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
 import { readJsonBody } from "../_shared/requestBody.ts";
 import { callBetterAuthAdmin } from "../_shared/betterAuthAdmin.ts";
 import { sha256Hex } from "../_shared/sha256.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import {
   enforcePreloginRateLimit,
   resolveClientFingerprint,
@@ -56,7 +57,7 @@ serve(async (req) => {
   }
 
   const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseSecretKey();
   if (!supabaseUrl || !serviceKey) return jsonResponse(503, { error: "Invitation acceptance is unavailable." });
 
   const adminClient = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });

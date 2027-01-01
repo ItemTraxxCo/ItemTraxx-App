@@ -12,6 +12,7 @@
 // The repo migration chain cannot build a database from empty (production
 // predates it and migrations were applied out of filename order), so the
 // baseline is regenerated from staging with `npm run test:security:baseline`.
+import { securityTestEnvironment, edgeTestEnvNames } from "./security-exec.mjs";
 import { pendingMigrations } from "./integration/migrations.mjs";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -264,24 +265,12 @@ try {
     databaseUrl = await provisionDatabase();
   }
 
+  const testEnvironment = securityTestEnvironment(process.env);
   const databaseEnvironment = {
-    ...process.env,
+    ...testEnvironment,
     ITEMTRAXX_TEST_DATABASE_URL: databaseUrl,
     ...pgEnvironmentFor(databaseUrl),
   };
-
-  const edgeFunctionEnvironmentAllowlist = [
-    "ITX_EDGE_PROXY_SHARED_SECRET",
-    "BETTER_AUTH_JWKS_URL",
-    "BETTER_AUTH_JWT_ISSUER",
-    "BETTER_AUTH_JWT_AUDIENCE",
-    // Shared replay-store flag and the service-role endpoint it would use.
-    "ITX_TRUSTED_INGRESS_REPLAY_STORE",
-    "ITX_SUPABASE_URL",
-    "SUPABASE_URL",
-    "ITX_SECRET_KEY",
-    "SUPABASE_SERVICE_ROLE_KEY",
-  ].join(",");
 
   const commands = [
     {
@@ -296,7 +285,7 @@ try {
       args: [
         "test",
         "--node-modules-dir=none",
-        `--allow-env=${edgeFunctionEnvironmentAllowlist}`,
+        `--allow-env=${edgeTestEnvNames.join(",")}`,
         // Static guards read function sources (query-string binding, admin-ops
         // role wiring); scope reads to the functions tree only.
         "--allow-read=supabase/functions",
@@ -305,7 +294,16 @@ try {
         "tests/security/deno/external_auth_adversarial_test.ts",
         "tests/security/deno/admin_ops_security_test.ts",
       ],
-      env: process.env,
+      env: testEnvironment,
+    },
+    {
+      label: "Credential redirect checks on disposable loopback servers",
+      command: "deno",
+      args: [
+        "test", "--node-modules-dir=none", "--frozen", "--no-check",
+        "--allow-net=127.0.0.1", "tests/security/deno/credential_redirect_test.ts",
+      ],
+      env: testEnvironment,
     },
     {
       label: "Cloudflare Worker security tests",
@@ -319,7 +317,7 @@ try {
         "tests/security/deno/request_headers_adversarial_test.ts",
         "tests/security/deno/edge_proxy_security_boundary_test.ts",
       ],
-      env: process.env,
+      env: testEnvironment,
     },
   ];
 

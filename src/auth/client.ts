@@ -1,3 +1,4 @@
+import { protectCredentialedFetch } from "./credentialFetch";
 import { createAuthClient } from "better-auth/client";
 import { adminClient, organizationClient, twoFactorClient } from "better-auth/client/plugins";
 import { passkeyClient } from "@better-auth/passkey/client";
@@ -105,6 +106,8 @@ const authFetch = async (input: string | URL | Request, init?: RequestInit) => {
 
 export const authApiBaseURL = baseURL;
 export const authApiFetch = authFetch;
+
+window.fetch = protectCredentialedFetch(window.fetch.bind(window));
 
 export const authClient = createAuthClient({
   baseURL,

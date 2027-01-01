@@ -65,7 +65,7 @@ export const fetchWithTransientRetry = async (
 
   while (true) {
     try {
-      const response = await fetch(input, init);
+      const response = await fetch(input, { ...init, redirect: "error" });
       if (shouldRetry() && retryCount < maxRetries && isCloudflareChallenge(response)) {
         retryCount += 1;
         options.onRetry?.(retryCount);

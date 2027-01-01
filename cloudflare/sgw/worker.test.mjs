@@ -212,6 +212,7 @@ test('production coordinator sends the secret API key without a bearer token', a
   const original = globalThis.fetch;
   const seen = [];
   globalThis.fetch = async (url, options) => {
+    assert.equal(options.redirect, "manual");
     seen.push({ url: String(url), body: JSON.parse(options.body), headers: options.headers });
     return new Response(JSON.stringify(false), { status: 200 });
   };

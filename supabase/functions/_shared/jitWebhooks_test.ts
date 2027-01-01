@@ -80,6 +80,7 @@ Deno.test("Slack webhook URLs format payload with top-level text and never page 
       sleep: async () => {},
       inlineBackoffMs: [0],
       fetcher: async (input, init) => {
+        assert(init?.redirect === "error", "webhook requests must reject redirects");
         seen.push({
           url: String(input),
           body: JSON.parse(String(init?.body)) as Record<string, unknown>,

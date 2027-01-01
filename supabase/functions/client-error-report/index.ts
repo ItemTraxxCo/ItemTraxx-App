@@ -1,6 +1,7 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import {
   enforcePublicRateLimits,
   hashString,
@@ -100,6 +101,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const sendSlackWebhook = async (webhookUrl: string, text: string) => {
   const response = await fetch(webhookUrl, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -155,8 +157,8 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const publishableKey = Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const publishableKey = getSupabasePublishableKey();
+    const serviceKey = getSupabaseSecretKey();
     const slackWebhookUrl =
       Deno.env.get("ITX_CLIENT_ERROR_SLACK_WEBHOOK_URL")?.trim() ||
       Deno.env.get("ITX_SUPPORT_SLACK_WEBHOOK_URL")?.trim() ||

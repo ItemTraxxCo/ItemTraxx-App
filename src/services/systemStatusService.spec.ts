@@ -184,7 +184,7 @@ describe("probeSystemStatusTransport", () => {
     await expect(probeSystemStatusTransport()).resolves.toBe(true);
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/^\/functions\/system-status\?itx_request_id=/),
-      expect.objectContaining({ method: "GET", mode: "no-cors", cache: "no-store" }),
+      expect.objectContaining({ method: "GET", mode: "no-cors", credentials: "omit", cache: "no-store" }),
     );
   });
 

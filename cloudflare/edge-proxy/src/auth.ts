@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { admin, captcha, jwt, organization, twoFactor } from "better-auth/plugins";
-import { passkey } from "@better-auth/passkey";
+import { passkey } from "./passkey.ts";
 import { sso } from "@better-auth/sso";
 import { dash, sentinel } from "@better-auth/infra";
 import { publicJwks, supabaseJwtSigner } from "./auth/jwtKeys.ts";

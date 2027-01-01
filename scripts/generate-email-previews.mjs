@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildEmailCopyrightHtml } from "../supabase/functions/_shared/emailBranding.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -57,7 +58,7 @@ const footer = () => {
                   <a href="${contactSupportUrl}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  &copy; 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>`;
@@ -132,7 +133,7 @@ const previews = [
           ["Tenant", "Demo School Equipment Room"],
           ["Platform", "Chrome on Mac"],
           ["Location", "San Jose, California"],
-          ["Time", "May 2, 2026, 4:45 PM PDT"],
+          ["Time", `May 2, ${new Date().getUTCFullYear()}, 4:45 PM PDT`],
         ]) +
         divider() +
         mutedParagraph(

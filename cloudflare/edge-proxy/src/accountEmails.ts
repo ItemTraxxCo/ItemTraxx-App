@@ -1,6 +1,7 @@
 import {
   applyEmailTheme,
   buildEmailBrandHeaderHtml,
+  buildEmailCopyrightHtml,
   withEmailBrandLogoAttachment,
 } from "../../../supabase/functions/_shared/emailBranding.ts";
 
@@ -51,7 +52,7 @@ const buildBrandedMessage = ({
           </td></tr>
           <tr><td style="padding:16px 24px;border-top:1px solid #e7e5df;background:#fbfaf8;">
             <p style="margin:0;font-size:12px;line-height:1.6;color:#68645f;"><a href="${CONTACT_SUPPORT_URL}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a></p>
-            <p style="margin:6px 0 0;font-size:12px;line-height:1.6;color:#8b8680;">&copy; 2026 ItemTraxx Co. All rights reserved.</p>
+            <p style="margin:6px 0 0;font-size:12px;line-height:1.6;color:#8b8680;">${buildEmailCopyrightHtml()}</p>
           </td></tr>
         </table>
       </td></tr>

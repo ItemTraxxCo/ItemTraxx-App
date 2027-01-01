@@ -50,7 +50,6 @@ export { normalizeBetterAuthCaptchaRequest } from "./authCaptcha.ts";
 type BetterAuthEnv = Env & {
   ITX_ENVIRONMENT?: string;
   SUPABASE_SECRET_KEY?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
   SUPABASE_URL?: string;
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
@@ -562,7 +561,7 @@ const isSsoSessionAuthorized = async (
 };
 
 // A binding change may reuse the isolate. Replace the cached pair together and
-// let each request retain its own pair across awaits, including during rollback.
+// let each request retain its own pair across awaits, including during key rotation.
 let cachedContext: {
   cacheKey: string;
   dataKey: string;

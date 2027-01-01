@@ -59,6 +59,7 @@ export function coordinatorUrl(env) {
 async function coordinate(action, workspaceId, env) {
   const response = await fetch(coordinatorUrl(env), {
     method: 'POST',
+    redirect: 'manual',
     headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
     body: JSON.stringify({ p_workspace_id: workspaceId, p_action: action }),
     signal: AbortSignal.timeout(5000),
@@ -72,6 +73,7 @@ async function coordinate(action, workspaceId, env) {
 async function verifyJitTicketWithCoordinator(claims, requiredScope, env) {
   const response = await fetch(rpcUrl(env, 'verify_jit_support_ticket'), {
     method: 'POST',
+    redirect: 'manual',
     headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
     body: JSON.stringify({
       p_ticket_id: claims.tid,

@@ -1,4 +1,5 @@
 SUPABASE_URL=""
+# Historical name for the modern publishable API key.
 SUPABASE_ANON_KEY=""
 ITX_EDGE_PROXY_SHARED_SECRET=""
 ITX_MAINTENANCE_ENABLED="false"
@@ -15,10 +16,8 @@ ITX_POSTHOG_CAPTURE_ENDPOINT="https://us.i.posthog.com/i/v0/e/"
 INCIDENT_IO_SECURITY_WEBHOOK_URL=""
 INCIDENT_IO_SECURITY_API_KEY=""
 ALLOWED_FUNCTIONS="crypto-broker,checkoutReturn,checkout-borrower-lookup,offline-checkout,admin-item-mutate,admin-borrower-mutate,admin-ops,system-status,super-workspace-mutate,super-admin-mutate,super-dashboard,super-item-mutate,super-borrower-mutate,super-logs-query,super-ops,contact-sales-submit,contact-support-submit,client-error-report,consent-record,workspace-invitation,account-email-change,login-notify,intercom-jwt,workspace-admin-mutate,privileged-step-up,legal-acceptance"
-# Dedicated server-only Better Auth Data API secret. Omit this line for legacy local setups.
+# Dedicated server-only Better Auth Data API secret.
 SUPABASE_SECRET_KEY=""
-# Retained for rollback only when SUPABASE_SECRET_KEY is absent.
-SUPABASE_SERVICE_ROLE_KEY=""
 BETTER_AUTH_URL="http://localhost:8787"
 BETTER_AUTH_SECRET=""
 ITX_INTERNAL_AUTH_SECRET=""

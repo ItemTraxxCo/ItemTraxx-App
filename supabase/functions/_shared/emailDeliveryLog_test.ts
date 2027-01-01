@@ -101,6 +101,7 @@ Deno.test("sendLoggedResendEmail: successful send inserts a queued row then mark
     client.inserts[0].table === "email_delivery_logs",
     "insert targets email_delivery_logs",
   );
+  assert(capturedInit?.redirect === "error", "email requests must reject redirects");
   assert(
     new Headers(capturedInit?.headers).get("authorization") ===
       "Bearer api-key-1",

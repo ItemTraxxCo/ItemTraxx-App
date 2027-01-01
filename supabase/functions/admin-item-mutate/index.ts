@@ -1,7 +1,8 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
 import { emitAuditEvent, getRequestId } from "../_shared/observability.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
@@ -73,8 +74,8 @@ serve(async (req) => {
     const authToken = authHeader.replace(/^Bearer\s+/i, "").trim();
 
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const publishableKey = Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const publishableKey = getSupabasePublishableKey();
+    const serviceKey = getSupabaseSecretKey();
 
     if (!supabaseUrl || !publishableKey || !serviceKey) {
       return jsonResponse(500, { error: "Server misconfiguration" });
@@ -281,7 +282,7 @@ serve(async (req) => {
           p_profile_ids: profileIds,
           p_actor_id: user.id,
         },
-      ).maybeSingle();
+      ).maybeSingle<{ id: string }>();
 
       if (error || !data) {
         const quotaResponse = quotaLimitResponse(error, jsonResponse);
@@ -349,7 +350,7 @@ serve(async (req) => {
           p_expected_checked_out_by: existingItem.checked_out_by,
           p_expected_checked_out_at: existingItem.checked_out_at,
         },
-      ).maybeSingle();
+      ).maybeSingle<{ id: string }>();
 
       if (!data && !error) {
         return jsonResponse(409, { error: "Item changed while you were editing it. Reload and try again." });

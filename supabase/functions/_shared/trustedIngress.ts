@@ -1,3 +1,4 @@
+import { getSupabaseSecretKey } from "./supabaseKeys.ts";
 import { readBoundedBodyBytes } from "./requestBody.ts";
 
 const EDGE_PROXY_HEADER = "x-itx-edge-proxy";
@@ -56,8 +57,7 @@ const claimSharedTrustedIngressRequest = async (
 ): Promise<ReplayClaim> => {
   const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ??
     Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("ITX_SECRET_KEY") ??
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseSecretKey();
   if (!supabaseUrl || !serviceKey) return "unavailable";
 
   const claimKey = toHex(
@@ -69,10 +69,10 @@ const claimSharedTrustedIngressRequest = async (
     const response = await fetch(
       `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/claim_trusted_ingress_request`,
       {
+        redirect: "error",
         method: "POST",
         headers: {
           apikey: serviceKey,
-          ...(serviceKey.startsWith("sb_secret_") ? {} : { authorization: `Bearer ${serviceKey}` }),
           "content-type": "application/json",
         },
         body: JSON.stringify({

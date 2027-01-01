@@ -292,6 +292,7 @@ export const emitIncidentIoSecurityPage = (entry: IncidentSecurityPageInput) => 
     };
     try {
       const response = await fetch(parsedEndpoint.toString(), {
+        redirect: "error",
         method: "POST",
         headers: {
           Authorization: "Bearer " + apiKey,
@@ -353,6 +354,7 @@ const capturePostHogEvents = (events: PostHogCaptureInput[]) => {
     },
   }));
   return fetch(parsed.toString(), {
+    redirect: "error",
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ token, batch }),
@@ -618,6 +620,7 @@ const exportSpan = async (record: SpanRecord) => {
       }],
     };
     await fetch(parsedEndpoint.toString(), {
+      redirect: "error",
       method: "POST",
       headers: {
         Accept: "application/json",

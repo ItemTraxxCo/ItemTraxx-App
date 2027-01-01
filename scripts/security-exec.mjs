@@ -74,3 +74,20 @@ export const runTrustedNpm = (args, options = {}) => {
     env,
   });
 };
+
+// Better Auth inspects the process environment at import time. Pass runtime
+// paths only. The database suite adds its own loopback connection separately.
+export const securityTestEnvironment = (env) => Object.fromEntries(
+  ["HOME", "PATH", "TMPDIR", "TEMP", "TMP", "USER", "LANG", "SystemRoot", "DENO_DIR"]
+    .filter((name) => env[name] !== undefined)
+    .map((name) => [name, env[name]]),
+);
+
+// These variables are populated by the Edge tests themselves.
+export const edgeTestEnvNames = [
+  "ITX_EDGE_PROXY_SHARED_SECRET",
+  "BETTER_AUTH_JWKS_URL",
+  "BETTER_AUTH_JWT_ISSUER",
+  "BETTER_AUTH_JWT_AUDIENCE",
+  "ITX_TRUSTED_INGRESS_REPLAY_STORE",
+];

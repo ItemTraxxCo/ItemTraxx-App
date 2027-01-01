@@ -106,7 +106,7 @@ jobs:
                 environment: $environment
               }
             }' \
-          | curl -fsSL -X POST "$INCIDENT_IO_WEBHOOK_URL" \
+          | curl -fsSL --max-redirs 0 -X POST "$INCIDENT_IO_WEBHOOK_URL" \
               -H "Authorization: Bearer ${INCIDENT_IO_WEBHOOK_TOKEN}" \
               -H "Content-Type: application/json" \
               --data-binary @-

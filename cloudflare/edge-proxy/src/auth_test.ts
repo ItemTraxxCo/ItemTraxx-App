@@ -1,4 +1,4 @@
-import { assertEquals, assertNotEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assertEquals, assertNotEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { normalizeBetterAuthCaptchaRequest } from "./authCaptcha.ts";
 import {
   handleBetterAuthRequest,
@@ -32,7 +32,6 @@ Deno.test("Better Auth keeps overlapping requests on their original database cre
   });
   const base = {
     SUPABASE_URL: "https://db.example.test",
-    SUPABASE_SERVICE_ROLE_KEY: "test.legacy.jwt",
     ITX_INTERNAL_AUTH_SECRET: crypto.randomUUID(),
     BETTER_AUTH_URL: "https://edge.example.test",
     BETTER_AUTH_SECRET: crypto.randomUUID(),
@@ -54,8 +53,8 @@ Deno.test("Better Auth keeps overlapping requests on their original database cre
   });
   const modern = "sb_secret_first_same-end";
   for (const [name, first, second] of [
-    ["migration", undefined, modern],
-    ["rollback", modern, undefined],
+    ["missing binding during rotation", modern, undefined],
+    ["restore previous modern key", "sb_secret_second_same-end", modern],
     ["rotation with matching suffixes", modern, "sb_secret_second_same-end"],
     ["unchanged binding", modern, modern],
   ] as const) {
@@ -66,10 +65,9 @@ Deno.test("Better Auth keeps overlapping requests on their original database cre
         const rpc = new Request(input, init);
         const { p_name } = await rpc.json();
         const expected = p_name === "early" ? first : second;
-        const legacy = base.SUPABASE_SERVICE_ROLE_KEY;
         assertEquals(rpc.url, base.SUPABASE_URL + "/rest/v1/rpc/better_auth_create_organization");
-        assertEquals(rpc.headers.get("apikey") === (expected ?? legacy), true);
-        assertEquals(rpc.headers.get("authorization") === (expected ? null : "Bearer " + legacy), true);
+        assertEquals(rpc.headers.get("apikey") === expected, true);
+        assertEquals(rpc.headers.get("authorization"), null);
         seen.push(p_name);
         return Response.json({});
       }) as typeof fetch;
@@ -78,11 +76,15 @@ Deno.test("Better Auth keeps overlapping requests on their original database cre
         const read = early.json.bind(early);
         // Finish the second request while the first awaits its body after resolving auth.
         early.json = async () => {
-          assertEquals((await run(request("late"), second)).status, 200);
+          if (second === undefined) {
+            await assertRejects(() => run(request("late")), Error, "configuration is missing");
+          } else {
+            assertEquals((await run(request("late"), second)).status, 200);
+          }
           return read();
         };
         assertEquals((await run(early, first)).status, 200);
-        assertEquals(seen, ["late", "early"]);
+        assertEquals(seen, second === undefined ? ["early"] : ["late", "early"]);
       } finally {
         globalThis.fetch = original;
       }

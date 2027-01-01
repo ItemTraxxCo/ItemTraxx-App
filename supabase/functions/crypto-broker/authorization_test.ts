@@ -53,7 +53,7 @@ function setup(options: { role?: string; valid?: boolean; missing?: boolean; row
     validateAccountDeviceSession: async () => ({ valid: options.valid ?? true, relationMissing: options.missing ?? false }) as never,
     requireTrustedEdgeIngress: async () => null,
     isKillSwitchWriteBlocked: () => false,
-    getEnv: (name: string) => ({ ITX_SUPABASE_URL: 'https://example.supabase.co', ITX_PUBLISHABLE_KEY: 'public', ITX_SECRET_KEY: 'service', ITX_SGW_INTERNAL_SECRET: 's'.repeat(32) } as Record<string, string>)[name],
+    getEnv: (name: string) => ({ ITX_SUPABASE_URL: 'https://example.supabase.co', ITX_PUBLISHABLE_KEY: 'sb_publishable_test', ITX_SECRET_KEY: 'sb_secret_test', ITX_SGW_INTERNAL_SECRET: 's'.repeat(32) } as Record<string, string>)[name],
     callGateway: async (_op: unknown, body: Record<string, unknown>) => {
       gatewayCalls++;
       assertEquals(body.workspace_id, workspace);

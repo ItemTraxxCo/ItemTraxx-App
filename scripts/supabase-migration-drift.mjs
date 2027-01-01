@@ -51,6 +51,7 @@ if (apply && !flag("--yes")) {
 
 const api = async (path, body) => {
   const response = await fetch(`https://api.supabase.com/v1/projects/${projectRef}${path}`, {
+    redirect: "error",
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(body),

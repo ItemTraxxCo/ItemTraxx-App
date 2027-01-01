@@ -26,6 +26,20 @@ export async function runBrowserSuite(db, report, signal, save) {
     const { compare } = await import('../../tests/integration/compare.mjs');
     await compare(db, stack, users, report, signal, save);
     if (!includeUI) return;
+    // Exercise the actual bundled Worker, including its startup fetch policy.
+    // A redirect must neither replay the signed request nor reach the browser.
+    const probe = stack.trace.redirectProbe = { authenticated: false, forwarded: 0 };
+    try {
+      const result = await fetch(stack.edge + '/functions/checkout-borrower-lookup', {
+        method: 'POST', body: '{}', headers: { Origin: stack.app },
+        redirect: 'manual', signal: AbortSignal.timeout(5000),
+      });
+      if (!probe.authenticated || probe.forwarded || result.status !== 500 || result.headers.has('location'))
+        throw new Error('Worker did not reject an authenticated upstream redirect');
+      console.log('Worker redirect control passed');
+    } finally {
+      delete stack.trace.redirectProbe;
+    }
     // A disconnected Deno runtime must not be masked by a mock or fallback.
     await stack.stopFunctions();
     // Status polling can exhaust the public GET bucket before teardown.

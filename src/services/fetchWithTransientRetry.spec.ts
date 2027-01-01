@@ -20,9 +20,10 @@ describe("fetchWithTransientRetry", () => {
       .mockResolvedValueOnce(response);
 
     await expect(fetchWithTransientRetry("https://edge.example.com/status", {
-      method: "GET",
+      method: "GET", credentials: "include", redirect: "follow",
     }, { delayMs: 0 })).resolves.toBe(response);
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => init?.redirect)).toEqual(["error", "error"]);
   });
 
   it("retries an explicit Cloudflare challenge response for a GET", async () => {

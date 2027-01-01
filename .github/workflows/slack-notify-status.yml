@@ -109,7 +109,7 @@ jobs:
                     }
                   ]
                 }')"
-              curl -fsSL -X POST "$SLACK_WEBHOOK_URL" \
+              curl -fsSL --max-redirs 0 -X POST "$SLACK_WEBHOOK_URL" \
                 -H "Content-Type: application/json" \
                 --data "$PAYLOAD"
             else
@@ -142,7 +142,7 @@ jobs:
                   }
                 ]
               }')"
-            RESPONSE="$(curl -fsSL https://slack.com/api/chat.postMessage \
+            RESPONSE="$(curl -fsSL --max-redirs 0 https://slack.com/api/chat.postMessage \
               -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
               -H "Content-Type: application/json; charset=utf-8" \
               --data "$PAYLOAD")"
@@ -220,7 +220,7 @@ jobs:
                 environment: $environment
               }
             }' \
-          | curl -fsSL -X POST "$INCIDENT_IO_WEBHOOK_URL" \
+          | curl -fsSL --max-redirs 0 -X POST "$INCIDENT_IO_WEBHOOK_URL" \
               -H "Authorization: Bearer ${INCIDENT_IO_WEBHOOK_TOKEN}" \
               -H "Content-Type: application/json" \
               --data-binary @-
@@ -248,7 +248,7 @@ jobs:
           RUN_ID="$(printf '%s' "$RUN_URL" | awk -F/ '{print $NF}')"
           INPUT_STATUS_LOWER="$(printf '%s' "$STATUS" | tr '[:upper:]' '[:lower:]')"
           if [ "$INPUT_STATUS_LOWER" != "skipped" ] && [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${RUN_ID:-}" ]; then
-            RUN_RESPONSE="$(curl -fsSL \
+            RUN_RESPONSE="$(curl -fsSL --max-redirs 0 \
               -H "Authorization: Bearer ${GITHUB_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/${REPOSITORY}/actions/runs/${RUN_ID}" || true)"
@@ -317,7 +317,7 @@ jobs:
                 }
               ]
             }')"
-          RESPONSE="$(curl -fsSL https://slack.com/api/chat.update \
+          RESPONSE="$(curl -fsSL --max-redirs 0 https://slack.com/api/chat.update \
             -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
             -H "Content-Type: application/json; charset=utf-8" \
             --data "$PAYLOAD")"
@@ -388,7 +388,7 @@ jobs:
                 environment: $environment
               }
             }' \
-          | curl -fsSL -X POST "$INCIDENT_IO_WEBHOOK_URL" \
+          | curl -fsSL --max-redirs 0 -X POST "$INCIDENT_IO_WEBHOOK_URL" \
               -H "Authorization: Bearer ${INCIDENT_IO_WEBHOOK_TOKEN}" \
               -H "Content-Type: application/json" \
               --data-binary @-

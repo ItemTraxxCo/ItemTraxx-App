@@ -1,6 +1,7 @@
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { sendLoggedResendEmail } from "../_shared/emailDeliveryLog.ts";
 import {
   applyEmailTheme,
@@ -216,7 +217,7 @@ serve(async (req) => {
     const loginContext = resolveLoginContext(payload.login_location);
 
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceKey = getSupabaseSecretKey();
     const resendApiKey = Deno.env.get("ITX_RESEND_API_KEY");
     const supportEmail = resolveEmailAddress("support", "ITX_SUPPORT_EMAIL");
     const fromEmail = resolveEmailFrom("notifications");

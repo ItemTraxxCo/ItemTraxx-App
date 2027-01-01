@@ -1,3 +1,4 @@
+import "./installFetchGuard.ts";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   RATE_LIMIT_RETRY_AFTER_SECONDS,

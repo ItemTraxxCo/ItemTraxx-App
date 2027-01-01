@@ -46,6 +46,7 @@ describe("invokeEdgeFunction CORS transport", () => {
     expect(headers["Content-Type"]).toBe("text/plain;charset=UTF-8");
     expect(headers["x-request-id"]).toBeUndefined();
     expect(init?.credentials).toBe("include");
+    expect(init?.redirect).toBe("error");
     expect(JSON.parse(init?.body as string)).toEqual({ action: "list_workspaces" });
   });
 
@@ -85,6 +86,7 @@ describe("invokeEdgeFunction CORS transport", () => {
     const headers = init?.headers as Record<string, string>;
     expect(headers["x-request-id"]).toBeUndefined();
     expect(init?.credentials).toBe("include");
+    expect(init?.redirect).toBe("error");
   });
 
   it("keeps the authenticated bearer transport and request id when a token is supplied", async () => {
@@ -99,6 +101,7 @@ describe("invokeEdgeFunction CORS transport", () => {
 
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
     const headers = init?.headers as Record<string, string>;
+    expect(init?.redirect).toBe("error");
     expect(headers.Authorization).toBe("Bearer token");
     expect(headers["Content-Type"]).toBe("application/json");
     expect(headers["x-request-id"]).toEqual(expect.any(String));

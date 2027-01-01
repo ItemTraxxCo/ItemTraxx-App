@@ -111,20 +111,34 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   const count = name => { calls[name] = (calls[name] ?? 0) + 1; };
   const trace = {};
   const authApiKey = 'sb_secret_' + secret();
+  const serviceApiKey = 'sb_secret_' + secret();
+  const publishableApiKey = 'sb_publishable_' + secret();
   const api = await listener(scope, (url, init) => {
+    if (trace.redirectProbe) {
+      if (url.pathname === '/redirect-target') {
+        trace.redirectProbe.forwarded++;
+        return Response.json(true);
+      }
+      if (url.pathname === '/functions/v1/checkout-borrower-lookup') {
+        trace.redirectProbe.authenticated = init.headers.get('apikey') === publishableApiKey &&
+          init.headers.has('x-itx-edge-proxy-signature');
+        return Response.redirect(new URL('/redirect-target', url), 307);
+      }
+    }
     if (url.pathname.startsWith('/rest/v1/')) {
       count('rest ' + url.pathname.slice(9));
-      // Simulate the hosted gateway translating a dedicated opaque key for local PostgREST.
+      // Only the local gateway sees the database role JWTs. Preserve user
+      // authorization and reject any mixing of Better Auth and other clients.
+      const apiKey = init.headers.get('apikey');
       const authClient = init.headers.get('x-client-info') === 'itemtraxx-better-auth-server';
-      if (authClient || init.headers.get('apikey') === authApiKey) {
-        if (!authClient || init.headers.get('apikey') !== authApiKey || init.headers.has('authorization'))
-          return new Response(null, { status: 401 });
-        init.headers.delete('apikey');
-        init.headers.set('authorization', 'Bearer ' + db.service);
-      }
-      // Reproduce local gateway handling of API-key-only SGW requests.
-      if (!init.headers.has('authorization') && init.headers.get('apikey') === db.service)
-        init.headers.set('authorization', 'Bearer ' + db.service);
+      const bearer = init.headers.get('authorization');
+      if (authClient !== (apiKey === authApiKey) || (authClient && bearer !== null))
+        return new Response(null, { status: 401 });
+      if (!authClient && apiKey !== serviceApiKey && apiKey !== publishableApiKey)
+        return new Response(null, { status: 401 });
+      init.headers.delete('apikey');
+      if (bearer === null || bearer === 'Bearer ' + apiKey)
+        init.headers.set('authorization', 'Bearer ' + (apiKey === publishableApiKey ? db.anon : db.service));
       const send = () => fetch(db.rest + url.pathname.slice(8) + url.search, init);
       // Background inventory refreshes share this listener. Pass only a
       // classification to the counter, never the barcode or query string.
@@ -158,7 +172,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
     server: { host, port: 0, hmr: false, cors: false, watch: null },
     optimizeDeps: { exclude: ['boneyard-js'] },
     define: Object.fromEntries(Object.entries({
-      VITE_SUPABASE_URL: edge, VITE_SUPABASE_ANON_KEY: db.anon, VITE_EDGE_PROXY_URL: edge,
+      VITE_SUPABASE_URL: edge, VITE_SUPABASE_ANON_KEY: publishableApiKey, VITE_EDGE_PROXY_URL: edge,
       VITE_TURNSTILE_SITE_KEY: '', VITE_E2E_TEST_UTILS: 'false', VITE_BETTER_AUTH_IDENTIFY_URL: edge + '/identify',
     }).map(([name, value]) => ['import.meta.env.' + name, JSON.stringify(value)])),
   });
@@ -166,7 +180,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   await vite.listen();
   const app = 'http://' + host + ':' + vite.httpServer.address().port;
   const common = {
-    SUPABASE_URL: api, SUPABASE_ANON_KEY: db.anon, SUPABASE_SERVICE_ROLE_KEY: db.service,
+    SUPABASE_URL: api,
     ITX_ENVIRONMENT: 'local', ITX_EDGE_PROXY_SHARED_SECRET: secret(), ITX_INTERNAL_AUTH_SECRET: secret(),
     BETTER_AUTH_JWT_ISSUER: edge, BETTER_AUTH_JWT_AUDIENCE: 'authenticated',
   };
@@ -174,7 +188,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   const kek = randomBytes(32);
   const gateway = await worker(scope, bundleWorker('sgw', cacheDir, report), api, {
     kvNamespaces: ['KEYS'], r2Buckets: ['KMS_BACKUPS', 'ITEM_UPDATES'], bindings: {
-      SUPABASE_URL: api, SUPABASE_SERVICE_ROLE_KEY: db.service, SGW_LOCAL_DEV: 'true',
+      SUPABASE_URL: api, SUPABASE_SERVICE_ROLE_KEY: serviceApiKey, SGW_LOCAL_DEV: 'true',
       KMS_INTERNAL_SECRET: gatewaySecret, MASTER_KEK: kek.toString('base64'),
     },
   });
@@ -184,6 +198,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   });
   const functionBindings = {
     ...common, ALLOWED_FUNCTIONS: names, ITX_ALLOWED_ORIGINS: app,
+    ITX_SECRET_KEY: serviceApiKey, ITX_PUBLISHABLE_KEY: publishableApiKey,
     ITX_SGW_INTERNAL_SECRET: gatewaySecret, ITX_SGW_LOCAL_ORIGIN: sgw,
     BETTER_AUTH_JWKS_URL: edge + '/api/auth/.well-known/jwks.json',
     ITX_LOGIN_NOTIFY_ENABLED: 'false', ITX_TRUSTED_INGRESS_REPLAY_STORE: 'database',
@@ -210,7 +225,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   proxy = await worker(scope, bundleWorker('edge-proxy', cacheDir, report), api, {
     r2Buckets: ['ORGANIZATION_LOGOS'],
     bindings: { ...common, ALLOWED_FUNCTIONS: names, ALLOWED_ORIGINS: app,
-      SUPABASE_SECRET_KEY: authApiKey,
+      SUPABASE_SECRET_KEY: authApiKey, SUPABASE_ANON_KEY: publishableApiKey,
       BETTER_AUTH_URL: edge, BETTER_AUTH_TRUSTED_ORIGINS: app, BETTER_AUTH_SECRET: secret(),
       BETTER_AUTH_PASSKEY_RP_ID: host, BETTER_AUTH_PASSKEY_ORIGIN: app,
       BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(db.privateJwk),

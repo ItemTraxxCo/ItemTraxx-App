@@ -1,6 +1,20 @@
 # Signing keys after the P-256 migration
 
-ItemTraxx issues five-minute RS256 JWTs and ES384 JIT tickets. Both are classical signatures. ES256 is retired for both uses. Never revoke or change the legacy Supabase JWT secret, API keys or unrelated signing keys during this procedure.
+ItemTraxx issues five-minute RS256 JWTs and ES384 JIT tickets. Both are classical signatures. ES256 is retired for both uses. Production also retired the legacy Supabase JWT secret and the JWT-based anon and service-role keys. Keep API credentials and unrelated signing keys outside this signing procedure.
+
+## Supabase API credentials
+
+The [Better Auth Worker](../../cloudflare/edge-proxy/BUILD.md#better-auth-database-access) requires its dedicated encrypted `SUPABASE_SECRET_KEY`. Keep the active RSA signing binding and SGW credentials intact. Neither is a rollback credential.
+
+Edge Functions read each override independently. Set `ITX_SECRET_KEY` for server access and `ITX_PUBLISHABLE_KEY` for client-scoped access. If an override is absent, use only the `default` entry in the corresponding Supabase-provided JSON map, `SUPABASE_SECRET_KEYS` or `SUPABASE_PUBLISHABLE_KEYS`. For local tests without platform maps, supply disposable modern keys. Omit unused overrides entirely. A blank override, wrong key type or malformed map leaves the corresponding client unavailable. See [Supabase’s migration guide](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys).
+
+Before deploying Functions, confirm the expected overrides or named defaults in each project. Test trusted ingress, a protected data read and an authenticated Function. Send opaque keys only in `apikey`. Reserve bearer authorization for user JWTs. If checks fail, restore the previous working modern configuration. Never re-enable the old API keys or log credential values.
+
+### Redirect checks
+
+Use the shared `supabase/functions/_shared/supabaseClient.ts` factory for Edge Function SDK clients. It preserves the caller’s headers and requires `redirect: "error"` for SDK requests. Apply the same policy to direct Deno and Node requests carrying credentials, including credentials in payloads and webhook URLs. The [Worker outbound policy](../../cloudflare/edge-proxy/BUILD.md#outbound-redirects) uses manual handling. The separate SGW checks for successful responses before trusting coordinator results.
+
+Test with disposable credentials and loopback destinations. Confirm that a redirected replay claim returns 503 and that a second origin receives no request. Adversarial test processes receive only runtime paths and their own test settings. Keep real application credentials out of the test environment.
 
 ## Required configuration
 

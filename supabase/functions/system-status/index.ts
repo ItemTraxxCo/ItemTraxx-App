@@ -1,5 +1,6 @@
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import {
   isKillSwitchEnabled,
   isLocalhostBypassRequest,
@@ -76,7 +77,7 @@ serve((req) => withRequestSpan(req, "GET /functions/system-status", async (span,
 
   const startedAt = Date.now();
   const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = getSupabaseSecretKey();
   const killSwitchMessage = resolveKillSwitchMessage();
 
   if (!supabaseUrl || !serviceKey) {

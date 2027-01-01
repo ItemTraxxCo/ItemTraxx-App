@@ -1,5 +1,7 @@
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { sendLoggedResendEmail } from "../_shared/emailDeliveryLog.ts";
 import {
   applyEmailTheme,
@@ -176,6 +178,7 @@ const sendTrackedResendEmail = async (
 
 const sendSlackWebhook = async (webhookUrl: string, text: string) => {
   const response = await fetch(webhookUrl, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -1009,7 +1012,7 @@ serve((req) => withRequestSpan(req, "POST /functions/job-worker", async (span, r
 
   try {
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceKey = getSupabaseSecretKey();
     const workerSecret = Deno.env.get("ITX_JOB_WORKER_SECRET");
     const resendApiKey = Deno.env.get("ITX_RESEND_API_KEY");
     const salesSlackWebhookUrl =

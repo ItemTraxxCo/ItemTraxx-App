@@ -28,12 +28,35 @@ production Worker. Store it as an encrypted `SUPABASE_SECRET_KEY` binding only.
 It grants service-role access across the project. Never put it in a frontend
 environment, a preview-specific test configuration, or a build log.
 
-Keep the encrypted `SUPABASE_SERVICE_ROLE_KEY` available during migration.
-Record the active Worker version before adding the new binding. Verify a
-read on the `better_auth` schema with the dedicated key, then check session
-access and the `itemtraxx-better-auth-server` Data API logs after deployment.
-Expect successful secret-key requests with no legacy bearer. A malformed
-binding or rejected request fails closed. To roll back, restore the recorded
-Worker version without the new binding and verify session access again.
-An empty value does not select rollback. Leave the legacy API keys and JWT
-secret enabled until a separate retirement review.
+The Worker requires this dedicated secret. Missing, blank, malformed and
+JWT credentials fail closed, including after a successful request has cached
+a client. A rejected request never retries with another credential. The
+historical `SUPABASE_ANON_KEY` and frontend `VITE_SUPABASE_ANON_KEY` names
+carry a modern publishable key. Neither may hold a secret key.
+
+Before a release, check the binding names on the target Worker and record its
+active version. Verify a fresh sign-in, session lookup and a protected read.
+In Supabase Data API logs, check successful `itemtraxx-better-auth-server`
+requests using a secret API key with no API-key bearer. Record only statuses
+and counts. For rollback, use a known-good build with the working dedicated
+secret. Never restore the retired service-role JWT or legacy signing secret.
+
+Only the **edge proxy** retired its `SUPABASE_SERVICE_ROLE_KEY` binding.
+[SGW](../sgw/README.md) still uses that name for a separate modern secret.
+Leave it in place. Changing a Cloudflare secret publishes a Worker version.
+Check traffic and the remaining bindings after any such change.
+
+## Outbound redirects
+
+Keep `installFetchGuard.ts` first in the Worker entry point. It installs the
+outbound policy once per isolate, before Better Auth plugins can capture
+`fetch`. Worker subrequests use manual redirect handling. The guard rejects
+301, 302, 303, 307 and 308 responses before a request can be replayed or a
+proxy can return an upstream redirect to a browser. A 304 remains valid.
+Intentional browser navigation, including SSO callbacks, is separate.
+
+Set final HTTPS destinations for email, telemetry, webhooks and database
+requests. If an upstream moves, verify its new origin before updating the
+configured destination. Never forward a credential to a Location header.
+Run `npm run test:security:adversarial` for loopback redirect checks and
+`npm run test:integration -- --suite smoke` for the bundled Worker check.

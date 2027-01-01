@@ -38,6 +38,7 @@ if (!projectRef || !/^[a-z0-9]{20}$/.test(projectRef)) {
 const response = await fetch(
   `https://api.supabase.com/v1/projects/${projectRef}/database/query`,
   {
+    redirect: "error",
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,

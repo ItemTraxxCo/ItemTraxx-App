@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../../../supabase/functions/_shared/supabaseClient.ts";
 import { exportJWK, generateKeyPair, SignJWT } from "npm:jose@6.1.3";
 import {
   getExternalAuthUser,

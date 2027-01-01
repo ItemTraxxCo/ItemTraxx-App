@@ -25,6 +25,7 @@ export const callBetterAuthAdmin = async <T = Record<string, unknown>>(payload: 
   // server-to-server calls from Supabase Edge Functions before the Worker can
   // validate this shared secret.
   const response = await fetch(`${baseUrl}/api/auth/internal-admin`, {
+    redirect: "error",
     method: "POST",
     headers: { "Content-Type": "application/json", "x-itx-internal-auth": requiredEnv("ITX_INTERNAL_AUTH_SECRET") },
     body: JSON.stringify(payload),

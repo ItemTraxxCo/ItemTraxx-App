@@ -1,7 +1,12 @@
 import { serve } from "../_shared/serve.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { sendLoggedResendEmail } from "../_shared/emailDeliveryLog.ts";
-import { applyEmailTheme, buildEmailBrandHeaderHtml, withEmailBrandLogoAttachment } from "../_shared/emailBranding.ts";
+import {
+  applyEmailTheme,
+  buildEmailBrandHeaderHtml,
+  buildEmailCopyrightHtml,
+  withEmailBrandLogoAttachment,
+} from "../_shared/emailBranding.ts";
 import { resolveEmailAddress, resolveEmailFrom } from "../_shared/emailConfig.ts";
 import { formatLoginEmailPlatform, formatLoginEmailTime } from "../_shared/loginEmailFormat.ts";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
@@ -231,7 +236,7 @@ const buildLoginNotificationHtml = (payload: LoginNotificationPayload, loginTime
                   <a href="${CONTACT_SUPPORT_URL}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  &copy; 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>
@@ -283,7 +288,7 @@ const buildSuperAdminTwoFactorHtml = (payload: SuperAdminTwoFactorPayload) => {
                   <a href="${CONTACT_SUPPORT_URL}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  &copy; 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>
@@ -731,7 +736,7 @@ const buildSupportRequestConfirmationHtml = (payload: SupportRequestPayload) => 
                   <a href="${contactUrl}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact ${teamLabel.toLowerCase()}</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  © 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>

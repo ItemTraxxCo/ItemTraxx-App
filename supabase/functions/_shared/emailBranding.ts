@@ -36,6 +36,9 @@ const normalizeEmailLogoUrl = (logoUrl?: string | null) => {
   return CANONICAL_EMAIL_LOGO_URL;
 };
 
+export const buildEmailCopyrightHtml = () =>
+  `&copy; ${new Date().getUTCFullYear()} ItemTraxx Co. All rights reserved.`;
+
 export const buildEmailBrandHeaderHtml = (params: {
   logoUrl?: string | null;
   brandName?: string;

@@ -216,7 +216,7 @@ Deno.test("edge proxy CORS requires exact configured origins", async () => {
     }),
     {
       SUPABASE_URL: "https://example.supabase.co",
-      SUPABASE_ANON_KEY: "anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       ALLOWED_ORIGINS:
         "https://app.itemtraxx.com,https://staging.itemtraxx.com",
     },
@@ -516,7 +516,7 @@ Deno.test("edge proxy CORS allows the explicitly configured demo workspace", asy
     }),
     {
       SUPABASE_URL: "https://example.supabase.co",
-      SUPABASE_ANON_KEY: "anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
     },
     executionContext,
   );
@@ -568,7 +568,7 @@ Deno.test("edge proxy CORS allows the explicitly routed development origins", as
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       },
       executionContext,
     );
@@ -592,7 +592,7 @@ Deno.test("edge proxy CORS does not expand wildcard origin patterns", async () =
     }),
     {
       SUPABASE_URL: "https://example.supabase.co",
-      SUPABASE_ANON_KEY: "anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       ALLOWED_ORIGINS: "https://*.itemtraxx.com",
     },
     executionContext,
@@ -613,7 +613,7 @@ Deno.test("edge proxy CORS does not expand wildcard origin patterns", async () =
     }),
     {
       SUPABASE_URL: "https://example.supabase.co",
-      SUPABASE_ANON_KEY: "anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       ALLOWED_ORIGINS: "https://*.itemtraxx.com",
     },
     executionContext,
@@ -654,7 +654,7 @@ Deno.test("dispatcher blocks canonicalized REST RPC variants without upstream fe
         }),
         {
           SUPABASE_URL: "https://example.supabase.co",
-          SUPABASE_ANON_KEY: "anon-key",
+          SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         },
         executionContext,
       );
@@ -702,7 +702,7 @@ Deno.test("dispatcher blocks non-allowlisted PostgREST embeds before upstream fe
         }),
         {
           SUPABASE_URL: "https://example.supabase.co",
-          SUPABASE_ANON_KEY: "anon-key",
+          SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         },
         executionContext,
       );
@@ -753,7 +753,7 @@ Deno.test("dispatcher rejects allowed data paths without a verified Better Auth 
         }),
         {
           SUPABASE_URL: "https://example.supabase.co",
-          SUPABASE_ANON_KEY: "anon-key",
+          SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         },
         executionContext,
       );

@@ -1,3 +1,4 @@
+import { proxyPublishableKey } from "./publishableKey.ts";
 import {
   appendSetCookies,
   clearLegacySessionCookies,
@@ -115,7 +116,7 @@ export const auditSuccessfulSupabaseRead = async (
     ? "read_status_history"
     : "read_item_activity";
   const supabaseUrl = trimTrailingSlash(env.SUPABASE_URL ?? "");
-  if (!supabaseUrl || !env.SUPABASE_ANON_KEY || !env.ITX_EDGE_PROXY_SHARED_SECRET?.trim()) {
+  if (!supabaseUrl || !proxyPublishableKey(env) || !env.ITX_EDGE_PROXY_SHARED_SECRET?.trim()) {
     console.error(JSON.stringify({
       event: "security_audit.proxy_misconfigured",
       request_id: requestId,
@@ -134,7 +135,7 @@ export const auditSuccessfulSupabaseRead = async (
     }));
     const auditRequestId = requestId;
     const headers = new Headers({
-      apikey: env.SUPABASE_ANON_KEY,
+      apikey: proxyPublishableKey(env),
       authorization: `Bearer ${sessionToken}`,
       "content-type": "application/json",
       "x-request-id": auditRequestId,
@@ -226,7 +227,7 @@ export const proxySupabaseApiRequest = async (
   const invoke = async (sessionAccessToken?: string | null) => {
     const proxiedHeaders = sanitizeUpstreamHeaders(
       request,
-      env.SUPABASE_ANON_KEY,
+      proxyPublishableKey(env),
       requestId,
       sessionAccessToken,
     );

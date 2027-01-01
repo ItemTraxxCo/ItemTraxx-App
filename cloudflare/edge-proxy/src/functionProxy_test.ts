@@ -28,7 +28,7 @@ Deno.test("non-status function proxy preserves streamed response bytes, status, 
       new Request("https://edge.itemtraxx.com/functions/contact-support-submit"),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       } as Env,
       { "Access-Control-Allow-Credentials": "true" },
       "request-2",
@@ -74,7 +74,7 @@ Deno.test("support function proxy preserves the attachment payload limit", async
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         PUBLIC_SUBMISSION_RATE_LIMITER: {
           limit: async () => ({ success: true }),
         },
@@ -105,7 +105,7 @@ Deno.test("default function proxy limit still rejects oversized non-support bodi
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       } as Env,
       {},
       "request-admin-large",
@@ -143,7 +143,7 @@ Deno.test("rejects a public support request before reading or forwarding its bod
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         PUBLIC_SUBMISSION_RATE_LIMITER: {
           limit: async ({ key }: { key: string }) => ({
             success: key === "contact-support-submit:203.0.113.8" ? false : true,
@@ -172,7 +172,7 @@ Deno.test("invitation and email-change token routes are public but rate limited 
   const rateLimitKeys: string[] = [];
   const env = {
     SUPABASE_URL: "https://example.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
     ITX_EDGE_PROXY_SHARED_SECRET: "trusted-edge-secret",
     PUBLIC_SUBMISSION_RATE_LIMITER: {
       limit: async ({ key }: { key: string }) => {

@@ -172,7 +172,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
     server: { host, port: 0, hmr: false, cors: false, watch: null },
     optimizeDeps: { exclude: ['boneyard-js'] },
     define: Object.fromEntries(Object.entries({
-      VITE_SUPABASE_URL: edge, VITE_SUPABASE_ANON_KEY: publishableApiKey, VITE_EDGE_PROXY_URL: edge,
+      VITE_SUPABASE_URL: edge, VITE_SUPABASE_PUBLISHABLE_KEY: publishableApiKey, VITE_EDGE_PROXY_URL: edge,
       VITE_TURNSTILE_SITE_KEY: '', VITE_E2E_TEST_UTILS: 'false', VITE_BETTER_AUTH_IDENTIFY_URL: edge + '/identify',
     }).map(([name, value]) => ['import.meta.env.' + name, JSON.stringify(value)])),
   });
@@ -188,7 +188,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   const kek = randomBytes(32);
   const gateway = await worker(scope, bundleWorker('sgw', cacheDir, report), api, {
     kvNamespaces: ['KEYS'], r2Buckets: ['KMS_BACKUPS', 'ITEM_UPDATES'], bindings: {
-      SUPABASE_URL: api, SUPABASE_SERVICE_ROLE_KEY: serviceApiKey, SGW_LOCAL_DEV: 'true',
+      SUPABASE_URL: api, SGW_SUPABASE_SECRET_KEY: serviceApiKey, SGW_LOCAL_DEV: 'true',
       KMS_INTERNAL_SECRET: gatewaySecret, MASTER_KEK: kek.toString('base64'),
     },
   });
@@ -225,7 +225,7 @@ export async function runtime(scope, db, report, cacheDir, workspaces) {
   proxy = await worker(scope, bundleWorker('edge-proxy', cacheDir, report), api, {
     r2Buckets: ['ORGANIZATION_LOGOS'],
     bindings: { ...common, ALLOWED_FUNCTIONS: names, ALLOWED_ORIGINS: app,
-      SUPABASE_SECRET_KEY: authApiKey, SUPABASE_ANON_KEY: publishableApiKey,
+      SUPABASE_SECRET_KEY: authApiKey, SUPABASE_PUBLISHABLE_KEY: publishableApiKey,
       BETTER_AUTH_URL: edge, BETTER_AUTH_TRUSTED_ORIGINS: app, BETTER_AUTH_SECRET: secret(),
       BETTER_AUTH_PASSKEY_RP_ID: host, BETTER_AUTH_PASSKEY_ORIGIN: app,
       BETTER_AUTH_JWT_PRIVATE_JWK: JSON.stringify(db.privateJwk),

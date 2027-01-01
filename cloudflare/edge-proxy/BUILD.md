@@ -30,9 +30,8 @@ environment, a preview-specific test configuration, or a build log.
 
 The Worker requires this dedicated secret. Missing, blank, malformed and
 JWT credentials fail closed, including after a successful request has cached
-a client. A rejected request never retries with another credential. The
-historical `SUPABASE_ANON_KEY` and frontend `VITE_SUPABASE_ANON_KEY` names
-carry a modern publishable key. Neither may hold a secret key.
+a client. A rejected request never retries with another credential. The proxy uses `SUPABASE_PUBLISHABLE_KEY` and the frontend uses
+`VITE_SUPABASE_PUBLISHABLE_KEY`. Only publishable credentials belong in those slots.
 
 Before a release, check the binding names on the target Worker and record its
 active version. Verify a fresh sign-in, session lookup and a protected read.
@@ -41,10 +40,16 @@ requests using a secret API key with no API-key bearer. Record only statuses
 and counts. For rollback, use a known-good build with the working dedicated
 secret. Never restore the retired service-role JWT or legacy signing secret.
 
-Only the **edge proxy** retired its `SUPABASE_SERVICE_ROLE_KEY` binding.
-[SGW](../sgw/README.md) still uses that name for a separate modern secret.
-Leave it in place. Changing a Cloudflare secret publishes a Worker version.
-Check traffic and the remaining bindings after any such change.
+[SGW](../sgw/README.md) has its own `SGW_SUPABASE_SECRET_KEY` in each environment.
+Never copy the Better Auth secret to SGW. Check the active version, traffic
+and binding names after a change. A Worker version upload can be newer than
+the version receiving traffic.
+
+During the rename, deploy compatibility code first. Rehearse on staging SGW,
+then inherit each encrypted binding from its active version under the new name.
+Rename the Vercel variable for Preview and Production together. Until the
+second release, the previous names are accepted only if the new names are
+absent. Roll back to the compatible version before reversing a rename.
 
 ## Outbound redirects
 

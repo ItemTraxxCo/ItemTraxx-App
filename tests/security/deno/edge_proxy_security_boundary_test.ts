@@ -29,7 +29,7 @@ Deno.test("Security: unauthenticated privileged RPC requests return HTTP 401", a
     }),
     {
       SUPABASE_URL: "https://example.supabase.co",
-      SUPABASE_ANON_KEY: "anon-test-key",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
     },
     executionContext,
   );
@@ -53,7 +53,7 @@ const configuredBetterAuthEnv = async () => {
   };
   return {
     SUPABASE_URL: "https://example.supabase.co",
-    SUPABASE_ANON_KEY: "anon-test-key",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key",
     SUPABASE_SECRET_KEY: "sb_secret_test-only",
     BETTER_AUTH_URL: "https://edge.itemtraxx.com",
@@ -172,7 +172,7 @@ Deno.test("Security: removed legacy session endpoints return indistinguishable H
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-test-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       },
       executionContext,
     );

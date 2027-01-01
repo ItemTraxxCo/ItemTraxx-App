@@ -11,7 +11,7 @@ Deno.test("legacy Supabase Auth session endpoints are removed", async () => {
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
       },
       executionContext,
     );

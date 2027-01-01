@@ -3,7 +3,7 @@
 Last updated: 2026-03-21 (year-month-day)
 
 **ItemTraxx Co**  
-Copyright (c) 2026 ItemTraxx Co  
+Copyright (c) 2027 ItemTraxx Co\
 All rights reserved.
 
 This repository, the ItemTraxx application, and all associated source code, documentation, designs, branding, and related assets are proprietary to ItemTraxx Co unless otherwise noted.
@@ -70,4 +70,4 @@ Current legal terms are available at:
 
 ---
 
-**© 2026 ItemTraxx Co. All rights reserved.**
+**© 2027 ItemTraxx Co. All rights reserved.**

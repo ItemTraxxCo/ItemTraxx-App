@@ -1,6 +1,6 @@
 # ItemTraxx Cookie Notice
 
-**Effective date:** [[BORROWER_POLICY_EFFECTIVE_DATE]]\
+**Effective date:** January 1, 2027\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com
 
@@ -47,7 +47,9 @@ On a local development build the `__Secure-` prefix is not used; it applies on `
 
 ### 2.3 Error reports (essential, no cookie)
 
-When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is always on and is not controlled by the cookie choices in Section 5. A report contains the error details (title, message, reason, name, and stack trace), technical context, the page address (origin and path only), your browser's user agent, the environment and release, your role, and the workspace ID. It does not use cookies or browser storage and is not sent to PostHog. Reports are stored in our database, and a short summary is posted to our internal Slack channel. Reports are designed to exclude borrower data. If you have turned on Diagnostics, console and network diagnostics are also attached (Section 3). Details and retention are in the [Privacy Policy](privacy-policy.md), Sections 2.7 and 6.
+When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is always on and is not controlled by the cookie choices in Section 5. A report contains the error details (title, message, reason, name, and stack trace), technical context, the page address (origin and path only), your browser's user agent, the environment and release, your role, and the workspace ID. This reporting works without cookies or browser storage. We store the report in our database and send a short summary to Slack. We do not send the report to PostHog. Reports are designed to exclude borrower data. If you have turned on Diagnostics, console and network diagnostics are also attached (Section 3). Details and retention are in the [Privacy Policy](privacy-policy.md), Sections 2.7 and 6.
+
+If you enable **Diagnostics**, PostHog may separately record a browser exception from the same failure. This can include the error type, a description, and stack frames. PostHog can send an issue summary to Slack or incident.io. Turning off Diagnostics stops this browser exception tracking and the diagnostic attachments. Essential error reporting continues.
 
 ## 3. Optional cookies (off until you opt in)
 
@@ -59,7 +61,7 @@ When the app hits a failure, it sends an error report to our own servers. We tre
 | Diagnostic attachments to error reports | ItemTraxx (our servers) | Diagnostics | Console and network diagnostics attached to an error report (Section 2.3) only if Diagnostics is on, with sensitive values redacted. | Not stored in your browser |
 | Session replay | PostHog | Analytics **and** Diagnostics (both required) | Records a privacy-masked replay of how you used the screen, to find usability and technical problems. **All form inputs are masked**, as are borrower names and external IDs, email addresses, passwords, one-time codes, and security settings. Request headers and bodies are not recorded. | Not stored in your browser |
 
-We configure PostHog so that it does not autocapture clicks, does not record campaign or referrer data in your browser, and does not load surveys, web experiments, or feature flags.
+We disable automatic click capture, campaign and referrer recording, and web experiments in PostHog. You may see optional surveys. PostHog may use local storage to remember which surveys you have seen or started so they do not appear repeatedly. You can clear these records by clearing site data in your browser.
 
 Separately, our servers send operational security telemetry to PostHog (see Section 2.6 of the [Privacy Policy](privacy-policy.md)). It does not use cookies or storage in your browser and is not controlled by the choices above.
 

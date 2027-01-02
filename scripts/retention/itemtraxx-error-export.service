@@ -1,0 +1,20 @@
+[Unit]
+Description=Verify encrypted recovery before error cleanup
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=true
+User=itx-retention
+LoadCredentialEncrypted=config:/etc/credstore.encrypted/itx-retention
+LoadCredential=ca:/opt/itemtraxx/retention/ca.pem
+ExecStart=/usr/bin/python3 -IB /opt/itemtraxx/retention/export.py --scheduled
+TimeoutStartSec=240
+RuntimeDirectory=itx-retention
+RuntimeDirectoryMode=0700
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077

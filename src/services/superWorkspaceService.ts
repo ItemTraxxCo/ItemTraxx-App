@@ -9,6 +9,7 @@ export type SuperWorkspace = {
   created_at: string;
   primary_admin_profile_id: string | null;
   primary_admin_email: string | null;
+  signed_paper_dpa?: boolean;
   account_category?: "workspace" | "education" | "custom" | "individual";
   plan_code?: string | null;
   max_items?: number | null;
@@ -24,6 +25,7 @@ export type SuperWorkspace = {
 };
 export type WorkspacePolicyInput = {
   account_category: "workspace" | "education" | "custom";
+  signed_paper_dpa?: boolean;
   plan_code?: string | null;
   max_items?: number | null;
   max_borrowers?: number | null;
@@ -57,7 +59,9 @@ export const listWorkspaces = (search = "", status = "all") =>
   call<SuperWorkspace[]>("list_workspaces", { search, status });
 export const createWorkspace = (payload: WorkspacePolicyInput & { name: string; slug: string; auth_email: string; password: string }) =>
   call<SuperWorkspace>("create_workspace", payload);
-export const updateWorkspace = (payload: WorkspacePolicyInput & { id: string; name: string; slug: string }) =>
+export const updateWorkspace = (payload:
+  | (WorkspacePolicyInput & { id: string; name: string; slug: string })
+  | { id: string; signed_paper_dpa: boolean }) =>
   call<SuperWorkspace>("update_workspace", payload);
 export const setWorkspaceStatus = (id: string, status: string) =>
   call<SuperWorkspace>("set_workspace_status", { id, status });

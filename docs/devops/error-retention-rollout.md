@@ -10,11 +10,34 @@ R2 counts batches with an expired partition or earliest timestamp. It does not r
 
 Runs are serialized. Only aggregate counters and approved health flags go into the 90-day retention-counts artifact. A failed notification, failed upload or skipped check cannot replace the last good state. A missing or malformed expected snapshot fails the job. A green run means the comparison and any required notification succeeded. Inspect the log for outstanding findings. The broader schedule watchdog remains manual-only.
 
+## Hourly scheduling
+
+GitHub schedules `error-retention.yml` on main at :21 UTC. On January 2, GitHub showed the workflow as active but created no scheduled run over multiple slots. Other recurring workflows were also delayed. A manual run verifies the job but cannot establish scheduler health.
+
+The backup VM checks GitHub at :26 UTC and every ten minutes thereafter. The private **ItemTraxx Retention Timer** app has Actions read/write and metadata read on ItemTraxx-App alone. The dispatcher verifies the installation, repository, and active workflow using a read token. Only a missing slot gets a short-lived, repository-limited write token. GitHub cannot restrict the app permission to one workflow. The code fixes both workflow and main ref, revokes tokens on exit and accepts no workflow inputs. No report data or monitoring secrets move to the timer.
+
+An existing main run since :21, whether scheduled or dispatched, covers the slot. A failure follows the existing incident path. An API outage before dispatch gets another chance on the next tick. A late GitHub schedule may still create a second serialized check. Both paths honor the kill switch and compare against the same aggregate snapshot.
+
+For a rebuild, install `dispatch.py` from `scripts/retention` under `/opt/itemtraxx/retention` with the system Python cryptography package available. Keep the dedicated app ID and PEM together in a root-only systemd credential encrypted with name `app` at `/etc/credstore.encrypted/itx-retention-timer`. Install the matching service and timer under `/etc/systemd/system`. Verify scope before enabling.
+
+```sh
+sudo systemd-run --wait --pipe --collect -p DynamicUser=yes \
+  -p LoadCredentialEncrypted=app:/etc/credstore.encrypted/itx-retention-timer \
+  /usr/bin/python3 -IB /opt/itemtraxx/retention/dispatch.py --probe
+sudo systemctl daemon-reload
+sudo systemctl enable --now itemtraxx-retention-dispatch.timer
+systemctl list-timers itemtraxx-retention-dispatch.timer
+sudo journalctl -u itemtraxx-retention-dispatch.service -n 12 --no-pager
+```
+
+Match the timer journal to an Actions run on main by the app bot with event `workflow_dispatch`. Check the monitor step and new snapshot, including any reported faults. Native GitHub runs use event `schedule`. Disable only `itemtraxx-retention-dispatch.timer` for rollback. This leaves the native cron, exporter and database cleanup running.
+
 ## Production readback on 2027-01-02 UTC
 
-- The recovery timer is active. The first manual service run under the timer's identity succeeded with zero due rows. A synthetic encrypted object passed independent decryption. Verify the first scheduled receipt and check the first nonempty batch separately.
-- The production Supabase collector archived two PostgreSQL failures, including the authorized probe matched to the millisecond. Both records contained only a hashed ID, timestamp, source, fixed severity and body, and empty attributes. The other source types still need live failure samples. Keep full provider polling off.
-- The [main monitor run](https://github.com/ItemTraxxCo/ItemTraxx-App/actions/runs/53236225531) verified database health and edge and Supabase delivery. It reported overdue telemetry, an expired archive partition and absent SGW delivery. Incident notification succeeded. Check SGW after a real super-admin sign-in. Reconcile old partitions against individual event times and upload times before proposing any removal. A partition count is not a report count.
+- The recovery timer is active. The 08:05 UTC exporter heartbeat and 08:10 cleanup were confirmed with zero overdue rows. A synthetic encrypted object passed independent decryption. Check the first nonempty client report batch separately.
+- The VM timer fired automatically at 08:56:04 UTC. The [app-dispatched check](https://github.com/ItemTraxxCo/ItemTraxx-App/actions/runs/53275090576) started at 08:56:07, restored the earlier snapshot and saved a new one. The only new finding was the rolling PostHog count increasing from 17,703 to 17,704. The incident notification succeeded. This does not authorize expanding the fixed deletion request.
+- The production Supabase collector archived two PostgreSQL failures. A guarded Edge Function invocation at 08:50 UTC produced a function error and a function gateway 503. A separate database API request at 08:53 produced an edge gateway 503. All three new records matched the provider timestamps to the millisecond in R2. Readback verified object digests, hashed IDs, timestamps, sources, fixed severity and body. Only the HTTP failures added a numeric status. Both temporary functions were removed. Keep full provider polling off.
+- The [initial monitor run](https://github.com/ItemTraxxCo/ItemTraxx-App/actions/runs/53236225531) detected a missing SGW delivery. The later automated run reported no missing source markers. A partition count is not a report count.
 - The PostHog project is set to three months. The encrypted recovery copy of the 17,703 approved UUIDs passed verification. A single fixed-scope deletion request was submitted and awaits review. The separate flag-evaluation branch returned zero. Do not submit a duplicate request or advance the cutoff. Recount both stores after processing. The recovery copy may expire before processing.
 - Slack exposed workspace-wide retention and no dedicated channel control. The incident.io message policy showed indefinite retention. Neither affected population has a verified export. Keep both unchanged pending scoped reconciliation.
 
@@ -86,10 +109,13 @@ Use the signed-in ItemTraxx organization and correct project. Record only plan, 
 
 ### Resend
 
-R2 metadata showed 12 webhook batches and zero API log batches for January 1, 2027 UTC. Delivery of individual failure types still needs verification.
+On January 2, the enabled webhook included failed, bounced, delayed and suppressed delivery. All 95 visible deliveries since December 19 matched the daily R2 counts by event type. Two approved simulator sends produced a bounce (ERROR) and suppression (WARN). The archive readback verified gzip content digests, field names and absence of email addresses in those batches. This is a count comparison, not a historical ID-by-ID reconciliation.
 
-- [ ] Select the ItemTraxx team → Settings → Billing, then Emails and Logs. Verify the effective [plan window](https://resend.com/pricing) and any Enterprise override. Check Webhooks → existing bridge destination → event subscriptions and recent delivery status. Confirm failed, bounced, delayed and suppressed events reach R2 as provider metadata without recipients or content.
-- [ ] Verify a matching synthetic event in R2 and confirm scope for API request errors. A normal 30-day provider window leaves a 60-day native gap. Keep original email bodies out of the archive. If 90 days at the provider is required, obtain a scoped Enterprise option and price before approving changes. Do not silently enable broad API polling.
+Signed fixtures for failed and delayed delivery passed through the queue and archive in isolation. No live samples of those two types appeared. The email webhook cannot cover API requests rejected before a message exists. The application logs send failures in `email_delivery_logs` when the log insert succeeds. Its failure handling was tested with mocked HTTP and network failures. Separate provider API log polling remains off and there is no guarantee of a standalone R2 copy of every provider API error.
+
+- [x] Live limits of 100 daily and 3,000 monthly match [Resend Free](https://resend.com/pricing), with 30 days of provider retention. Keep the 90-day R2 lifecycle for selected metadata. No upgrade or broader API polling.
+- [x] Verified the existing subscriptions, two simulator failures and application error handling. All 80 API requests visible at the follow-up returned 200, including requests that led to asynchronous delivery failures.
+- [ ] Match the first live failed and delayed notifications to the archive when these occur. Do not use customer addresses for tests.
 
 ### Intercom
 

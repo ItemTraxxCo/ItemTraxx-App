@@ -94,6 +94,8 @@ describe("legal markdown pipeline", () => {
     expect(period("Error reports")).toBe("90 days, or until the workspace is permanently deleted, whichever comes first");
     expect(period("PostHog telemetry")).toContain("up to 3 calendar months");
     expect(period("PostHog telemetry")).toContain("monthly batches");
+    expect(dom.querySelector('a[href="https://posthog.com/docs/privacy/data-storage#when-expired-events-are-deleted"]')?.textContent).toBe("PostHog estimates");
+    expect(dom.textContent).not.toContain("[[ANALYTICS_RETENTION]]");
     expect(dom.textContent).toContain("Effective date: January 2, 2027");
     expect(dom.textContent).toContain("collected on or after January 2, 2027");
   });

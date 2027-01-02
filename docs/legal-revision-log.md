@@ -202,5 +202,6 @@ The brief lists 7 checks; "Checks 1-11" in the output instructions has no defini
 
 ### PostHog telemetry retention (2027-01-02)
 
+- The lag estimate comes from [PostHog, “When expired events are deleted”](https://posthog.com/docs/privacy/data-storage#when-expired-events-are-deleted). The January 3 scheduled pass covers events before October 1. Our September sample spans September 1–30, implying roughly 3–33 days from individual expiry to that scheduled pass under a three-month window. This is a projection for the first cleanup after the setting changed. It does not establish a recurring maximum or confirm removal.
 - Privacy Policy §6 clarifies the configured window of up to three calendar months and [PostHog's monthly batch deletion](https://posthog.com/docs/privacy/data-storage). The clarification applies prospectively. It does not extend earlier commitments or the 90-day ItemTraxx error-report period.
 - The Cookie Notice describes browser storage lifetimes. The Subprocessor Directory lists providers and processing purposes. Neither specifies a conflicting telemetry period. No change to processors, consent, acceptance versions or customer notifications.

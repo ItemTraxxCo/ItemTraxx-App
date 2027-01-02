@@ -1,18 +1,20 @@
 [Unit]
-Description=Archive expired diagnostics before receipt-gated cleanup
+Description=Verify encrypted recovery before error cleanup
 After=network-online.target
 
 [Service]
 Type=oneshot
+DynamicUser=true
 User=itx-retention
-EnvironmentFile=/etc/itemtraxx/error-retention.env
-WorkingDirectory=/opt/itemtraxx/retention
-ExecStart=/usr/bin/node /opt/itemtraxx/retention/export.mjs --scheduled 100
+LoadCredentialEncrypted=config:/etc/credstore.encrypted/itx-retention
+LoadCredential=ca:/opt/itemtraxx/retention/ca.pem
+ExecStart=/usr/bin/python3 -IB /opt/itemtraxx/retention/export.py --scheduled
 TimeoutStartSec=240
+RuntimeDirectory=itx-retention
+RuntimeDirectoryMode=0700
 LimitCORE=0
 NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
 PrivateTmp=true
-StateDirectory=itx-retention
+ProtectHome=true
+ProtectSystem=strict
 UMask=0077

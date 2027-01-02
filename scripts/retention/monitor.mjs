@@ -60,7 +60,9 @@ export async function observe(env, request = fetch) {
       if (row.recoveryExpired) issues.push("expired recovery copy");
       if (!Number.isSafeInteger(row.expiredBatches) || row.expiredBatches < 0 ||
           row.expired !== (row.expiredBatches > 0)) throw Error();
-      const healthy = !issues.length && !row.expired;
+      if (typeof row.lifecycleLate !== "boolean" || (row.lifecycleLate && !row.expired)) throw Error();
+      if (row.lifecycleLate) issues.push("archive lifecycle delayed");
+      const healthy = !issues.length;
       if (r.status !== (healthy ? 200 : 503) || row.ok !== healthy) throw Error();
       return {issues, archive:row.expiredBatches};
     }),
@@ -82,7 +84,7 @@ const labels = {archive:"expired archive batches",posthog:"PostHog events overdu
   reports:"reports overdue", mail:"mail overdue", jobs:"jobs overdue"};
 const flags = new Set(["missing database source","recovery exporter missing","cleanup missing",
   "cleanup failed","missing supabase","missing itemtraxx-edge-proxy","missing itemtraxx-sgw",
-  "missing source","expired recovery copy"]);
+  "missing source","expired recovery copy","archive lifecycle delayed"]);
 export const initial = {
   db:{reports:0, mail:0, jobs:0, issues:[]},
   bridge:{archive:null, issues:[]},
@@ -114,7 +116,9 @@ export function compare(current, previous=initial) {
       if (!Number.isSafeInteger(value) || value<0) throw Error();
       const message=labels[field]+" "+(before === null ? "initial " : before+" -> ")+value;
       summary.push(message);
-      if (before !== null && value>before) pages.push(message);
+      // Event-age counts move continuously. Only the independently measured
+      // upload-age breach should page for the regular archive.
+      if (field !== "archive" && before !== null && value>before) pages.push(message);
     }
     for (const issue of new Set(next.issues)) {
       if (!flags.has(issue)) throw Error();

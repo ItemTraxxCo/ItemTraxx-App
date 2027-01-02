@@ -142,6 +142,149 @@ test.describe("Super admin flows and export actions", () => {
     });
   }
 
+  test("paper DPA coverage is explicit on creation and editable in workspace settings", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    let workspace: Record<string, unknown> | undefined;
+    const writes: SuperOpsRequest[] = [];
+    await page.route("**/super-workspace-mutate**", async route => {
+      const { action, payload } = route.request().postDataJSON() as SuperOpsRequest;
+      if (action === "list_workspaces") {
+        return route.fulfill({ json: { data: workspace ? [workspace] : [] } });
+      }
+      if (action !== "create_workspace" && action !== "update_workspace") return route.fallback();
+      writes.push({ action, payload });
+      const { password, auth_email, ...settings } = payload;
+      workspace = { id: "school", status: "active", ...workspace, ...settings };
+      await route.fulfill({ json: { data: workspace } });
+    });
+    await navigateApp(page, "/super-admin/workspaces?create=1");
+    const checkbox = page.getByRole("checkbox", { name: "Signed paper DPA on file" });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const edit = async () => {
+      await button("Manage").click();
+      await button("Edit workspace").click();
+    };
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+    await page.getByLabel("Workspace name", { exact: true }).fill("School");
+    await page.getByLabel("Workspace slug").fill("school");
+    await page.getByLabel("Primary admin email").fill("admin@example.test");
+    await page.getByLabel("Temporary password").fill("Test-only-password-1!");
+    await page.getByLabel("Account category").selectOption("education");
+    await button("Create workspace").click();
+    await edit();
+    expect(writes[0]).toMatchObject({ action: "create_workspace", payload: { signed_paper_dpa: true } });
+    await expect(checkbox).toBeChecked();
+    await page.getByLabel("Contact name").fill("Office");
+    await button("Save changes").click();
+    await edit();
+    expect(writes[1].payload).not.toHaveProperty("signed_paper_dpa");
+    await expect(checkbox).toBeChecked();
+    await checkbox.uncheck();
+    await button("Save changes").click();
+    await edit();
+    expect(writes[2]).toEqual({ action: "update_workspace", payload: { id: "school", signed_paper_dpa: false } });
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+    await button("Save changes").click();
+    await edit();
+    expect(writes[3]).toEqual({ action: "update_workspace", payload: { id: "school", signed_paper_dpa: true } });
+    await expect(checkbox).toBeChecked();
+    await button("Cancel").click();
+    await button("New workspace").click();
+    await expect(checkbox).not.toBeChecked();
+    await button("Cancel").click();
+    await navigateApp(page, "/super-admin/individual-accounts?create=1");
+    await expect(page.getByRole("heading", { name: "New individual account" })).toBeVisible();
+    await expect(checkbox).toHaveCount(0);
+  });
+
+  test("paper DPA edits isolate legacy fields, handle a failed save and validate combined changes", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const workspace = {
+      id: "school", name: "School", slug: "school", status: "active",
+      billing_email: "old invalid address", signed_paper_dpa: false,
+    };
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    const writes: Record<string, unknown>[] = [];
+    await page.route("**/super-workspace-mutate**", async route => {
+      const { action, payload } = route.request().postDataJSON() as SuperOpsRequest;
+      if (action === "list_workspaces") return route.fulfill({ json: { data: [workspace] } });
+      if (action !== "update_workspace") return route.fallback();
+      writes.push(payload);
+      if (writes.length === 1) {
+        await hold;
+        return route.fulfill({ status: 400, json: { error: "Unable to update workspace settings." } });
+      }
+      Object.assign(workspace, payload);
+      await route.fulfill({ json: { data: workspace } });
+    });
+    await navigateApp(page, "/super-admin/workspaces?workspace=school");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const edit = async () => {
+      await button("Manage").click();
+      await button("Edit workspace").click();
+    };
+    const checkbox = page.getByRole("checkbox", { name: "Signed paper DPA on file" });
+    const save = button("Save changes");
+    await edit();
+    await checkbox.check();
+    await save.click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toEqual({ id: "school", signed_paper_dpa: true });
+    await page.keyboard.press("Escape");
+    await expect(save).toBeDisabled();
+    release();
+    await expect(save).toBeEnabled();
+    await expect(checkbox).toBeChecked();
+    await save.click();
+    await edit();
+    await expect(checkbox).toBeChecked();
+    await checkbox.uncheck();
+    await page.getByLabel("Contact name").fill("Office");
+    await save.click();
+    await expect(page.getByLabel("Billing email")).toBeFocused();
+    expect(writes).toHaveLength(2);
+    await page.getByLabel("Billing email").fill("office@example.test");
+    await save.click();
+    await edit();
+    expect(writes[2]).toMatchObject({ signed_paper_dpa: false, contact_name: "Office", billing_email: "office@example.test" });
+    await expect(checkbox).not.toBeChecked();
+  });
+
+  test("missing or unconfirmed paper DPA status never looks like a successful edit", async ({ page }) => {
+    await page.goto("/");
+    await setSuperAdminSession(page);
+    const school = { id: "school", name: "School", slug: "school", status: "active" };
+    await page.route("**/super-workspace-mutate**", async route => {
+      const { action } = route.request().postDataJSON() as SuperOpsRequest;
+      if (action === "list_workspaces") return route.fulfill({ json: { data: [
+        { ...school, signed_paper_dpa: false }, { ...school, id: "other", name: "Other school" },
+      ] } });
+      if (action === "update_workspace") return route.fulfill({ json: { data: { ...school, signed_paper_dpa: false } } });
+      return route.fallback();
+    });
+    await navigateApp(page, "/super-admin/workspaces?workspace=school");
+    const checkbox = page.getByRole("checkbox", { name: "Signed paper DPA on file" });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Manage").click();
+    await button("Edit workspace").click();
+    await checkbox.check();
+    await button("Save changes").click();
+    await expect(page.locator(".toast").filter({ hasText: "Paper DPA change was not confirmed" }).first()).toBeVisible();
+    await expect(checkbox).toBeChecked();
+    await button("Cancel").click();
+    await page.getByText("Other school", { exact: true }).click();
+    await button("Manage").click();
+    await button("Edit workspace").click();
+    await expect(checkbox).toBeDisabled();
+    await expect(page.getByText(/Paper DPA status unavailable/)).toBeVisible();
+  });
+
   test("workspace creation never opens embedded creation dialogs and SSO follows workspace id", async ({ page }) => {
     await page.goto("/");
     await setSuperAdminSession(page);

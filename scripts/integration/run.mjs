@@ -93,6 +93,8 @@ try {
   if (['database', 'full'].includes(values.suite)) {
     const { databaseRace } = await import('../../tests/integration/database.mjs');
     await databaseRace(db, report, controller.signal);
+    const { paperDpa } = await import('../../tests/integration/paper-dpa.mjs');
+    await paperDpa(db, controller.signal);
   }
   if (values.suite !== 'database') {
     const { runBrowserSuite } = await import('./smoke.mjs');

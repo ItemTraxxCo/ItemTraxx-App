@@ -35,6 +35,7 @@ function keys(e: KeyboardEvent) {
   }
 }
 function validate(event: Event) {
+  if (event instanceof SubmitEvent && event.submitter instanceof HTMLButtonElement && event.submitter.formNoValidate) return;
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
   form.classList.add("attempted");

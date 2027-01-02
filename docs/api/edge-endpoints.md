@@ -175,14 +175,16 @@ Super-admin workspace creation and lifecycle actions.
 - `auth_email` (required): string
 - `password`: string
 - `account_category`: string
+- `signed_paper_dpa`: boolean
 - `plan_code`: string
 
 #### `update_workspace`
 
 - `id` (required): string
-- `name` (required): string
-- `slug` (required): string
+- `name`: string
+- `slug`: string
 - `account_category`: string
+- `signed_paper_dpa`: boolean
 - `plan_code`: string
 
 #### `set_workspace_status`

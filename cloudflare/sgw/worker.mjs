@@ -285,4 +285,18 @@ export async function handleRequest(
     return json(200, { items });
   } catch { return json(500, { error: 'Cryptographic operation failed' }); }
 }
-export default { fetch: (request, env) => handleRequest(request, env) };
+// Never pass requests, routes, headers, exception strings, crypto material or
+// response bodies into telemetry. Only the status and a fresh correlation ID.
+export async function observedFetch(request, env) {
+  let response;
+  try {
+    response = await handleRequest(request, env);
+  } catch {
+    response = json(500, { error: 'Gateway operation failed' });
+  }
+  const record = 'sgw.status=' + response.status + ' id=' + crypto.randomUUID();
+  if (response.status >= 500) console.error(record);
+  else console.info(record);
+  return response;
+}
+export default { fetch: observedFetch };

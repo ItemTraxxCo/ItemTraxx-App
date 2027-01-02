@@ -193,7 +193,7 @@ def build_comment(
             )
             if len(coverage_gaps) > MAX_FINDINGS_IN_COMMENT:
                 lines.append(
-                    f"- {len(coverage_gaps) - MAX_FINDINGS_IN_COMMENT} additional coverage gap(s) are in the artifact."
+                    f"- {len(coverage_gaps) - MAX_FINDINGS_IN_COMMENT} additional coverage gap(s) omitted."
                 )
         if report_errors:
             lines.extend(
@@ -208,28 +208,28 @@ def build_comment(
             )
             if len(report_errors) > MAX_FINDINGS_IN_COMMENT:
                 lines.append(
-                    f"- {len(report_errors) - MAX_FINDINGS_IN_COMMENT} additional report parsing issue(s) are in the artifact."
+                    f"- {len(report_errors) - MAX_FINDINGS_IN_COMMENT} additional report parsing issue(s) omitted."
                 )
     elif exit_code == "0" and not findings and not sarif_found:
         lines = [
             MARKER,
             COMMENT_HEADING,
             "Strix completed, but no SARIF report was found, so results can't be summarized here. "
-            "Review the Strix results artifact on this workflow run for the actual output.",
+            "Check the numeric diagnostics and rerun the scan.",
         ]
     elif findings:
         visible_findings = findings[:MAX_FINDINGS_IN_COMMENT]
         lines = [
             MARKER,
             COMMENT_HEADING,
-            f"Strix reported {len(findings)} finding(s). Review the attached SARIF artifact for complete evidence and remediation guidance.",
+            f"Strix reported {len(findings)} finding(s). Review the locations below and rerun locally for detailed evidence.",
             "",
             "### Findings",
         ]
         for severity, rule_id, location in visible_findings:
             lines.append(f"- Severity: `{severity}` | Rule: `{rule_id}` | Location: `{location}`")
         if len(findings) > MAX_FINDINGS_IN_COMMENT:
-            lines.append(f"- {len(findings) - MAX_FINDINGS_IN_COMMENT} additional finding(s) are in the SARIF artifact.")
+            lines.append(f"- {len(findings) - MAX_FINDINGS_IN_COMMENT} additional finding(s) omitted from this summary.")
         if assessment_incomplete:
             lines.extend(
                 [

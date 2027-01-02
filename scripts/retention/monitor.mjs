@@ -13,7 +13,7 @@ async function telemetryAge(env, request) {
     method:"POST",redirect:"error",signal:AbortSignal.timeout(30000),
     headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
     body:JSON.stringify({refresh:"force_blocking",query:{kind:"HogQLQuery",
-      query:"SELECT count() FROM events WHERE timestamp < now() - INTERVAL 90 DAY"}}),
+      query:"SELECT count() FROM events WHERE timestamp < now() - INTERVAL 2160 HOUR"}}),
   });
   if (!response.ok) throw Error();
   const count = (await response.json())?.results?.[0]?.[0];

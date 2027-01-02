@@ -9,8 +9,8 @@ const healthy = {recoveryExpired:false,ok:true,expired:false,missing:[]};
 function run(db={},archive={},events=0) {
   return check(env, async (url,init)=>{
     assert.equal(init.redirect,"error");
-    if (String(url).includes("us.posthog.com/")) {
-      assert.match(JSON.parse(init.body).query.query,/count.*timestamp < now.*90 DAY/);
+    if (new URL(url).origin === "https://us.posthog.com") {
+      assert.match(JSON.parse(init.body).query.query,/count.*timestamp < now.*2160 HOUR/);
       return Response.json({results:[[events]]});
     }
     if (String(url).endsWith("/database/query")) {

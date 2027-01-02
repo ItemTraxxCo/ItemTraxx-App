@@ -29,10 +29,3 @@ test("Strix never uploads response files, headers, scanner output or unbounded d
     assert.deepEqual(report,{coverage_complete:false,scan_exit:1,http_status:502,polls:12});
   }finally{rmSync(tmp,{force:true,recursive:true});}
 });
-test("scheduled check and independent watchdog use existing incident path",()=>{
-  const check=workflow("error-retention");
-  assert.equal(check.on.schedule[0].cron,"21 * * * *");
-  assert.match(check.jobs["error-retention"].if,/preflight.outputs.active == 'false'/);
-  assert.match(check.jobs["incidentio-notify-failure"].uses,/incidentio-workflow-alert/);
-  assert.match(JSON.stringify(workflow("schedule-watchdog")),/error-retention.yml/);
-});

@@ -52,7 +52,7 @@ export async function check(env, request = fetch) {
     }).then(async r => {
       const row = await r.json();
       if (typeof row.recoveryExpired !== "boolean" || !Array.isArray(row.missing) || typeof row.expired !== "boolean") throw Error();
-      const issues = row.missing.map(s => ["supabase","vercel","itemtraxx-edge-proxy","itemtraxx-sgw"].includes(s)
+      const issues = row.missing.filter(s => s !== "vercel").map(s => ["supabase","itemtraxx-edge-proxy","itemtraxx-sgw"].includes(s)
         ? "missing "+s : "missing source");
       if (row.recoveryExpired) issues.push("expired recovery copy");
       if (row.expired) issues.push("expired archive partition");

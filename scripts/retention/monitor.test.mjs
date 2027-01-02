@@ -20,6 +20,7 @@ function run(db={},archive={},events=0) {
     return Response.json({...healthy,...archive});
   });
 }
+test("static host is intentionally excluded",async()=>assert.deepEqual(await run({}, {missing:["vercel"]}),[]));
 test("healthy",async()=>assert.deepEqual(await run(),[]));
 for(const name of Object.keys(normal)){
   test("alarms on "+name, async()=>{
@@ -28,8 +29,8 @@ for(const name of Object.keys(normal)){
   });
 }
 test("alerts on missing, old and unavailable sources without echoing data",async()=>{
-  assert.deepEqual(await run({}, {missing:["sgw-private-data","vercel"],expired:true}),
-    ["missing source","missing vercel","expired archive partition"]);
+  assert.deepEqual(await run({}, {missing:["sgw-private-data","vercel","supabase"],expired:true}),
+    ["missing source","missing supabase","expired archive partition"]);
   assert.deepEqual(await check(env,async()=>{throw Error("private")}),
     ["database check unavailable","archive check unavailable","PostHog check unavailable"]);
 });

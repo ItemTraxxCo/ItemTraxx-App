@@ -8,7 +8,7 @@
 - The production Supabase collector archived two PostgreSQL failures, including the authorized probe matched to the millisecond. Both records contained only a hashed ID, timestamp, source, fixed severity and body, and empty attributes. The other source types still need live failure samples. Keep full provider polling off.
 - The [main monitor run](https://github.com/ItemTraxxCo/ItemTraxx-App/actions/runs/53236225531) verified database health and edge and Supabase delivery. It reported overdue telemetry, an expired archive partition and absent SGW delivery. Incident notification succeeded. Check SGW after a real super-admin sign-in. Reconcile old partitions against individual event times and upload times before proposing any removal. A partition count is not a report count.
 - The PostHog project is set to three months. The encrypted recovery copy of the 17,703 approved UUIDs passed verification. A single fixed-scope deletion request was submitted and awaits review. The separate flag-evaluation branch returned zero. Do not submit a duplicate request or advance the cutoff. Recount both stores after processing. The recovery copy may expire before processing.
-- Slack exposed workspace-wide retention and no dedicated channel control. The incident.io message policy showed indefinite retention. Neither affected population has a verified export. Intercom's historical export includes conversations across the workspace and offers attachments. No error-only filter was visible. Keep all three unchanged pending scoped reconciliation.
+- Slack exposed workspace-wide retention and no dedicated channel control. The incident.io message policy showed indefinite retention. Neither affected population has a verified export. Keep both unchanged pending scoped reconciliation.
 
 ## Scope and reconciliation
 
@@ -78,13 +78,14 @@ Use the signed-in ItemTraxx organization and correct project. Record only plan, 
 
 ### Resend
 
+R2 metadata showed 12 webhook batches and zero API log batches for January 1, 2027 UTC. Delivery of individual failure types still needs verification.
+
 - [ ] Select the ItemTraxx team → Settings → Billing, then Emails and Logs. Verify the effective [plan window](https://resend.com/pricing) and any Enterprise override. Check Webhooks → existing bridge destination → event subscriptions and recent delivery status. Confirm failed, bounced, delayed and suppressed events reach R2 as provider metadata without recipients or content.
 - [ ] Verify a matching synthetic event in R2 and confirm scope for API request errors. A normal 30-day provider window leaves a 60-day native gap. Keep original email bodies out of the archive. If 90 days at the provider is required, obtain a scoped Enterprise option and price before approving changes. Do not silently enable broad API polling.
 
 ### Intercom
 
-- [ ] Open Inbox → All conversations. Filter to verified error-report channels, tags and age. Identify attachments, customer-supplied screenshots, linked tickets and active support cases separately. Open [Settings → Data → Imports & exports → Export data](https://www.intercom.com/help/en/articles/2046229-export-your-conversations-data). A two-year export horizon does not establish deletion.
-- [ ] Use a scoped API export if the UI only offers broad exports. Verify complete conversation parts and attachments against the encrypted manifest. Inspect workspace retention controls. If no scoped setting exists, use a separately approved scheduled cleanup for eligible conversations via [conversation deletion](https://www.intercom.com/help/en/articles/13885146-deleting-a-conversation). Closing conversations does not erase them. Do not delete contacts or mixed-purpose support cases. Hold exceptions for review.
+- [x] Leave unchanged. The workspace owner confirmed zero customer conversations at cutover. No export, new integration or deletion is needed. Reassess before routing error data to Intercom.
 
 ### Vercel Hobby and GitHub
 

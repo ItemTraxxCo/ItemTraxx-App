@@ -13,7 +13,8 @@ async function telemetryAge(env, request) {
     method:"POST",redirect:"error",signal:AbortSignal.timeout(30000),
     headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
     body:JSON.stringify({refresh:"force_blocking",query:{kind:"HogQLQuery",
-      query:"SELECT count() FROM events WHERE timestamp < now() - INTERVAL 2160 HOUR"}}),
+      query:"SELECT count() FROM (SELECT uuid FROM events WHERE timestamp < now() - INTERVAL 2160 HOUR " +
+        "UNION DISTINCT SELECT uuid FROM posthog.flag_evaluations WHERE timestamp < now() - INTERVAL 2160 HOUR)"}}),
   });
   if (!response.ok) throw Error();
   const count = (await response.json())?.results?.[0]?.[0];
@@ -43,6 +44,7 @@ export async function check(env, request = fetch) {
         if (row[name]) issues.push(name + " overdue " + row[name]);
       }
       if (row.sources_present !== true) issues.push("missing database source");
+      if (row.exporter_recent !== true) issues.push("recovery exporter missing");
       if (row.scheduled !== true || row.recent !== true) issues.push("cleanup missing");
       if (row.partial_failure !== false || row.cron_failure !== false) issues.push("cleanup failed");
       return issues;

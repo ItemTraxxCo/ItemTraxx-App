@@ -4,13 +4,14 @@ import {check} from "./monitor.mjs";
 
 const env = {POSTHOG_RETENTION_PROJECT_ID:"123", POSTHOG_RETENTION_READ_TOKEN:"fixture",SUPABASE_PROJECT_REF:"a".repeat(20), SUPABASE_ACCESS_TOKEN:"fixture",
   RETENTION_HEALTH_TOKEN:"fixture",RETENTION_BRIDGE_ORIGIN:"https://bridge.invalid"};
-const normal = {sources_present:true,scheduled:true, recent:true, partial_failure:false, cron_failure:false, reports:0, mail:0, jobs:0};
+const normal = {exporter_recent:true,sources_present:true,scheduled:true, recent:true, partial_failure:false, cron_failure:false, reports:0, mail:0, jobs:0};
 const healthy = {recoveryExpired:false,ok:true,expired:false,missing:[]};
 function run(db={},archive={},events=0) {
   return check(env, async (url,init)=>{
     assert.equal(init.redirect,"error");
     if (new URL(url).origin === "https://us.posthog.com") {
       assert.match(JSON.parse(init.body).query.query,/count.*timestamp < now.*2160 HOUR/);
+      assert.match(JSON.parse(init.body).query.query,/UNION DISTINCT SELECT uuid FROM posthog\.flag_evaluations WHERE timestamp < now\(\) - INTERVAL 2160 HOUR/);
       return Response.json({results:[[events]]});
     }
     if (String(url).endsWith("/database/query")) {

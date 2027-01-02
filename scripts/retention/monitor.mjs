@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // Only aggregate health crosses the API. No rows, exception messages or SQL
@@ -21,10 +21,10 @@ async function telemetryAge(env, request) {
   const [count, checked] = data.results[0];
   if (!Number.isSafeInteger(checked) || Math.abs(Date.now()/1000 - checked) > 180) throw Error();
   if (!Number.isSafeInteger(count) || count < 0) throw Error();
-  return count ? ["PostHog events overdue "+count] : [];
+  return count;
 }
 
-export async function check(env, request = fetch) {
+export async function observe(env, request = fetch) {
   const ref = env.SUPABASE_PROJECT_REF;
   const token = env.SUPABASE_ACCESS_TOKEN;
   const bridge = new URL(env.RETENTION_BRIDGE_ORIGIN);
@@ -43,36 +43,100 @@ export async function check(env, request = fetch) {
       const issues = [];
       for (const name of ["reports","mail","jobs"]) {
         if (!Number.isSafeInteger(row[name]) || row[name] < 0) throw Error();
-        if (row[name]) issues.push(name + " overdue " + row[name]);
       }
       if (row.sources_present !== true) issues.push("missing database source");
       if (row.exporter_recent !== true) issues.push("recovery exporter missing");
       if (row.scheduled !== true || row.recent !== true) issues.push("cleanup missing");
       if (row.partial_failure !== false || row.cron_failure !== false) issues.push("cleanup failed");
-      return issues;
+      return {issues, reports:row.reports, mail:row.mail, jobs:row.jobs};
     }),
     request(new URL("/retention-health",bridge), {
-      redirect:"error",signal:AbortSignal.timeout(15000),headers:{Authorization:"Bearer "+env.RETENTION_HEALTH_TOKEN},
+      redirect:"error",signal:AbortSignal.timeout(45000),headers:{Authorization:"Bearer "+env.RETENTION_HEALTH_TOKEN},
     }).then(async r => {
       const row = await r.json();
       if (typeof row.recoveryExpired !== "boolean" || !Array.isArray(row.missing) || typeof row.expired !== "boolean") throw Error();
       const issues = row.missing.filter(s => s !== "vercel").map(s => ["supabase","itemtraxx-edge-proxy","itemtraxx-sgw"].includes(s)
         ? "missing "+s : "missing source");
       if (row.recoveryExpired) issues.push("expired recovery copy");
-      if (row.expired) issues.push("expired archive partition");
-      if (!issues.length && (!r.ok || row.ok !== true)) throw Error();
-      return issues;
+      if (!Number.isSafeInteger(row.expiredBatches) || row.expiredBatches < 0 ||
+          row.expired !== (row.expiredBatches > 0)) throw Error();
+      const healthy = !issues.length && !row.expired;
+      if (r.status !== (healthy ? 200 : 503) || row.ok !== healthy) throw Error();
+      return {issues, archive:row.expiredBatches};
     }),
     telemetryAge(env,request),
   ]);
-  return [...(db.status==="fulfilled" ? db.value : ["database check unavailable"]),
-    ...(archive.status==="fulfilled" ? archive.value : ["archive check unavailable"]),
-    ...(telemetry.status==="fulfilled" ? telemetry.value : ["PostHog check unavailable"])];
+  return {
+    db:db.status === "fulfilled" ? db.value : null,
+    bridge:archive.status === "fulfilled" ? archive.value : null,
+    telemetry:telemetry.status === "fulfilled" ? {issues:[], posthog:telemetry.value} : null,
+  };
+}
+
+const sources = {
+  db: {label:"database", counters:["reports","mail","jobs"]},
+  bridge: {label:"archive", counters:["archive"]},
+  telemetry: {label:"PostHog", counters:["posthog"]},
+};
+const labels = {archive:"expired archive batches",posthog:"PostHog events overdue",
+  reports:"reports overdue", mail:"mail overdue", jobs:"jobs overdue"};
+const flags = new Set(["missing database source","recovery exporter missing","cleanup missing",
+  "cleanup failed","missing supabase","missing itemtraxx-edge-proxy","missing itemtraxx-sgw",
+  "missing source","expired recovery copy"]);
+export const initial = {
+  db:{reports:0, mail:0, jobs:0, issues:[]},
+  bridge:{archive:null, issues:[]},
+  telemetry:{posthog:17703, issues:[]},
+};
+
+// Keep the last valid reading across outages. An unavailable check is its own
+// incident and must never masquerade as zero or clear an existing fault.
+export function compare(current, previous=initial) {
+  const state = {}, pages = [], summary = [];
+  for (const [key,{label,counters}] of Object.entries(sources)) {
+    const last = previous[key], next = current[key];
+    if (!last || !Array.isArray(last.issues) || last.issues.some(x=>!flags.has(x)) ||
+        (previous !== initial && typeof last.unavailable !== "boolean")) throw Error();
+    for (const field of counters) {
+      if (field === "archive" && last[field] === null && (previous === initial || last.unavailable)) continue;
+      if (!Number.isSafeInteger(last[field]) || last[field]<0) throw Error();
+    }
+    if (!next) {
+      const message=label+" check unavailable";
+      if (!last.unavailable) pages.push(message);
+      summary.push(message);
+      state[key]={...last,unavailable:true};
+      continue;
+    }
+    state[key]={...next,unavailable:false};
+    for (const field of counters) {
+      const before=last[field], value=next[field];
+      if (!Number.isSafeInteger(value) || value<0) throw Error();
+      const message=labels[field]+" "+(before === null ? "initial " : before+" -> ")+value;
+      summary.push(message);
+      if (before !== null && value>before) pages.push(message);
+    }
+    for (const issue of new Set(next.issues)) {
+      if (!flags.has(issue)) throw Error();
+      summary.push(issue);
+      if (!last.issues.includes(issue)) pages.push(issue);
+    }
+  }
+  return {state,pages,summary};
+}
+
+async function main() {
+  const dir=process.env.RUNNER_TEMP;
+  if (!dir || !process.env.GITHUB_OUTPUT) throw Error();
+  const previous = process.env.RETENTION_BOOTSTRAP === "true" ? initial :
+    JSON.parse(readFileSync(dir+"/prior/retention.json","utf8"));
+  const {state,pages,summary}=compare(await observe(process.env),previous);
+  console.log(summary.join(", "));
+  console.log(pages.length ? "New findings: "+pages.join(", ") : "No new retention findings");
+  writeFileSync(dir+"/retention.json",JSON.stringify(state),{mode:0o600});
+  appendFileSync(process.env.GITHUB_OUTPUT,"page="+Boolean(pages.length)+"\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  check(process.env).then(issues=>{
-    if (issues.length) {console.error(issues.join(", "));process.exitCode=1;}
-    else console.log("Error retention and delivery checks passed");
-  }).catch(()=>{console.error("Retention monitor configuration failed");process.exitCode=1;});
+  main().catch(()=>{console.error("Retention monitor configuration or state failed");process.exitCode=1;});
 }

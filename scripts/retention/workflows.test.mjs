@@ -36,3 +36,14 @@ test("scheduled check and independent watchdog use existing incident path",()=>{
   assert.match(check.jobs["incidentio-notify-failure"].uses,/incidentio-workflow-alert/);
   assert.match(JSON.stringify(workflow("schedule-watchdog")),/error-retention.yml/);
 });
+
+test("pages on a regression or a failed monitor and stores only the aggregate file",()=>{
+  const w=workflow("error-retention");
+  const job=w.jobs["error-retention"];
+  assert.equal(w.concurrency["cancel-in-progress"],false);
+  assert.equal(job.permissions.actions,"read");
+  assert.equal(job.outputs.page,"${{ steps.check.outputs.page }}");
+  assert.match(w.jobs["incidentio-notify-failure"].if,/outputs.page == 'true'/);
+  assert.match(w.jobs["incidentio-notify-failure"].if,/result == 'failure'/);
+  assert.deepEqual(uploads("error-retention").map(x=>x.path),["${{ runner.temp }}/retention.json"]);
+});

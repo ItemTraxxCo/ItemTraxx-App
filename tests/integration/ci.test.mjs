@@ -100,7 +100,7 @@ test('CI report omits diagnostic data and shows numeric expectation mismatches',
 });
 
 const yaml = file => load(readFileSync(new URL('../../.github/' + file, import.meta.url), 'utf8'));
-test('nightly and manual suites run behind preflight with isolated runners and short-lived reports', () => {
+test('nightly and manual suites run behind preflight with isolated runners and 90-day reports', () => {
   const workflow = yaml('workflows/checkout-integration.yml');
   const job = workflow.jobs.integration;
   assert.ok(workflow.on.schedule[0].cron);
@@ -136,7 +136,7 @@ test('nightly and manual suites run behind preflight with isolated runners and s
   assert.match(upload.with.name, /inputs\.online/);
   assert.match(upload.with.name, /inputs\.offline/);
   assert.equal(upload.with.path, 'artifacts/integration/${{ steps.integration.outputs.run_id }}/ci.json');
-  assert.ok(upload.with['retention-days'] <= 7);
+  assert.equal(upload.with['retention-days'], 90);
   for (const j of [job, pilot]) {
     assert.deepEqual(j.permissions, { contents: 'read' });
     assert.equal(j.steps[0].with['persist-credentials'], false);

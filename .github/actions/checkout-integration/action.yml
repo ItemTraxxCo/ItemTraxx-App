@@ -54,4 +54,4 @@ runs:
         name: checkout-${{ inputs.suite }}-${{ inputs.online }}-${{ inputs.offline }}-${{ github.run_attempt }}
         path: artifacts/integration/${{ steps.integration.outputs.run_id }}/ci.json
         if-no-files-found: error
-        retention-days: 5
+        retention-days: 90

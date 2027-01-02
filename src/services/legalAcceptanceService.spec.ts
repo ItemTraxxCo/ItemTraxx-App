@@ -1,61 +1,87 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LEGAL_TOKEN_VALUES } from "../legal/legalTokens";
+import { acceptLegalDocuments, fetchPendingLegalDocuments, type LegalSession } from "./legalAcceptanceService";
 
 const mocks = vi.hoisted(() => ({ invokeEdgeFunction: vi.fn() }));
+vi.mock("./edgeFunctionClient", () => mocks);
 
-vi.mock("./edgeFunctionClient", () => ({ invokeEdgeFunction: mocks.invokeEdgeFunction }));
-
-import { acceptLegalDocument, fetchPendingLegalDocuments } from "./legalAcceptanceService";
-
-const DOC = {
-  document_type: "dpa" as const,
-  document_version: "2026-11-01",
-  document_hash: "a".repeat(64),
+const session: LegalSession = {
+  expected_profile_id: "admin", expected_workspace_id: "workspace", expected_role: "workspace_admin",
 };
+const date = new Date(LEGAL_TOKEN_VALUES.BORROWER_POLICY_EFFECTIVE_DATE! + " UTC").toISOString();
+const sql = readFileSync("supabase/migrations/20270101010000_role_aware_legal_acceptance.sql", "utf8");
+const documents = (["terms_of_service", "dpa"] as const).map(document_type => {
+  const version = date.slice(0, 10);
+  const match = sql.match(new RegExp(`\\('${document_type}', '${version}', '([a-f0-9]{64})',\\s*'([^']+)'`));
+  return {
+    document_type, document_version: version, document_hash: match![1]!,
+    url_path: match![2]!, effective_at: date,
+  };
+});
+const success = (data: unknown) => mocks.invokeEdgeFunction.mockResolvedValue({ ok: true, data: { data } });
 
 describe("legalAcceptanceService", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("crypto", webcrypto);
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("lists pending documents from the status action", async () => {
-    const pending = [{ ...DOC, url_path: "/legal/dpa", effective_at: "2026-11-01T00:00:00Z" }];
-    mocks.invokeEdgeFunction.mockResolvedValue({ ok: true, status: 200, data: { data: { pending } }, error: "" });
-
-    await expect(fetchPendingLegalDocuments()).resolves.toEqual(pending);
+  it("matches the seeded registry to both published, token-resolved documents", async () => {
+    success({ pending: documents });
+    const pending = await fetchPendingLegalDocuments(session);
+    expect(pending.map(doc => doc.title)).toEqual(["Terms of Service", "Data Processing Addendum"]);
     expect(mocks.invokeEdgeFunction).toHaveBeenCalledWith("legal-acceptance", {
-      method: "POST",
-      body: { action: "status" },
+      method: "POST", body: { action: "status", ...session },
     });
   });
 
-  it("returns an empty list when nothing is pending", async () => {
-    mocks.invokeEdgeFunction.mockResolvedValue({ ok: true, status: 200, data: { data: {} }, error: "" });
-    await expect(fetchPendingLegalDocuments()).resolves.toEqual([]);
+  it("clears only on an explicit empty list", async () => {
+    success({ pending: [] });
+    await expect(fetchPendingLegalDocuments(session)).resolves.toEqual([]);
+    success({});
+    await expect(fetchPendingLegalDocuments(session)).rejects.toThrow();
+    mocks.invokeEdgeFunction.mockResolvedValue({ ok: true, data: { ok: false, data: { pending: [] } } });
+    await expect(fetchPendingLegalDocuments(session)).rejects.toThrow();
+    mocks.invokeEdgeFunction.mockResolvedValue({ ok: false, error: "down" });
+    await expect(fetchPendingLegalDocuments(session)).rejects.toThrow("down");
   });
 
-  it("throws when the status lookup fails", async () => {
-    mocks.invokeEdgeFunction.mockResolvedValue({ ok: false, status: 503, data: null, error: "down" });
-    await expect(fetchPendingLegalDocuments()).rejects.toThrow("down");
+  it("blocks mismatched content and unsafe document links", async () => {
+    for (const change of [{ document_hash: "0".repeat(64) }, { url_path: "//example.com" }, { document_version: "v 2" }]) {
+      success({ pending: [{ ...documents[0], ...change }] });
+      await expect(fetchPendingLegalDocuments(session)).rejects.toThrow();
+    }
   });
 
-  it("sends only the document identity on accept (server derives user, IP, UA)", async () => {
-    mocks.invokeEdgeFunction.mockResolvedValue({
-      ok: true,
-      status: 200,
-      data: { data: { accepted_at: "2026-11-04T19:00:00Z", already_accepted: false } },
-      error: "",
-    });
+  it("rejects duplicate documents and organization documents for an individual", async () => {
+    success({ pending: [documents[0], documents[0]] });
+    await expect(fetchPendingLegalDocuments(session)).rejects.toThrow();
+    success({ pending: documents });
+    await expect(fetchPendingLegalDocuments({ ...session, expected_role: "individual_account" })).rejects.toThrow();
+  });
 
-    await expect(acceptLegalDocument(DOC)).resolves.toEqual({
-      accepted_at: "2026-11-04T19:00:00Z",
-      already_accepted: false,
-    });
+  it("submits only the document identities and organization signatory", async () => {
+    const signatory = { full_name: "Alex Li", work_email: "alex@example.org", authorized: true as const };
+    success({ accepted_at: date, already_accepted: false });
+    await acceptLegalDocuments(session, documents, signatory);
     expect(mocks.invokeEdgeFunction).toHaveBeenCalledWith("legal-acceptance", {
-      method: "POST",
-      body: { action: "accept", ...DOC },
+      method: "POST", body: {
+        action: "accept", ...session, signatory,
+        documents: documents.map(({document_type, document_version, document_hash}) =>
+          ({document_type, document_version, document_hash})),
+      },
     });
+    await acceptLegalDocuments({ ...session, expected_role: "individual_account" }, documents.slice(0, 1), signatory);
+    expect(mocks.invokeEdgeFunction.mock.calls[1]![1].body).not.toHaveProperty("signatory");
   });
 
-  it("surfaces a failed acceptance instead of pretending it was recorded", async () => {
-    mocks.invokeEdgeFunction.mockResolvedValue({ ok: false, status: 409, data: null, error: "Document version is not current." });
-    await expect(acceptLegalDocument(DOC)).rejects.toThrow("Document version is not current.");
+  it("rejects a missing receipt or failed write", async () => {
+    success({});
+    await expect(acceptLegalDocuments(session, documents)).rejects.toThrow();
+    mocks.invokeEdgeFunction.mockResolvedValue({ ok: false, error: "stale" });
+    await expect(acceptLegalDocuments(session, documents)).rejects.toThrow("stale");
   });
 });

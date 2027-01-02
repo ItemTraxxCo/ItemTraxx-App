@@ -23,8 +23,24 @@ describe("invokeEdgeFunction CORS transport", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("times out a stalled response body without replaying an acceptance", async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetch).mockImplementationOnce(async (_, init) => ({
+      ...jsonResponse({}),
+      json: () => new Promise((_, reject) => {
+        init!.signal!.addEventListener("abort", () => reject(new DOMException("Timeout", "AbortError")));
+      }),
+    } as unknown as Response));
+    const pending = invokeEdgeFunction("legal-acceptance", { body: { action: "accept" } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(vi.mocked(fetch).mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    await expect(pending).resolves.toMatchObject({ ok: false, status: 0, error: expect.stringContaining("timed out") });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("uses a CORS-simple JSON body by default for cookie-authenticated requests", async () => {

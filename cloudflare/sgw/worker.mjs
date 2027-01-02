@@ -1,5 +1,5 @@
 import { itemUpdates, purgeItemUpdates } from './itemUpdates.mjs';
-import { blindIndexes, decryptPayload, encryptPayload, generateWorkspaceKeys, unwrapWorkspaceKeys } from './crypto.mjs';
+import { blindIndexes, decryptPayload, encryptPayload, generateWorkspaceKeys, sealSignatory, unwrapWorkspaceKeys } from './crypto.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();
@@ -181,7 +181,8 @@ export async function handleRequest(
     : env.KMS_INTERNAL_SECRET;
   if (typeof secret !== 'string' || secret.length < 32 || !await equalSecret(supplied, `Bearer ${secret}`)) return json(401, { error: 'Unauthorized' });
   const isUpdate = path === '/v1/crypto/item-updates';
-  if (!isUpdate && !['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
+  const isSignatory = path === '/v1/crypto/legal-signatory';
+  if (!isUpdate && !isSignatory && !['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
   if (env.SGW_RESTORE_HOLD === 'true') return json(503, { error: 'Gateway temporarily unavailable' });
   let body;
   try { body = await readBody(request, isUpdate ? 960000 : 65536); } catch { return json(400, { error: 'Invalid request' }); }
@@ -243,6 +244,11 @@ export async function handleRequest(
       return json(200, { status: provision ? 'active' : 'revoked' });
     } catch { return json(503, { error: 'Lifecycle operation incomplete; reconciliation required' }); }
   }
+  if (isSignatory && (typeof body.id !== 'string' || !UUID.test(body.id) ||
+      typeof body.full_name !== 'string' || !body.full_name.trim() || body.full_name.length > 160 ||
+      typeof body.work_email !== 'string' || !body.work_email.trim() || body.work_email.length > 254)) {
+    return json(400, { error: 'Invalid signatory' });
+  }
   if (isUpdate && (typeof body.item_id !== 'string' || !UUID.test(body.item_id))) return json(400, { error: 'Invalid item' });
   const cryptoOp = path === '/v1/crypto/jit/encrypt'
     ? 'encrypt'
@@ -266,6 +272,12 @@ export async function handleRequest(
     if (wrapped === null) return json(404, { error: 'Workspace key unavailable' });
     const kek = Uint8Array.from(atob(env.MASTER_KEK), (char) => char.charCodeAt(0));
     const keys = await unwrapWorkspaceKeys(kek, body.workspace_id, JSON.parse(wrapped));
+    if (isSignatory) {
+      const envelope = await sealSignatory(keys.dek, body.workspace_id, body.id.toLowerCase(), {
+        full_name: body.full_name, work_email: body.work_email,
+      });
+      return json(200, { ...envelope, key_version: 1 });
+    }
     if (isUpdate) return json(200, await itemUpdates(env.ITEM_UPDATES, keys.dek, body, nowMs));
     if (cryptoOp === 'encrypt') return json(200, { ...await encryptPayload(keys.dek, body.workspace_id, body.id, body.payload), ...await blindIndexes(keys.pepper, body.index_fields ?? {}) });
     if (cryptoOp === 'hash-index') return json(200, await blindIndexes(keys.pepper, body.values));

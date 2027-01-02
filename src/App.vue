@@ -58,48 +58,60 @@
         @sign-in-again="signInAgain"
       />
     </AppTopBanners>
-    <AuthenticatedNavigation
-      v-if="showTopMenu && !manager"
-      :visible="showTopMenu"
-      :show-notification-bell="showNotificationBell"
-      :menu-open="menuOpen"
-      :theme-label="themeLabel"
-      :show-account-panel="showAccountPanel"
-      :show-logout-user-action="showLogoutUserAction"
-      @toggle-menu="toggleMenu"
-      @toggle-theme="toggleTheme"
-      @logout="logoutTenant"
-      @close-menu="menuOpen = false"
-    />
-    <div v-if="route.path === '/checkout'" id="checkout-offline-notice"></div>
-    <div v-if="!auth.isInitialized" class="page auth-loading-page">
-      <div class="auth-loading-card">
-        <h1>Loading ItemTraxx</h1>
-        <p>Loading your session. Please wait...</p>
+    <template v-if="legalSession && !legalCleared">
+      <LegalAcceptanceGate
+        v-if="!showMaintenanceOverlay && !showKillSwitchOverlay && !showVersionOverlay && !sessionTermination.visible"
+        :key="legalKey"
+        :session="legalSession"
+        :workspace-name="district.workspaceId === auth.sessionWorkspaceId ? district.workspaceName : null"
+        @clear="legalCleared = true"
+      />
+    </template>
+    <!-- A logout or revocation clears auth before the router leaves the page. -->
+    <template v-else-if="!route.meta.requiresSession || !auth.isInitialized || auth.isAuthenticated">
+      <AuthenticatedNavigation
+        v-if="showTopMenu && !manager"
+        :visible="showTopMenu"
+        :show-notification-bell="showNotificationBell"
+        :menu-open="menuOpen"
+        :theme-label="themeLabel"
+        :show-account-panel="showAccountPanel"
+        :show-logout-user-action="showLogoutUserAction"
+        @toggle-menu="toggleMenu"
+        @toggle-theme="toggleTheme"
+        @logout="logoutTenant"
+        @close-menu="menuOpen = false"
+      />
+      <div v-if="route.path === '/checkout'" id="checkout-offline-notice"></div>
+      <div v-if="!auth.isInitialized" class="page auth-loading-page">
+        <div class="auth-loading-card">
+          <h1>Loading ItemTraxx</h1>
+          <p>Loading your session. Please wait...</p>
+        </div>
       </div>
-    </div>
-    <ManagerShell v-else-if="manager" :key="auth.workspaceContextId + ':' + auth.userId"
-      :logo="brandLogoUrl" :notifications="showNotificationBell" :theme-label="themeLabel"
-      @theme="toggleTheme" @logout="logoutTenant"><router-view /></ManagerShell>
-    <!-- Avoid remounting a protected manager page outside its shell during revocation. -->
-    <router-view v-else-if="!managerRoute" />
-    <OfflineWorkflowStatus
-      :defer-download-prompt="route.path === '/checkout' && (onboarding.visible.value || consent.showCookieConsentBanner.value)"
-    />
-    <OfflineWorkflowOverlays v-if="isWorkspaceScopedRoute" :enabled="true" />
-    <OnboardingModal
-      v-if="onboarding.visible.value"
-      :visible="onboarding.visible.value"
-      :variant="onboarding.variant.value"
-      @close="onboarding.complete"
-      @complete="onboarding.complete"
-    />
-    <CookieConsentBanner
-      v-if="consent.showCookieConsentBanner.value && !showMaintenanceOverlay && !showKillSwitchOverlay && !isUnavailableRoute"
-      @essential-only="consent.acceptEssentialOnly"
-      @accept-all="consent.acceptAll"
-      @save-preferences="consent.savePreferences"
-    />
+      <ManagerShell v-else-if="manager" :key="auth.workspaceContextId + ':' + auth.userId"
+        :logo="brandLogoUrl" :notifications="showNotificationBell" :theme-label="themeLabel"
+        @theme="toggleTheme" @logout="logoutTenant"><router-view /></ManagerShell>
+      <!-- Avoid remounting a protected manager page outside its shell during revocation. -->
+      <router-view v-else-if="!managerRoute" />
+      <OfflineWorkflowStatus
+        :defer-download-prompt="route.path === '/checkout' && (onboarding.visible.value || consent.showCookieConsentBanner.value)"
+      />
+      <OfflineWorkflowOverlays v-if="isWorkspaceScopedRoute" :enabled="true" />
+      <OnboardingModal
+        v-if="onboarding.visible.value"
+        :visible="onboarding.visible.value"
+        :variant="onboarding.variant.value"
+        @close="onboarding.complete"
+        @complete="onboarding.complete"
+      />
+      <CookieConsentBanner
+        v-if="consent.showCookieConsentBanner.value && !showMaintenanceOverlay && !showKillSwitchOverlay && !isUnavailableRoute"
+        @essential-only="consent.acceptEssentialOnly"
+        @accept-all="consent.acceptAll"
+        @save-preferences="consent.savePreferences"
+      />
+    </template>
     <AppToastOutlet v-if="!fatalErrorToast.visible" />
     <FatalErrorToast v-if="fatalErrorToast.visible" />
     <OfflineQueueToast :enabled="showOfflineQueueToast" :count="offlineQueue.count.value" :syncing-count="offlineQueue.syncingCount.value" :review-count="offlineQueue.reviewCount.value" :tooltip="offlineQueue.tooltip.value" />
@@ -109,11 +121,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onScopeDispose, ref, watch, watchEffect } from "vue";
+import { computed, defineAsyncComponent, h, onMounted, onScopeDispose, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppBlockingOverlays from "./components/app/AppBlockingOverlays.vue";
 import AppTopBanners from "./components/app/AppTopBanners.vue";
-import CookieConsentBanner from "./components/CookieConsentBanner.vue";
 import AppToastOutlet from "./components/AppToastOutlet.vue";
 import { useAdminSessionLifecycle } from "./composables/useAdminSessionLifecycle";
 import { useAppVersionStatus } from "./composables/useAppVersionStatus";
@@ -127,6 +138,7 @@ import { useSystemStatus } from "./composables/useSystemStatus";
 import { useTheme } from "./composables/useTheme";
 import { useTopBannerLayout } from "./composables/useTopBannerLayout";
 import { buildWorkspaceAppUrl, lookupWorkspaceById, resolveWorkspaceHost } from "./services/workspaceService";
+import type { LegalSession } from "./services/legalAcceptanceService";
 import { getAuthState } from "./store/authState";
 import { getWorkspaceState } from "./store/workspaceState";
 import { getFatalErrorToastState } from "./store/fatalErrorToast";
@@ -135,6 +147,18 @@ import { getSessionTerminationState } from "./store/sessionTermination";
 import { clearEdgeDowntimeState, edgeDowntimeState } from "./store/edgeDowntime";
 import { STATUS_PAGE_URL } from "./utils/statusPageMessage";
 
+const CookieConsentBanner = defineAsyncComponent(() => import("./components/CookieConsentBanner.vue"));
+const LegalAcceptanceGate = defineAsyncComponent({
+  loader: () => import("./components/app/LegalAcceptanceGate.vue"),
+  timeout: 15000,
+  errorComponent: () => h("div", { class: "auth-loading-page" }, [
+    h("div", { class: "auth-loading-card" }, [
+      h("p", { role: "alert" }, "Unable to load the agreement."),
+      h("button", { onClick: reloadApp }, "Reload page"),
+      h("button", { onClick: logoutTenant }, "Sign out"),
+    ]),
+  ]),
+});
 const OnboardingModal = defineAsyncComponent(() => import("./components/OnboardingModal.vue"));
 const AuthenticatedNavigation = defineAsyncComponent(() => import("./components/app/AuthenticatedNavigation.vue"));
 const OfflineWorkflowOverlays = defineAsyncComponent(() => import("./components/OfflineWorkflowOverlays.vue"));
@@ -152,6 +176,20 @@ const sessionTermination = getSessionTerminationState();
 const { state: systemStatus } = useSystemStatus();
 const router = useRouter();
 const route = useRoute();
+// Withhold protected pages, navigation, onboarding and offline controls until
+// the server clears this sign-in. Public documents remain readable in a new tab.
+const legalSession = computed<LegalSession | null>(() => {
+  if (!route.meta.requiresSession || !auth.isInitialized || !auth.isAuthenticated ||
+      (auth.role !== "workspace_admin" && auth.role !== "individual_account")) return null;
+  return {
+    expected_profile_id: auth.userId,
+    expected_workspace_id: auth.sessionWorkspaceId,
+    expected_role: auth.role,
+  };
+});
+const legalKey = computed(() => JSON.stringify([legalSession.value, auth.signedInAt, auth.workspaceContextId]));
+const legalCleared = ref(false);
+watch(legalKey, () => { legalCleared.value = false; }, { flush: "sync" });
 const ManagerShell = defineAsyncComponent(() => import("./components/manager/ManagerShell.vue"));
 const managerRoute = computed(() =>
   route.meta.requiresRole === "workspace_admin" ||

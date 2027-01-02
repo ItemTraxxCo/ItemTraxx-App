@@ -106,7 +106,7 @@ export async function startDatabase(id, report, signal) {
   await yieldToSignals();
   signal.throwIfAborted();
   report.assertions = [];
-  for (const name of ['checkout_return_atomicity', 'checkout_batch', 'offline_checkout_batch', 'offline_checkout_mvp', 'server_owned_admin_audit', 'borrower_plaintext_columns_removed']) {
+  for (const name of ['checkout_return_atomicity', 'checkout_batch', 'offline_checkout_batch', 'offline_checkout_mvp', 'server_owned_admin_audit', 'borrower_plaintext_columns_removed', 'legal_acceptance']) {
     const file = name + '_assertions.sql';
     try { sql(readFileSync(resolve(root, 'supabase/tests', file), 'utf8')); }
     catch (error) { throw new Error(file + ': ' + error.message); }

@@ -1,3 +1,19 @@
+import { requireEmail, requireText, ValidationError } from "./validation.ts";
+
+export const requireSignatoryName = (value: unknown) =>
+  requireText(value, { maxLen: 160, pattern: /\p{L}/u });
+
+export const requireSignatoryEmail = (value: unknown) => {
+  const email = requireEmail(value);
+  const [local, domain] = email.split("@");
+  if (!local || !domain || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local) ||
+    local.startsWith(".") || local.endsWith(".") || local.includes("..") ||
+    domain.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new ValidationError("Enter a valid work email address.");
+  }
+  return email;
+};
+
 export const LEGAL_DOCUMENT_TYPES = [
   "terms_of_service",
   "privacy_policy",

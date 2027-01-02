@@ -21,3 +21,13 @@ export const LEGAL_TOKEN_VALUES: Readonly<Record<string, string | undefined>> = 
   DATA_BREACH_CAP:
     "the total fees paid or payable by the Customer for the Service during the 12 months before the event giving rise to the claim",
 };
+
+const TOKEN_RE = /\[\[([A-Z][A-Z0-9_]*)\]\]/g;
+
+export const substituteTokens = (source: string, unresolved: Set<string>): string =>
+  source.replace(TOKEN_RE, (_match, name: string) => {
+    const value = LEGAL_TOKEN_VALUES[name];
+    if (value && value.trim()) return value.trim();
+    unresolved.add(name);
+    return `<mark class="legal-pending" data-token="${name}">${name.replace(/_/g, " ").toLowerCase()} (pending)</mark>`;
+  });

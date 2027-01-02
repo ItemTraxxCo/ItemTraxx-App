@@ -1,0 +1,10 @@
+WITH
+    toTimeZone(now(), 'UTC') AS clock_utc,
+    if(clock_utc < toDateTime('2027-01-04 00:00:00', 'UTC'), 0,
+       toUnixTimestamp(toStartOfMonth(clock_utc) - INTERVAL 3 MONTH - toIntervalMonth(if(toDayOfMonth(clock_utc) <= 3, 1, 0)), 'UTC')) AS cutoff
+SELECT count() AS past_cleanup, cutoff AS cutoff_utc, toUnixTimestamp(now()) AS checked_at
+FROM (
+    SELECT uuid FROM events WHERE timestamp < toDateTime(cutoff, 'UTC')
+    UNION DISTINCT
+    SELECT uuid FROM posthog.flag_evaluations WHERE timestamp < toDateTime(cutoff, 'UTC')
+)

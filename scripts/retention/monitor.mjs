@@ -5,6 +5,16 @@ import { pathToFileURL } from "node:url";
 // diagnostics are printed, even if a provider returns a verbose failure.
 export const query = readFileSync(new URL("./monitor.sql", import.meta.url), "utf8");
 
+// Mirror posthog-monitor.hogql to reject a stale or misconfigured endpoint.
+// The first cleanup under this override is January 3, 2027. Allow the full
+// UTC cleanup day. No earlier cleanup was owed under the new setting.
+export function posthogCutoff(seconds) {
+  const date = new Date(seconds * 1000);
+  if (seconds < Date.UTC(2027, 0, 4) / 1000) return 0;
+  const monthsBack = date.getUTCDate() <= 3 ? 4 : 3;
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - monthsBack, 1) / 1000;
+}
+
 async function telemetryAge(env, request) {
   const id = env.POSTHOG_RETENTION_PROJECT_ID;
   const token = env.POSTHOG_RETENTION_READ_TOKEN;
@@ -16,10 +26,11 @@ async function telemetryAge(env, request) {
   });
   if (!response.ok) throw Error();
   const data = await response.json();
-  if (data?.error || data?.columns?.join(",") !== "overdue,checked_at" ||
-      data?.results?.length !== 1 || data.results[0]?.length !== 2) throw Error();
-  const [count, checked] = data.results[0];
+  if (data?.error || data?.columns?.join(",") !== "past_cleanup,cutoff_utc,checked_at" ||
+      data?.results?.length !== 1 || data.results[0]?.length !== 3) throw Error();
+  const [count, cutoff, checked] = data.results[0];
   if (!Number.isSafeInteger(checked) || Math.abs(Date.now()/1000 - checked) > 180) throw Error();
+  if (cutoff !== posthogCutoff(checked) || (cutoff === 0 && count !== 0)) throw Error();
   if (!Number.isSafeInteger(count) || count < 0) throw Error();
   return count;
 }
@@ -71,16 +82,16 @@ export async function observe(env, request = fetch) {
   return {
     db:db.status === "fulfilled" ? db.value : null,
     bridge:archive.status === "fulfilled" ? archive.value : null,
-    telemetry:telemetry.status === "fulfilled" ? {issues:[], posthog:telemetry.value} : null,
+    telemetry:telemetry.status === "fulfilled" ? {issues:[], pastCleanup:telemetry.value} : null,
   };
 }
 
 const sources = {
   db: {label:"database", counters:["reports","mail","jobs"]},
   bridge: {label:"archive", counters:["archive"]},
-  telemetry: {label:"PostHog", counters:["posthog"]},
+  telemetry: {label:"PostHog", counters:["pastCleanup"]},
 };
-const labels = {archive:"expired archive batches",posthog:"PostHog events overdue",
+const labels = {archive:"expired archive batches",pastCleanup:"PostHog events past monthly cleanup",
   reports:"reports overdue", mail:"mail overdue", jobs:"jobs overdue"};
 const flags = new Set(["missing database source","recovery exporter missing","cleanup missing",
   "cleanup failed","missing supabase","missing itemtraxx-edge-proxy","missing itemtraxx-sgw",
@@ -88,7 +99,7 @@ const flags = new Set(["missing database source","recovery exporter missing","cl
 export const initial = {
   db:{reports:0, mail:0, jobs:0, issues:[]},
   bridge:{archive:null, issues:[]},
-  telemetry:{posthog:17703, issues:[]},
+  telemetry:{pastCleanup:0, issues:[]},
 };
 
 // Keep the last valid reading across outages. An unavailable check is its own
@@ -96,7 +107,14 @@ export const initial = {
 export function compare(current, previous=initial) {
   const state = {}, pages = [], summary = [];
   for (const [key,{label,counters}] of Object.entries(sources)) {
-    const last = previous[key], next = current[key];
+    let last = previous[key];
+    const next = current[key];
+    // A v1 count of events older than 90 days says nothing about missed
+    // cleanups. Preserve outage history and start this distinct alarm clear.
+    if (key === "telemetry" && last && !("pastCleanup" in last) &&
+        Number.isSafeInteger(last.posthog) && last.posthog >= 0) {
+      last = {pastCleanup:0, issues:last.issues, unavailable:last.unavailable};
+    }
     if (!last || !Array.isArray(last.issues) || last.issues.some(x=>!flags.has(x)) ||
         (previous !== initial && typeof last.unavailable !== "boolean")) throw Error();
     for (const field of counters) {
@@ -118,7 +136,8 @@ export function compare(current, previous=initial) {
       summary.push(message);
       // Event-age counts move continuously. Only the independently measured
       // upload-age breach should page for the regular archive.
-      if (field !== "archive" && before !== null && value>before) pages.push(message);
+      if (key === "db" && value > before) pages.push(message);
+      if (field === "pastCleanup" && before === 0 && value > 0) pages.push(message);
     }
     for (const issue of new Set(next.issues)) {
       if (!flags.has(issue)) throw Error();

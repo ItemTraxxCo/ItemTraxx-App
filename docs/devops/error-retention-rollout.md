@@ -2,6 +2,14 @@
 
 **Operational scope.** This checklist includes the original cutover plan. The live hourly process below supersedes the one-time instructions. Use the existing local Cloudflare CLI session. Never display credentials, webhook URLs, message bodies, borrower fields, raw logs, opaque request identifiers or private exports. Keep recovery bytes out of Git, Actions, Slack and browser downloads.
 
+## Production readback on 2027-01-02 UTC
+
+- The recovery timer is active. The first manual service run under the timer's identity succeeded with zero due rows. A synthetic encrypted object passed independent decryption. Verify the first scheduled receipt and check the first nonempty batch separately.
+- The production Supabase collector archived two PostgreSQL failures, including the authorized probe matched to the millisecond. Both records contained only a hashed ID, timestamp, source, fixed severity and body, and empty attributes. The other source types still need live failure samples. Keep full provider polling off.
+- The [main monitor run](https://github.com/ItemTraxxCo/ItemTraxx-App/actions/runs/53236225531) verified database health and edge and Supabase delivery. It reported overdue telemetry, an expired archive partition and absent SGW delivery. Incident notification succeeded. Check SGW after a real super-admin sign-in. Reconcile old partitions against individual event times and upload times before proposing any removal. A partition count is not a report count.
+- The PostHog project is set to three months. The encrypted recovery copy of the 17,703 approved UUIDs passed verification. A single fixed-scope deletion request was submitted and awaits review. The separate flag-evaluation branch returned zero. Do not submit a duplicate request or advance the cutoff. Recount both stores after processing. The recovery copy may expire before processing.
+- Slack exposed workspace-wide retention and no dedicated channel control. The incident.io message policy showed indefinite retention. Neither affected population has a verified export. Keep both unchanged pending scoped reconciliation.
+
 ## Scope and reconciliation
 
 Production aggregate snapshot on 2027-01-02 at 00:10:42 UTC. Recount at execution using database time in UTC. Exactly 90 days stays. A value must be strictly older. These are the only application records targeted by the new job.
@@ -23,7 +31,7 @@ Existing workspace purge can independently delete linked records sooner under §
 
 ## Gate 2 — recovery before deletion
 
-1. **Design approved.** Expired reports go only to the separate encrypted one-day recovery prefix. Production changes and actual cutover counts still require approval. In the existing private R2 archive, preserve the 90-day logs/ rule. Add a prefix-specific rule for retention-recovery/v1/ with Age 86400 seconds. Check for conflicting rules, locks, replication, public domains and unapproved readers. [R2 lifecycle expiry](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) is asynchronous. Cloudflare typically removes objects within 24 hours after their expiration timestamp and can take longer. A copy may therefore persist roughly 48 hours after upload or longer. Monitor upload age using only object metadata. Page on the first hourly check after 24 hours if the object remains, investigate delays and verify physical disappearance. Do not restart the 90-day clock.
+1. Expired reports go only to the separate encrypted one-day recovery prefix. Stop on a change to approved cutover counts. In the existing private R2 archive, preserve the 90-day logs/ rule and the retention-recovery/v1/ rule with Age 86400 seconds. Check for conflicting rules, locks, replication, public domains and unapproved readers. [R2 lifecycle expiry](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) is asynchronous. Cloudflare typically removes objects within 24 hours after their expiration timestamp and can take longer. A copy may therefore persist roughly 48 hours after upload or longer. Monitor upload age using only object metadata. Page on the first hourly check after 24 hours if the object remains, investigate delays and verify physical disappearance. Do not restart the 90-day clock.
 2. The hourly exporter runs under a transient systemd identity at :05 UTC. The database job runs at :10. The VM's encrypted credential holds only a dedicated login, pinned GPG public material, the upload-only bridge credential and its destination. TLS uses verify-full with a pinned CA. No Cloudflare account token or recovery private key is on the runner. The legacy Node script is for manual recovery only and is not used by the timer.
 3. Install the attestation migration after the original retention migration. The dedicated login needs USAGE on retention_internal and EXECUTE only on due() and attest_batch(text[],text). Never grant it direct table access, cleanup or other RPCs. Use scripts/retention/export.py with the adjacent systemd unit and timer. Run --probe first and verify a --self-test object by independent offline decryption. Neither issues receipts.
 4. Each run selects at most 101 due rows and stops above 100. It keeps the original document text and sends only GPG ciphertext to the authenticated recovery route. The bridge derives a content-addressed object name beneath the one-day prefix, refuses overwrites and independently reads the R2 object back. Only a matching digest and byte count permit attestation. The database checks the exact current fingerprint set again and stores a single successful export heartbeat, including empty runs.
@@ -49,10 +57,10 @@ Use the signed-in ItemTraxx organization and correct project. Record only plan, 
 
 ### PostHog
 
-- [ ] Select ItemTraxx → Settings → Project → Product analytics → Events retention. Record the inherited 84 months and project overrides. Leave the organization default alone. Go to SQL editor and recount all events strictly before database UTC now minus 2,160 hours, grouped by event and UTC month. Include $exception and checkout_borrower_lookup_failed. Check the [project retention scope](https://posthog.com/docs/data/events-retention).
-- [ ] Snapshot estimates were 17,703 overdue events, including 91 exceptions and 121 borrower-lookup failures. Of these, 16,366 predate October 2026, including all 91 exceptions. Another 1,337 were overdue within October. These are aggregate queries. The signed-in preview rounded the first batch to 16.4K. Use 2,160 elapsed hours for every age check, since the project reports in Pacific time. The recorded first scheduled pass was January 3, 2027. Recheck actual UI dates, overrides and preview before acting.
-- [ ] Preview 3 months at **project** scope. Do not confirm yet. It can affect historical events of every type. Export the full affected set using a paginated, stable timestamp/UUID boundary and the [query API](https://posthog.com/docs/api/query). Reconcile the vendor's projected batch, newly overdue records, late arrivals and all 91 exceptions separately. Retain no readable report data in the browser or CI. The project has no existing batch export to rely on.
-- [ ] Obtain a vendor-supported rolling timestamp cutoff and historical purge for all overdue events. A monthly calendar policy can exceed 90 days. Do not delete entire people, merely resolve issues, or assume the three-month selector purges the backlog. If support cannot enforce the ceiling, hold the change for a decision on a shorter supported period plus the redacted archive, or another approved solution. Once covered and authorized, confirm 3 months, read back, verify all overdue counts are zero and repeat after the next batch. Check [Logs](https://posthog.com/docs/logs/pricing) and [Replay](https://posthog.com/docs/session-replay/recording-retention) separately, currently 30 days each. Review person properties, issue copies, Slack, incident.io and HTTP destinations for propagated error data.
+- [x] ItemTraxx → Settings → Project → Product analytics → Events retention. The project override is three months. Leave the organization default alone. Check the [project retention scope](https://posthog.com/docs/data/events-retention).
+- [x] Reconciled 16,366 pre-October events and 1,337 later overdue events, including 91 exceptions and 121 borrower-lookup failures across the approved population. The projected first monthly pass on January 3 does not cover all 17,703. Recheck the pending request before taking any action.
+- [ ] In SQL editor, use the 2,160-hour query above and check the original UUID population separately. Verify removal after processing. Calendar months can exceed 90 days. Any newly overdue records require their own verified encrypted export and approval before requesting deletion. Never delete entire people to clear events.
+- [ ] Check [Logs](https://posthog.com/docs/logs/pricing) and [Replay](https://posthog.com/docs/session-replay/recording-retention) separately, currently 30 days each. Review person properties, issue copies, Slack, incident.io and HTTP destinations for propagated error data.
 
 ### Slack
 
@@ -66,18 +74,18 @@ Use the signed-in ItemTraxx organization and correct project. Record only plan, 
 
 ### Grafana Cloud
 
-- [ ] Open Cloud Portal → ItemTraxx stack → Logs and inspect the plan and stream labels. Open Explore → Loki, select each error stream and check the oldest event, ingestion health and overlap with R2. Check traces separately.
-- [ ] Open Cloud Portal → Support → create a draft request for exactly 90 days on the selected error streams with an estimate. [Grafana Support controls retention](https://grafana.com/docs/learning-hub/understand-grafana-cloud-costs/04-read-logs-traces-and-retention/07-retention/). Confirm price and scope before submitting. Recheck stream age after activation. Increasing retention cannot restore lost logs.
+- [x] Retired. The workspace owner confirmed the organization was deleted. Exclude Grafana from active delivery checks and vendor configuration. Reassess only if a new integration is introduced.
 
 ### Resend
+
+R2 metadata showed 12 webhook batches and zero API log batches for January 1, 2027 UTC. Delivery of individual failure types still needs verification.
 
 - [ ] Select the ItemTraxx team → Settings → Billing, then Emails and Logs. Verify the effective [plan window](https://resend.com/pricing) and any Enterprise override. Check Webhooks → existing bridge destination → event subscriptions and recent delivery status. Confirm failed, bounced, delayed and suppressed events reach R2 as provider metadata without recipients or content.
 - [ ] Verify a matching synthetic event in R2 and confirm scope for API request errors. A normal 30-day provider window leaves a 60-day native gap. Keep original email bodies out of the archive. If 90 days at the provider is required, obtain a scoped Enterprise option and price before approving changes. Do not silently enable broad API polling.
 
 ### Intercom
 
-- [ ] Open Inbox → All conversations. Filter to verified error-report channels, tags and age. Identify attachments, customer-supplied screenshots, linked tickets and active support cases separately. Open [Settings → Data → Imports & exports → Export data](https://www.intercom.com/help/en/articles/2046229-export-your-conversations-data). A two-year export horizon does not establish deletion.
-- [ ] Use a scoped API export if the UI only offers broad exports. Verify complete conversation parts and attachments against the encrypted manifest. Inspect workspace retention controls. If no scoped setting exists, use a separately approved scheduled cleanup for eligible conversations via [conversation deletion](https://www.intercom.com/help/en/articles/13885146-deleting-a-conversation). Closing conversations does not erase them. Do not delete contacts or mixed-purpose support cases. Hold exceptions for review.
+- [x] Leave unchanged. The workspace owner confirmed zero customer conversations at cutover. No export, new integration or deletion is needed. Reassess before routing error data to Intercom.
 
 ### Vercel Hobby and GitHub
 

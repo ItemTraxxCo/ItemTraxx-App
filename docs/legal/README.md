@@ -83,3 +83,46 @@ Current tokens: `EFFECTIVE_DATE`, `ENTITY_DESCRIPTION`, `MAILING_ADDRESS`, `GOVE
 | Borrower purge keeps history; 30-day workspace purge and certificate | `supabase/migrations/20261104120000_*.sql`, `20261104130000_*.sql`, `supabase/functions/job-worker/workspacePurge.ts` |
 | Acceptance record fields | `supabase/migrations/20261104140000_legal_acceptance_audit_trail.sql` |
 | Security headers, HSTS preload | `vercel.json` |
+
+## 7. Sign-in acceptance
+
+The migration snapshots all existing workspace IDs in `private.pre_rollout_legal_workspaces`. Those workspaces, including personal workspaces, stay exempt across new users, primary admin changes and document revisions. The snapshot creates no receipts or paper DPA records.
+
+For workspaces created after the migration, the app checks for pending documents on entry to protected routes. Individuals sign the Terms. The workspace primary admin signs the Terms and DPA together, with a separate receipt per document. A change of primary admin checks the new signer's own receipts.
+
+For rollout, apply the acceptance migrations, mark any signed paper DPAs, deploy the SGW crypto worker and the `legal-acceptance` Edge Function, then release the app. Verify active workspace keys and the existing `ITX_SGW_INTERNAL_SECRET` binding first. If status cannot be checked, the protected page stays closed. If SGW is unavailable, organization signing cannot complete.
+
+### Paper DPA coverage
+
+An operator with private schema access can mark a workspace after confirming the signed agreement. In psql, set the `workspace_id` variable to its UUID and run the following statement.
+
+```sql
+insert into private.signed_paper_dpas (workspace_id)
+values (:'workspace_id'::uuid) on conflict do nothing;
+```
+
+To remove coverage, run `delete from private.signed_paper_dpas where workspace_id = :'workspace_id'::uuid;`. Coverage skips the whole organization prompt, including future versions while coverage is active. Removing it restores normal checks without changing previous receipts.
+
+### Publishing a revision
+
+Register a new row in `public.legal_document_versions` for each changed document. The document type, version and hash cannot be edited in place. Use the canonical route, the date from `src/legal/legalTokens.ts`, a unique version and explicit `required_for_roles` as in `20270101010000_role_aware_legal_acceptance.sql`. Version labels must start with a letter or digit and contain at most 64 ASCII letters, digits, dots, underscores or hyphens.
+
+The newest effective, unretired version per type and role wins. If effective dates match, the latest creation timestamp wins, followed by descending version label. Coordinate activation with the app release. A hash mismatch blocks signing until the browser has the matching content. If a revision goes live during signing, the app checks the pending list again and requires fresh consent to the new version.
+
+Calculate SHA-256 from the UTF-8 Markdown with all tokens resolved, including the final newline. Run from the repository root with Node 24.
+
+```sh
+node --input-type=module <<'JS'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { substituteTokens } from './src/legal/legalTokens.ts'
+for (const file of ['terms-of-service', 'dpa']) {
+  const missing = new Set()
+  const source = substituteTokens(readFileSync('docs/legal/' + file + '.md', 'utf8'), missing)
+  if (missing.size) throw new Error([...missing].join(', '))
+  console.log(file, createHash('sha256').update(source).digest('hex'))
+}
+JS
+```
+
+The `legal-signatory` SGW operation seals the full name and work email together under the workspace key, with the workspace and acceptance UUIDs authenticated. The acceptance table holds ciphertext, nonce, authentication tag and key version. Workspace key revocation makes that evidence unreadable. No signatory decryption route is exposed to the browser.

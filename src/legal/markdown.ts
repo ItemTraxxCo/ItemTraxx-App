@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import { LEGAL_FILE_TO_PATH } from "./documents";
-import { LEGAL_TOKEN_VALUES } from "./legalTokens";
+import { substituteTokens } from "./legalTokens";
 
 export type RenderedLegalDocument = {
   body: DocumentFragment;
@@ -10,7 +10,6 @@ export type RenderedLegalDocument = {
 };
 
 const SITE_HOSTS = new Set(["itemtraxx.com", "www.itemtraxx.com"]);
-const TOKEN_RE = /\[\[([A-Z][A-Z0-9_]*)\]\]/g;
 
 const marked = new Marked({ gfm: true, breaks: false });
 
@@ -28,14 +27,6 @@ export const slugifyHeading = (text: string): string =>
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "section";
-
-const substituteTokens = (source: string, unresolved: Set<string>): string =>
-  source.replace(TOKEN_RE, (_match, name: string) => {
-    const value = LEGAL_TOKEN_VALUES[name];
-    if (value && value.trim()) return value.trim();
-    unresolved.add(name);
-    return `<mark class="legal-pending" data-token="${name}">${name.replace(/_/g, " ").toLowerCase()} (pending)</mark>`;
-  });
 
 const resolveInternalHref = (href: string): string | null => {
   const hashIndex = href.indexOf("#");

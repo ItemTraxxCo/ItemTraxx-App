@@ -1,10 +1,11 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
-import { navigateApp, waitForPublicAuthBootstrap } from "./helpers/testHarness";
+import { mockAcceptedTerms, navigateApp, waitForPublicAuthBootstrap } from "./helpers/testHarness";
 
 const installSessionRecoveryMocks = async (context: BrowserContext) => {
   let serverSession = false;
   let logoutRequests = 0;
 
+  await mockAcceptedTerms(context);
   await context.route(/\/functions(?:\/v1)?\/system-status(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,

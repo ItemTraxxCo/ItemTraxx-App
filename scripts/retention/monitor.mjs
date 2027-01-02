@@ -9,14 +9,17 @@ async function telemetryAge(env, request) {
   const id = env.POSTHOG_RETENTION_PROJECT_ID;
   const token = env.POSTHOG_RETENTION_READ_TOKEN;
   if (!/^[0-9]+$/.test(id ?? "") || !token) throw Error();
-  const response = await request("https://us.posthog.com/api/projects/"+id+"/query/", {
+  const response = await request("https://us.posthog.com/api/projects/"+id+"/endpoints/itemtraxx_retention_age/run", {
     method:"POST",redirect:"error",signal:AbortSignal.timeout(30000),
     headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify({refresh:"force_blocking",query:{kind:"HogQLQuery",
-      query:"SELECT count() FROM events WHERE timestamp < now() - INTERVAL 2160 HOUR"}}),
+    body:JSON.stringify({refresh:"force"}),
   });
   if (!response.ok) throw Error();
-  const count = (await response.json())?.results?.[0]?.[0];
+  const data = await response.json();
+  if (data?.error || data?.columns?.join(",") !== "overdue,checked_at" ||
+      data?.results?.length !== 1 || data.results[0]?.length !== 2) throw Error();
+  const [count, checked] = data.results[0];
+  if (!Number.isSafeInteger(checked) || Math.abs(Date.now()/1000 - checked) > 180) throw Error();
   if (!Number.isSafeInteger(count) || count < 0) throw Error();
   return count ? ["PostHog events overdue "+count] : [];
 }
@@ -43,6 +46,7 @@ export async function check(env, request = fetch) {
         if (row[name]) issues.push(name + " overdue " + row[name]);
       }
       if (row.sources_present !== true) issues.push("missing database source");
+      if (row.exporter_recent !== true) issues.push("recovery exporter missing");
       if (row.scheduled !== true || row.recent !== true) issues.push("cleanup missing");
       if (row.partial_failure !== false || row.cron_failure !== false) issues.push("cleanup failed");
       return issues;
@@ -52,7 +56,7 @@ export async function check(env, request = fetch) {
     }).then(async r => {
       const row = await r.json();
       if (typeof row.recoveryExpired !== "boolean" || !Array.isArray(row.missing) || typeof row.expired !== "boolean") throw Error();
-      const issues = row.missing.map(s => ["supabase","vercel","itemtraxx-edge-proxy","itemtraxx-sgw"].includes(s)
+      const issues = row.missing.filter(s => s !== "vercel").map(s => ["supabase","itemtraxx-edge-proxy","itemtraxx-sgw"].includes(s)
         ? "missing "+s : "missing source");
       if (row.recoveryExpired) issues.push("expired recovery copy");
       if (row.expired) issues.push("expired archive partition");

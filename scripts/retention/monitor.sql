@@ -1,5 +1,6 @@
 with overdue as (select kind from retention_internal.due())
 select
+ exists(select 1 from retention_internal.export_status where verified_at between now()-interval '75 minutes' and now()) exporter_recent,
  (select count(*)::int from overdue where kind='client_error_reports') reports,
  (select count(*)::int from overdue where kind='email_delivery_logs') mail,
  (select count(*)::int from overdue where kind='async_jobs') jobs,

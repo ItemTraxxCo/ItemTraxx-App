@@ -1,0 +1,84 @@
+name: Error Retention Monitor
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "21 * * * *"
+
+jobs:
+  require-trusted-ref:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require trusted ref for manual runs
+        env:
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_EVENT" = "workflow_dispatch" ]; then
+            test "$RUN_REF" = "refs/heads/main" || {
+              echo "Secret-bearing error retention runs must use refs/heads/main (received $RUN_REF)." >&2
+              exit 1
+            }
+          fi
+
+  kill-switch-preflight:
+    needs: require-trusted-ref
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/kill-switch-preflight.yml
+    with:
+      status_source: supabase
+
+  error-retention:
+    needs:
+      - require-trusted-ref
+      - kill-switch-preflight
+    if: ${{ needs.require-trusted-ref.result == 'success' && needs.kill-switch-preflight.outputs.active == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+
+      - name: Check error age, cleanup history and archive deliveries
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          POSTHOG_RETENTION_PROJECT_ID: ${{ vars.POSTHOG_RETENTION_PROJECT_ID }}
+          POSTHOG_RETENTION_READ_TOKEN: ${{ secrets.POSTHOG_RETENTION_READ_TOKEN }}
+          RETENTION_BRIDGE_ORIGIN: ${{ vars.RETENTION_BRIDGE_ORIGIN }}
+          RETENTION_HEALTH_TOKEN: ${{ secrets.RETENTION_HEALTH_TOKEN }}
+        run: node scripts/retention/monitor.mjs
+
+  incidentio-notify-failure:
+    needs:
+      - require-trusted-ref
+      - kill-switch-preflight
+      - error-retention
+    if: ${{ always() && needs.require-trusted-ref.result == 'success' && (needs.kill-switch-preflight.outputs.active == 'false' || needs.kill-switch-preflight.outputs.active == 'unknown') && (needs.error-retention.result == 'failure' || needs.error-retention.result == 'cancelled') }}
+    uses: ./.github/workflows/incidentio-workflow-alert.yml
+    with:
+      status: ${{ needs.error-retention.result }}
+      severity: high
+      workflow_name: Error Retention Monitor
+      job_name: error-retention
+      run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      repository: ${{ github.repository }}
+      branch: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+      environment: production
+    secrets:
+      INCIDENT_IO_WEBHOOK_URL: ${{ secrets.INCIDENT_IO_WEBHOOK_URL }}
+      INCIDENT_IO_WEBHOOK_TOKEN: ${{ secrets.INCIDENT_IO_WEBHOOK_TOKEN }}

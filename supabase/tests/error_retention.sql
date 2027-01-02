@@ -44,6 +44,7 @@ create table public.email_delivery_logs(id uuid primary key default gen_random_u
 -- Reapplication must not wrap the wrapper or erase an existing report.
 insert into public.client_error_reports(title, message, reason) values ('recent','x','x');
 \ir ../migrations/20270102010000_error_retention.sql
+\ir ../migrations/20270102030500_retention_export_attestation.sql
 begin;
 set local timezone='Pacific/Auckland';
 insert into public.workspaces default values;
@@ -94,17 +95,24 @@ create trigger simulate_failure before delete on public.client_error_reports for
 create role export_fixture;
 grant usage on schema retention_internal to export_fixture;
 grant execute on function retention_internal.due() to export_fixture;
-grant insert(fingerprint,object_digest),select(fingerprint,object_digest),update(object_digest,verified_at)
-  on retention_internal.receipts to export_fixture;
+grant execute on function retention_internal.attest_batch(text[],text) to export_fixture;
 set local role export_fixture;
 do $$begin
  assert not has_table_privilege('export_fixture','public.client_error_reports','delete');
  assert not has_function_privilege('export_fixture','retention_internal.cleanup()','execute');
  assert (select count(*) from retention_internal.due())=1;
+ assert not has_table_privilege('export_fixture','retention_internal.receipts','insert');
+ assert not has_function_privilege('authenticated','retention_internal.attest_batch(text[],text)','execute');
+ begin
+   perform retention_internal.attest_batch(array[repeat('a',64)], repeat('c',64));
+   raise exception 'drift allowed';
+ exception when raise_exception then assert sqlerrm='Recovery batch scope mismatch'; end;
+ begin
+   perform retention_internal.attest_batch(array(select fingerprint from retention_internal.due()), null);
+   raise exception 'missing digest allowed';
+ exception when raise_exception then assert sqlerrm='Recovery batch scope mismatch'; end;
  for i in 1..2 loop
-   insert into retention_internal.receipts(fingerprint,object_digest)
-   select fingerprint,repeat('c',64) from retention_internal.due()
-   on conflict(fingerprint) do update set object_digest=excluded.object_digest, verified_at=now();
+   assert retention_internal.attest_batch(array(select fingerprint from retention_internal.due()),repeat('c',64))=1;
  end loop;
 end $$;
 reset role;
@@ -119,13 +127,17 @@ do $$begin
  assert (retention_internal.cleanup()->>'reports_deleted')::int=1;
  assert (retention_internal.cleanup()->>'reports_deleted')::int=0;
 end $$;
+do $$ begin
+ assert retention_internal.attest_batch(array[]::text[],null)=0;
+ assert (select row_count=0 from retention_internal.export_status);
+end $$;
 -- Exercise the same read-only query that Actions sends to the Management API.
 insert into cron.job_run_details select jobid, now(), 'failed' from cron.job;
 create temporary view health as
 -- include monitor.sql
 do $$begin
  assert (select scheduled and recent and partial_failure and cron_failure
-   and reports = 0 and mail = 0 and jobs = 0 from health);
+   and exporter_recent and reports = 0 and mail = 0 and jobs = 0 from health);
 end $$;
 rollback;
 \echo 'Retention assertions passed'

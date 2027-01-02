@@ -130,6 +130,7 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           bash scripts/retention/test-db.sh
+          python3 -B scripts/retention/test_export.py
 
       - name: Verify env parity
         if: ${{ !cancelled() }}

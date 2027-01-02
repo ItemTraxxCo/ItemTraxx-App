@@ -1,6 +1,6 @@
 # ItemTraxx Privacy Policy
 
-**Effective date:** January 1, 2027\
+**Effective date:** January 2, 2027\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com · [[MAILING_ADDRESS]]
 
@@ -157,8 +157,10 @@ We will update this table before adding a new service provider that handles Work
 | Security audit records | Kept as uuid-only security records after a workspace is deleted, without names or emails |
 | Legal acceptance records | Kept for as long as needed to prove agreement, which may outlast the account; if the account is deleted the link to you is removed |
 | Support and sales messages | Kept while needed to handle your request and for our business records, and deleted on request. Support requests tied to a workspace, with their attachments, are deleted when that workspace is purged. |
-| Analytics, replay, diagnostics, and server-side security telemetry | Per our PostHog project settings, not longer than [[ANALYTICS_RETENTION]] |
+| PostHog telemetry (analytics, session replay, diagnostics, and server-side security events) | Our configured retention window is up to [[ANALYTICS_RETENTION]]. PostHog deletes events in monthly batches once every event in a calendar month has expired. [PostHog estimates](https://posthog.com/docs/privacy/data-storage#when-expired-events-are-deleted) that events may remain for up to about two additional months while deletion is pending. |
 | Intercom conversations | Kept in Intercom while needed to provide support, and deleted on request |
+
+The PostHog clarification applies to telemetry collected on or after January 2, 2027. It does not extend the retention period we previously stated for earlier data.
 
 We may keep information longer when the law requires or when needed to resolve a dispute or enforce our agreements.
 

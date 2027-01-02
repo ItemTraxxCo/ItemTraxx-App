@@ -37,6 +37,18 @@ test("scheduled check and independent watchdog use existing incident path",()=>{
   assert.match(JSON.stringify(workflow("schedule-watchdog")),/error-retention.yml/);
 });
 
+test("the VM timer checks each hourly slot and the dispatcher stays pinned to trusted main",()=>{
+  const timer=readFileSync(new URL("itemtraxx-retention-dispatch.timer",import.meta.url),"utf8");
+  const service=readFileSync(new URL("itemtraxx-retention-dispatch.service",import.meta.url),"utf8");
+  assert.match(timer,/^OnCalendar=\*-\*-\* \*:06,16,26,36,46,56:00 UTC$/m);
+  assert.match(timer,/^Persistent=true$/m);
+  assert.match(service,/^LoadCredentialEncrypted=app:/m);
+  assert.match(service,/^ExecStart=\/usr\/bin\/python3 -IB \/opt\/itemtraxx\/retention\/dispatch.py --scheduled$/m);
+  execFileSync("python3",["-B","-m","unittest","test_dispatch"],{
+    cwd:new URL("./",import.meta.url),stdio:"pipe",
+  });
+});
+
 test("pages on a regression or a failed monitor and stores only the aggregate file",()=>{
   const w=workflow("error-retention");
   const job=w.jobs["error-retention"];

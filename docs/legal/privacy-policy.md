@@ -1,6 +1,6 @@
 # ItemTraxx Privacy Policy
 
-**Effective date:** [[BORROWER_POLICY_EFFECTIVE_DATE]]\
+**Effective date:** January 1, 2027\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com · [[MAILING_ADDRESS]]
 
@@ -48,13 +48,19 @@ When you make a cookie choice we store it in your browser and keep a record on o
 
 See Section 4. With your consent we collect page views, a pseudonymous identifier (and, once you sign in, your account ID and role), diagnostic logs, and, if you enable both options, privacy-masked session replays.
 
+If you choose to answer a survey, PostHog collects your feedback. We may share your responses with our team in Slack to improve the Service.
+
 ### 2.6 Security and operations data (collected automatically)
 
 To keep the Service secure and running, our infrastructure records: IP address, request URL path, HTTP method, response status, user agent, request IDs, and rate-limiting signals. Our servers also send operational security telemetry to PostHog, our logging and monitoring provider: the request route, method, status, timing, request ID, and user agent, edge-function logs, keyed one-way hashes of the IP address and session credential (rather than the raw values, although the hashes still identify a device to us), and, for rejected or suspicious requests, field names and short snippets of the rejected input with emails and tokens redacted. This server-side telemetry is strictly necessary for security monitoring and infrastructure integrity, so it is always on and is not controlled by the cookie banner. It is separate from client-side analytics, session replay, and user-behavior tracking in your browser, which stay off unless you consent (Section 4). Bot-protection services process your IP address and browser signals on sign-in and password-reset forms to tell people from automated traffic.
 
+We use Slack and incident.io to coordinate responses to outages, security events, and technical failures. Alerts may include a short issue description, a page path, a status code, a request or workspace ID, or a pseudonymous identifier. We design these alerts to exclude borrower records. Please do not include Student Data in support messages or survey responses.
+
 ### 2.7 Error reports
 
-When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is **always on** and is not controlled by the cookie banner. A report can include the error title, message, and reason, the error name, a stack trace, technical context, the page address (origin and path only, without query parameters), your browser's user agent, the environment and release version, your role, the workspace ID, and whether you are on a workspace address. Reports are stored in our database (Supabase), and a short summary (report ID, error name, environment, release, role, workspace ID, and request ID) is posted to our internal Slack channel. Reports are linked to a workspace, not to a borrower, and are designed to exclude borrower data. The free-text fields are length-limited and stripped of control characters but are not otherwise filtered, so if a failure message happened to contain personal information it could be included. To prevent abuse we rate-limit submissions, and we store with each report a one-way hash of a network identifier derived from your IP address (not the address itself) and a one-way hash used for rate limiting. If you have turned on **Diagnostics** (Section 4.2), console and network diagnostics, with sensitive values redacted, are attached to the report as well. Error reports are not sent to PostHog.
+When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is **always on** and is not controlled by the cookie banner. A report can include the error title, message, and reason, the error name, a stack trace, technical context, the page address (origin and path only, without query parameters), your browser's user agent, the environment and release version, your role, the workspace ID, and whether you are on a workspace address. We store the report in Supabase. Our internal Slack notification includes the report ID, error name, environment, release, role, workspace ID when available, and request ID. It omits the error message, stack trace, and attached console and network diagnostics. We associate reports with a workspace when we can and design them to exclude borrower data. The free-text fields are length-limited and stripped of control characters but are not otherwise filtered, so if a failure message happened to contain personal information it could be included. To prevent abuse we rate-limit submissions, and we store with each report a one-way hash of a network identifier derived from your IP address (not the address itself) and a one-way hash used for rate limiting. If you have turned on **Diagnostics** (Section 4.2), console and network diagnostics, with sensitive values redacted, are attached to the report as well. We do not send this report to PostHog.
+
+With **Diagnostics** enabled, PostHog may separately record a browser exception from the same failure. PostHog can send a summary of the issue to Slack or incident.io to help us investigate. Section 6 explains how long we keep reports, telemetry, and operational notifications.
 
 
 ## 3. How we use information
@@ -95,7 +101,7 @@ We use **no advertising, remarketing, or social-media tracking cookies or pixels
 A banner offers "Essential only," "Accept all," or custom choices:
 
 - **Analytics** controls PostHog page views and identity, Vercel Analytics, and Speed Insights.
-- **Diagnostics** controls PostHog diagnostic logging, and whether console and network diagnostics are attached to an error report. It does **not** control the core error report described in Section 2.7, which is essential operational reporting.
+- **Diagnostics** controls PostHog diagnostic logging and browser exception tracking, and whether console and network diagnostics are attached to an error report. It does **not** control the core error report described in Section 2.7, which is essential operational reporting.
 - **Session replay** records only when **both** Analytics and Diagnostics are on. Replay masks all form inputs and any element we mark as sensitive, which includes borrower names and external IDs, email addresses, passwords, one-time codes, and security settings. It does not record request headers or bodies.
 
 Until you opt in, none of these tools load or store identifiers. To change your mind, clear the `itemtraxx.com` cookies in your browser (or email privacy@itemtraxx.com); the banner then appears again. When a choice is withdrawn, recording stops and analytics storage is cleared in that browser, across `itemtraxx.com` subdomains. Your choice is stored for one year, after which we ask again.
@@ -142,6 +148,7 @@ We will update this table before adding a new service provider that handles Work
 | Administrative audit entries | 730 days (super-administrator entries 1,095 days) |
 | Archived or cancelled workspaces | A 30-day recovery period, then an automated job permanently deletes the workspace data, its staff accounts, support requests and attachments, email delivery logs, and error reports, and records a deletion certificate (workspace name and counts only). Backups age out on the schedule in the next row. |
 | Error reports | [[ERROR_REPORT_RETENTION_DAYS]] days, or until the workspace is permanently deleted, whichever comes first |
+| Internal operational notifications and incident records | We keep limited alerts, technical summaries, and incident history for as long as reasonably needed to troubleshoot failures, maintain reliability, and investigate security issues, subject to our providers’ retention settings. These records may outlast the original report. The error-report deadline above still applies to any copy of the full report. |
 | Backups | Overwritten on a rolling schedule of [[BACKUP_RETENTION_DAYS]] days |
 | Anonymous cookie-consent records | 730 days |
 | Offline checkout packs | Expire within 24 hours; the server record is deleted 7 days after expiry |

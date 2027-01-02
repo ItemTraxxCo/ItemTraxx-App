@@ -2,6 +2,14 @@
 
 **Operational scope.** This checklist includes the original cutover plan. The live hourly process below supersedes the one-time instructions. Use the existing local Cloudflare CLI session. Never display credentials, webhook URLs, message bodies, borrower fields, raw logs, opaque request identifiers or private exports. Keep recovery bytes out of Git, Actions, Slack and browser downloads.
 
+## Retention paging
+
+The trusted main workflow compares each reading to the last successfully processed reading. The first live R2 count establishes its baseline. PostHog starts at 17,703 overdue UUIDs. Each database counter starts at zero. A rise in any counter or a new fault pages incident.io. Unchanged findings and decreases stay visible in the run log without paging. Recovery re-arms a fault. An unavailable source retains its last good counts and faults.
+
+R2 counts batches with an expired partition or earliest timestamp. It does not read their contents or distinguish errors from other telemetry. The previously reconciled 1,648 GitHub records age out naturally. The separate 102 missing objects remain unresolved. The comparison changes no lifecycle or deletion rules.
+
+Runs are serialized. Only aggregate counters and approved health flags go into the 90-day retention-counts artifact. A failed notification, failed upload or skipped check cannot replace the last good state. A missing or malformed expected snapshot fails the job. A green run means the comparison and any required notification succeeded. Inspect the log for outstanding findings. The broader schedule watchdog remains manual-only.
+
 ## Production readback on 2027-01-02 UTC
 
 - The recovery timer is active. The first manual service run under the timer's identity succeeded with zero due rows. A synthetic encrypted object passed independent decryption. Verify the first scheduled receipt and check the first nonempty batch separately.

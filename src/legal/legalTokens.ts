@@ -15,7 +15,7 @@ export const LEGAL_TOKEN_VALUES: Readonly<Record<string, string | undefined>> = 
   DATABASE_REGION: "US-West",
   BACKUP_LOCATION: "US-West",
   BACKUP_RETENTION_DAYS: "30",
-  ANALYTICS_RETENTION: "90 days",
+  ANALYTICS_RETENTION: "3 calendar months",
   OTHER_DATA_INCIDENT_NOTICE: "72 hours",
   ERROR_REPORT_RETENTION_DAYS: "90",
   DATA_BREACH_CAP:

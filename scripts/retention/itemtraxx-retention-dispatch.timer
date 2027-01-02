@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for missing hourly retention runs five minutes after GitHub cron and retry missed slots
+
+[Timer]
+OnCalendar=*-*-* *:06,16,26,36,46,56:00 UTC
+AccuracySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

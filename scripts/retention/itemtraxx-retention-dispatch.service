@@ -1,0 +1,22 @@
+[Unit]
+Description=Dispatch missing ItemTraxx retention checks on GitHub
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=true
+User=itx-retention-dispatch
+LoadCredentialEncrypted=app:/etc/credstore.encrypted/itx-retention-timer
+ExecStart=/usr/bin/python3 -IB /opt/itemtraxx/retention/dispatch.py --scheduled
+TimeoutStartSec=120
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

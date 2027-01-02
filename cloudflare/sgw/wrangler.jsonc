@@ -2,6 +2,7 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "itemtraxx-sgw",
   "main": "worker.mjs",
+  "logpush": true,
   "compatibility_date": "2026-11-20", // compatibility date for the worker
   "compatibility_flags": ["nodejs_compat"],
   // Preview builds have no production keys or KV binding.
@@ -21,10 +22,12 @@
     }
   ],
   "observability": {
+    "enabled": true,
+    "redact_query_string": true,
     "logs": {
-      "enabled": false,
+      "enabled": true,
       "head_sampling_rate": 1,
-      "invocation_logs": true,
+      "invocation_logs": false,
       "persist": true
     },
     "traces": {

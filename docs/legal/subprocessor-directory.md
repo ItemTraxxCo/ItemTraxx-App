@@ -1,12 +1,12 @@
 # ItemTraxx Subprocessor Directory
 
-**Last updated:** November 27, 2026  
+**Last updated:** January 1, 2027\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com
 
 ItemTraxx uses the service providers below to deliver the Service. This directory lists every provider that may process personal information on behalf of ItemTraxx and its customers, what it does, and what information it can receive. It covers Customer Data across customer workspaces (such as asset records, borrower and checkout history, and account data for administrators and users). It supports the commitments in our [Privacy Policy](privacy-policy.md), [Student Privacy Notice and FERPA / SOPIPA Compliance Addendum](student-privacy-notice.md), and customer [Data Processing Addendum](dpa.md).
 
-For educational customers subject to FERPA, SOPIPA, or related student privacy standards, our [Student Privacy Notice and FERPA / SOPIPA Compliance Addendum](student-privacy-notice.md) also applies. In those workspaces, Supabase, Cloudflare, and Google Cloud are the only subprocessors authorized to store or process Student Data. Operational alerts, telemetry, and error logs do not contain borrower or student records. Customers are advised not to submit borrower or student personal data through support channels
+For educational customers subject to FERPA, SOPIPA, or related student privacy standards, our [Student Privacy Notice and FERPA / SOPIPA Compliance Addendum](student-privacy-notice.md) also applies. In those workspaces, Supabase, Cloudflare, and Google Cloud are the only subprocessors authorized to store or process Student Data. We design alerts, telemetry, and error logs to exclude borrower and student records. Please do not include borrower or student personal information in support messages or voluntary survey responses.
 
 ## 1. Subprocessors
 
@@ -17,11 +17,11 @@ For educational customers subject to FERPA, SOPIPA, or related student privacy s
 | **Google Cloud** | Runs the scheduled database backup and restore-verification jobs for disaster recovery | Copies of the data held in Supabase, including Student Data, while a backup is created, encrypted, verified, and briefly retained in encrypted form | [[BACKUP_LOCATION]] |
 | **Vercel** | Web application hosting and, with consent, web analytics | Request metadata; page-view and page-speed data | Global edge network |
 | **Better Auth, Inc.** | Sign-in security services | Sign-in event data such as email, IP address, and device signals | United States |
-| **PostHog** | Security and operational monitoring; product analytics with consent | Operational and diagnostic information; product usage and session replay data only with consent | United States |
+| **PostHog** | Security monitoring, product analytics, diagnostics, and optional surveys | Server-side security telemetry, voluntary survey responses, and, with the relevant consent, product usage, browser exceptions, diagnostic logs, and masked session replays | United States |
 | **Intercom** | Customer support messaging | IP address, device metadata, cookies; for signed-in users, name, email address, and support messages | United States |
 | **Resend** | Transactional and support email | Staff and administrator email addresses and names, the content of sign-in, invitation, password-reset, verification, and notification emails, and delivery status; no borrower data | United States |
-| **Slack** | Internal operational notifications and alert routing | System status notifications, technical error summaries, and inbound support/sales inquiries | United States |
-| **incident.io** | Security and uptime incident alerting | Operational telemetry, system event metadata, and technical diagnostics (no student or borrower data) | European Union |
+| **Slack** | Internal notifications and team coordination | System status and deployment updates, technical error summaries, request and workspace IDs, support and sales notifications, and voluntary survey feedback | United States |
+| **incident.io** | Security and availability alerts and incident response | Technical issue summaries, system events, request IDs, pseudonymous identifiers, infrastructure monitoring alerts, and incident records | European Union |
 
 ## 2. Tools that do not receive customer data
 
@@ -40,3 +40,4 @@ Our source control, build, operational-health, and security tools (such as GitHu
 |---|---|
 | November 4, 2026 | Initial publication of this directory. |
 | November 27, 2026 | Moved encrypted database backup storage from GitHub to Cloudflare (US-West); moved automated restore verification to the dedicated Google Cloud backup host; removed GitHub from the subprocessor list (GitHub no longer receives or stores Customer Data or Student Data). |
+| January 1, 2027 | Clarified how PostHog, Slack, and incident.io handle diagnostics, notifications, and voluntary survey feedback. No providers were added or replaced. |

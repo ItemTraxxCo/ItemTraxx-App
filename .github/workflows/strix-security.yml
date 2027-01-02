@@ -315,10 +315,6 @@ jobs:
             done
           fi
 
-          response_summary=""
-          if [[ -s "$response_file" ]]; then
-            response_summary="$(tr '\r\n' '  ' < "$response_file" | sed -E 's/[[:space:]]+/ /g' | cut -c1-500)"
-          fi
           retry_after="$(awk 'BEGIN {IGNORECASE=1} /^retry-after:/ {sub(/\r$/, ""); sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$headers_file" 2>/dev/null | sed -E 's/[^0-9A-Za-z .:+-]/_/g' | cut -c1-100 || true)"
           {
             echo "model=${NVIDIA_NIM_MODEL}"
@@ -342,9 +338,6 @@ jobs:
             fi
             if [[ -n "$retry_after" ]]; then
               echo "retry_after=${retry_after}"
-            fi
-            if [[ -n "$response_summary" ]]; then
-              echo "response=${response_summary}"
             fi
           } > "$summary_file"
 
@@ -384,9 +377,6 @@ jobs:
           fi
           echo "failure_class=$failure_class" >> "$GITHUB_OUTPUT"
           echo "NVIDIA NIM preflight failed: ${failure_class} (HTTP ${status_code}, curl ${curl_exit_code}) after ${attempt} attempt(s). Strix will not start." >&2
-          if [[ -n "$response_summary" ]]; then
-            echo "NVIDIA NIM response (truncated): ${response_summary}" >&2
-          fi
           if [[ -n "$retry_after" ]]; then
             echo "NVIDIA NIM Retry-After: ${retry_after}" >&2
           fi
@@ -399,7 +389,7 @@ jobs:
               echo "Provider \`Retry-After\`: \`${retry_after}\`."
             fi
             echo
-            echo "The preflight log and response are attached to the workflow artifact."
+            echo "Numeric preflight diagnostics are included in the workflow artifact."
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
@@ -488,22 +478,39 @@ jobs:
           print(f"Validated {len(reports)} complete Strix coverage report(s).")
           PY
 
+      # Keep headers, provider bodies, raw scanner output and working files ephemeral.
+      - name: Select safe Strix diagnostics
+        if: ${{ always() && steps.strix-harness-guard.outputs.paused != 'true' }}
+        env:
+          SCAN_EXIT: ${{ steps.strix-scan.outputs.exit_code }}
+          COMPLETE: ${{ steps.strix-coverage.outputs.complete }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          report = {"coverage_complete": os.environ["COMPLETE"] == "true"}
+          if os.environ["SCAN_EXIT"].isdigit():
+              report["scan_exit"] = int(os.environ["SCAN_EXIT"])
+          probe = root / "nvidia-nim-preflight.log"
+          if probe.is_file():
+              for line in probe.read_text(errors="replace").splitlines():
+                  match = re.fullmatch(r"((?:route_|control_)?(?:http_status|curl_exit_code)|attempts|polls)=([0-9]{1,6})", line)
+                  if match:
+                      report[match[1]] = int(match[2])
+          (root / "strix-diagnostics.json").write_text(json.dumps(report))
+          PYTHON
+
       - name: Upload Strix results
         if: ${{ always() && steps.strix-harness-guard.outputs.paused != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
           name: strix-results-${{ github.run_id }}
           path: |
-            strix_runs/
-            ${{ runner.temp }}/nvidia-nim-preflight.log
-            ${{ runner.temp }}/nvidia-nim-response.json
-            ${{ runner.temp }}/nvidia-nim-route-headers.txt
-            ${{ runner.temp }}/nvidia-nim-route-response.json
-            ${{ runner.temp }}/nvidia-nim-control-headers.txt
-            ${{ runner.temp }}/nvidia-nim-control-response.json
-            ${{ runner.temp }}/strix-output.log
-          if-no-files-found: ignore
-          retention-days: 30
+            ${{ runner.temp }}/strix-diagnostics.json
+            ${{ runner.temp }}/strix-pr-comment.md
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Fail on Strix findings or execution error
         if: ${{ always() && (steps.strix-harness-guard.outputs.paused == 'true' || steps.nim-preflight.outputs.ok != 'true' || steps.strix-scan.outputs.exit_code != '0' || steps.strix-coverage.outputs.complete != 'true') }}

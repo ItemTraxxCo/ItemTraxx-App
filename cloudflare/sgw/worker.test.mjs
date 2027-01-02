@@ -531,3 +531,25 @@ test('SGW requires its dedicated secret and ignores retired and unrelated bindin
     assert.deepEqual(seen, ['sb_secret_next']);
   } finally { globalThis.fetch = original; }
 });
+
+test('SGW success logs exclude borrower fields, crypto outputs and workspace identifiers', async t => {
+  store.set(workspace, JSON.stringify(await generateWorkspaceKeys(key, workspace)));
+  t.mock.method(globalThis, 'fetch', async () => Response.json(true));
+  const records = [];
+  for (const name of ['log', 'info', 'warn', 'error', 'debug']) {
+    t.mock.method(console, name, (...args) => records.push(args));
+  }
+  const custom = { ...env, SUPABASE_URL: 'https://test.invalid', SGW_SUPABASE_SECRET_KEY: 'sb_secret_' + crypto.randomUUID() };
+  const send = (path, body) => worker.fetch(request('/v1/crypto/' + path, { workspace_id: workspace, ...body }), custom);
+  try {
+    const payload = { name: 'synthetic-borrower-canary' };
+    const encrypted = await send('encrypt', { id, payload, index_fields: { borrower_id: payload.name } });
+    assert.equal(encrypted.status, 200);
+    const decrypted = await send('decrypt', { items: [{ id, ...await encrypted.json() }] });
+    assert.equal(decrypted.status, 200);
+    assert.ok((await decrypted.json()).items[0].payload.name === payload.name);
+    assert.equal((await send('hash-index', { values: { borrower_id: payload.name } })).status, 200);
+    assert.equal(records.length, 3);
+    assert.ok(records.every(args => args.length === 1 && /^sgw[.]status=200 id=[a-f0-9-]{36}$/.test(args[0])));
+  } finally { store.delete(workspace); }
+});

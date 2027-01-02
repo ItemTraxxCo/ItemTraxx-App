@@ -89,3 +89,15 @@ export function sealItemUpdate(dek, path, update) {
 export async function openItemUpdate(dek, path, envelope) {
   return JSON.parse(decoder.decode(await open(dek, aad('itemtraxx', 'item-update', 1, path), envelope)));
 }
+
+// Keep legal evidence outside the borrower/JIT decryption context.
+const signatoryContext = (workspaceId, acceptanceId) =>
+  aad('itemtraxx', 'legal-signatory', 1, workspaceId, acceptanceId);
+
+export function sealSignatory(dek, workspaceId, acceptanceId, signatory) {
+  return seal(dek, signatoryContext(workspaceId, acceptanceId), encoder.encode(JSON.stringify(signatory)));
+}
+
+export async function openSignatory(dek, workspaceId, acceptanceId, envelope) {
+  return JSON.parse(decoder.decode(await open(dek, signatoryContext(workspaceId, acceptanceId), envelope)));
+}

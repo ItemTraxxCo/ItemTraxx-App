@@ -2,7 +2,7 @@ import { useRouter } from "vue-router";
 
 import { showAppToast } from "../store/appToast";
 
-export const useLogout = () => {
+export const useLogout = (onFailure?: (message: string) => void) => {
   const router = useRouter();
 
   // Returns whether the user confirmed the sign-out prompt, so callers that
@@ -13,7 +13,9 @@ export const useLogout = () => {
     const nextUrl = getPostSignOutUrl();
     const result = await signOut();
     if (!result.ok) {
-      showAppToast("Sign out failed", "Unable to complete logout. Please try again.");
+      const message = "Unable to complete logout. Please try again.";
+      if (onFailure) onFailure(message);
+      else showAppToast("Sign out failed", message);
       return true;
     }
     if (nextUrl.startsWith("http")) window.location.assign(nextUrl);

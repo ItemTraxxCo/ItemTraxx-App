@@ -1,6 +1,7 @@
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { openSignatory, unwrapWorkspaceKeys } from '../../cloudflare/sgw/crypto.mjs';
 
 export async function signIn(browser, stack, user, route, report) {
   const context = await browser.newContext({ baseURL: stack.app, serviceWorkers: 'block' });
@@ -49,8 +50,31 @@ export async function signIn(browser, stack, user, route, report) {
   assert.equal(await page.evaluate(() => '__itemtraxxTest' in window), false);
   await email.fill(user.email);
   await page.getByRole('textbox', { name: /Password/ }).fill(user.password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.waitForURL(stack.app + route);
+  const status = user.role === 'tenant_account' ? null : page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/functions/legal-acceptance' &&
+    response.request().postDataJSON()?.action === 'status');
+  const [response] = await Promise.all([
+    status,
+    page.getByRole('button', { name: 'Sign in', exact: true }).click(),
+    page.waitForURL(stack.app + route),
+  ]);
+  if (response) {
+    assert.equal(response.status(), 200);
+    const { data: { pending } } = await response.json();
+    const organization = user.role === 'workspace_admin';
+    if (pending.length) {
+      const dialog = page.getByRole('dialog', { name: organization ? 'Organization agreement' : 'Individual terms' });
+      if (organization) {
+        await dialog.getByLabel('Full name').fill('Local Signer');
+        await dialog.getByLabel('Work email').fill('signer@example.test');
+      } else {
+        await expect(dialog.getByRole('textbox')).toHaveCount(0);
+      }
+      await dialog.getByRole('checkbox').check();
+      await dialog.getByRole('button', { name: 'Agree and continue' }).click();
+      await expect(dialog).toBeHidden();
+    }
+  }
   console.log('Signed in:', user.role);
   return page;
 }
@@ -187,7 +211,27 @@ export async function journeys({ sql }, stack, users, report, signal) {
       where i.workspace_id='${user.ws}' and i.barcode='ITEM-1';`), 'checkout,return');
     console.log('Offline return and replay confirmed');
     await context.close();
+    const individual = users.individual_account;
+    const personal = await signIn(browser, stack, individual, '/checkout', report);
+    await personal.getByRole('textbox', { name: 'Borrower ID' }).waitFor();
+    assert.equal(sql(`select document_type from public.legal_acceptances
+      where profile_id='${individual.id}' and workspace_id='${individual.ws}'
+      and signatory_ciphertext is null;`), 'terms_of_service');
+    await personal.context().close();
+    console.log('Individual terms confirmed');
     const admin = await signIn(browser, stack, users.workspace_admin, '/admin/return', report);
+    const signer = users.workspace_admin;
+    const evidence = JSON.parse(sql(`select json_agg(a) from public.legal_acceptances a
+      where profile_id='${signer.id}' and workspace_id='${signer.ws}';`));
+    assert.deepEqual(evidence.map(row => row.document_type).sort(), ['dpa', 'terms_of_service']);
+    const { dek } = await unwrapWorkspaceKeys(stack.kek, signer.ws, JSON.parse(await stack.keys.get(signer.ws)));
+    for (const row of evidence) {
+      assert(!JSON.stringify(row).includes('Local Signer') && !JSON.stringify(row).includes('signer@example.test'));
+      assert.deepEqual(await openSignatory(dek, signer.ws, row.id, {
+        ciphertext: row.signatory_ciphertext, nonce: row.signatory_nonce, auth_tag: row.signatory_auth_tag,
+      }), { full_name: 'Local Signer', work_email: 'signer@example.test' });
+    }
+    console.log('Primary admin legal acceptance and encrypted evidence confirmed');
     await admin.getByRole('button', { name: 'Not now', exact: true }).click();
     await admin.getByPlaceholder('Scan or enter barcode').fill('ITEM-2');
     await admin.getByRole('button', { name: 'Add barcode' }).click();

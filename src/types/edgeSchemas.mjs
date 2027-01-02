@@ -217,6 +217,7 @@ const superWorkspaceSchema = z.object({
   purge_state: z.string().optional(),
   primary_admin_profile_id: z.string().nullable().optional(),
   primary_admin_email: z.string().nullable().optional(),
+  signed_paper_dpa: z.boolean().optional(),
   checkout_due_hours: z.number().int().nonnegative().optional(),
   account_category: accountCategorySchema.optional(),
   plan_code: tenantPlanCodeSchema.nullable().optional(),
@@ -225,7 +226,7 @@ const superWorkspaceSchema = z.object({
 
 // Individual accounts use the same private workspace boundary internally,
 // but never expose the implementation slug to an admin or customer.
-const superIndividualAccountSchema = superWorkspaceSchema.omit({ slug: true }).extend({
+const superIndividualAccountSchema = superWorkspaceSchema.omit({ slug: true, signed_paper_dpa: true }).extend({
   account_category: z.literal("individual"),
   max_items: z.number().int().nonnegative().nullable().optional(),
   max_borrowers: z.number().int().nonnegative().nullable().optional(),
@@ -288,6 +289,7 @@ const superWorkspaceRequestSchema = z.discriminatedUnion("action", [
       auth_email: z.string().email(),
       password: z.string().min(8).optional(),
       account_category: workspaceAccountCategorySchema.optional(),
+      signed_paper_dpa: z.boolean().optional(),
       plan_code: tenantPlanCodeSchema.optional(),
     }),
   }),
@@ -295,11 +297,12 @@ const superWorkspaceRequestSchema = z.discriminatedUnion("action", [
     action: z.literal("update_workspace"),
     payload: z.object({
       id: z.string().uuid(),
-      name: z.string().min(1),
-      slug: z.string().min(1),
+      name: z.string().min(1).optional(),
+      slug: z.string().min(1).optional(),
       account_category: workspaceAccountCategorySchema.optional(),
+      signed_paper_dpa: z.boolean().optional(),
       plan_code: tenantPlanCodeSchema.optional(),
-    }),
+    }).refine(p => (p.name && p.slug) || (typeof p.signed_paper_dpa === "boolean" && Object.keys(p).length === 2)),
   }),
   z.object({
     action: z.literal("set_workspace_status"),

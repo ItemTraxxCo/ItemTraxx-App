@@ -8,5 +8,5 @@ Deno.test("super workspace mutation keeps primary reassignment super-admin scope
   assertStringIncludes(source, 'action === "create_individual_account"');
   assertStringIncludes(source, 'Use the individual account manager for individual accounts.');
   assertStringIncludes(source, 'const internalSlug = `individual-${crypto.randomUUID()}`');
-  assertStringIncludes(source, 'const { slug: _internalSlug, ...account } = row');
+  assertStringIncludes(source, 'const { slug: _internalSlug, signed_paper_dpa: _paperDpa, ...account } = row');
 });

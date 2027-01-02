@@ -94,7 +94,11 @@ For rollout, apply the acceptance migrations, mark any signed paper DPAs, deploy
 
 ### Paper DPA coverage
 
-An operator with private schema access can mark a workspace after confirming the signed agreement. In psql, set the `workspace_id` variable to its UUID and run the following statement.
+For rollout, apply `20270102020000_super_workspace_paper_dpa.sql` before deploying `super-workspace-mutate`, then release the Super Admin UI. The function uses the migration for workspace reads, saves and audit logging.
+
+After confirming the signed agreement, open **Super Admin → Workspaces**. Choose **New workspace** or select an existing workspace and choose **Manage → Edit workspace**. Under **Legal**, check **Signed paper DPA on file** and save. Clear the checkbox and save to remove coverage. The checkbox reflects paper agreements only. Workspaces that predate rollout remain exempt either way.
+
+For a manual change with private schema access, set the psql `workspace_id` variable to the workspace UUID and run the following statement.
 
 ```sql
 insert into private.signed_paper_dpas (workspace_id)

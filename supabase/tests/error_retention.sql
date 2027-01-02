@@ -1,6 +1,7 @@
 -- Standalone fixture for scripts/retention/test-db.sh only.
 \set ON_ERROR_STOP on
 create role anon;
+create role supabase_read_only_user;
 create role authenticated;
 create role service_role bypassrls;
 create schema auth;
@@ -45,6 +46,7 @@ create table public.email_delivery_logs(id uuid primary key default gen_random_u
 insert into public.client_error_reports(title, message, reason) values ('recent','x','x');
 \ir ../migrations/20270102010000_error_retention.sql
 \ir ../migrations/20270102030500_retention_export_attestation.sql
+\ir ../migrations/20270102031000_retention_monitor_health.sql
 begin;
 set local timezone='Pacific/Auckland';
 insert into public.workspaces default values;
@@ -133,6 +135,12 @@ do $$ begin
 end $$;
 -- Exercise the same read-only query that Actions sends to the Management API.
 insert into cron.job_run_details select jobid, now(), 'failed' from cron.job;
+set local role supabase_read_only_user;
+do $$ begin
+ assert not has_function_privilege(current_user,'retention_internal.due()','execute');
+ assert not has_function_privilege(current_user,'retention_internal.cleanup()','execute');
+ assert not has_function_privilege('authenticated','retention_internal.health()','execute');
+end $$;
 create temporary view health as
 -- include monitor.sql
 do $$begin

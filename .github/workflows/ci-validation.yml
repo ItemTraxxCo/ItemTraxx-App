@@ -123,7 +123,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: >-
           node --test scripts/ci-codeql-isolation.test.mjs scripts/edge-proxy-audit-contract.test.mjs
-          scripts/install-scripts.test.mjs scripts/supabase-version.test.mjs tests/integration/*.test.mjs
+          scripts/install-scripts.test.mjs scripts/supabase-version.test.mjs tests/integration/*.test.mjs scripts/retention/*.test.mjs
+
+      - name: Verify retention with disposable PostgreSQL
+        if: ${{ !cancelled() }}
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          bash scripts/retention/test-db.sh
+          python3 -B scripts/retention/test_export.py
 
       - name: Verify env parity
         if: ${{ !cancelled() }}
@@ -220,7 +227,7 @@ jobs:
         run: node scripts/check-deno-coverage.mjs
 
       - name: Test SGW locally
-        run: node --test cloudflare/sgw/worker.test.mjs
+        run: node --test cloudflare/sgw/worker.test.mjs cloudflare/sgw/observability.test.mjs
 
   worker-typecheck:
     name: Cloudflare Worker typecheck
@@ -346,7 +353,7 @@ jobs:
           name: perf-report
           path: artifacts/perf-report.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 90
 
   typecheck:
     name: App typecheck
@@ -441,7 +448,7 @@ jobs:
         # the suite mocks network calls and never contacts these origins.
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
-          VITE_SUPABASE_ANON_KEY: ci-test-anon-key
+          VITE_SUPABASE_PUBLISHABLE_KEY: ci-test-anon-key
           VITE_EDGE_PROXY_URL: https://proxy.example.com
           VITEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: npm run test:unit -- --shard="$VITEST_SHARD"
@@ -704,7 +711,7 @@ jobs:
           name: trivy-fs-report
           path: trivy-report.txt
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 90
 
       - name: Summarize Trivy report
         if: always()
@@ -902,7 +909,7 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 90
 
       - name: Save Chrome and Playwright browser cache
         if: ${{ !cancelled() && steps.playwright-cache.outputs.cache-hit != 'true' && matrix.shard == 1 }}
@@ -973,7 +980,7 @@ jobs:
           name: playwright-report
           path: playwright-report
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 90
 
       # Failure alerting runs in the trusted workflow_run workflow so this
       # PR-controlled runner never receives incident.io credentials.

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import {
   mockUnauthenticatedSession,
+  mockAcceptedTerms,
   navigateApp,
   waitForPublicAuthBootstrap,
 } from "./helpers/testHarness";
@@ -33,6 +34,7 @@ const createState = (): AdminOpsState => ({
 });
 
 const installSystemStatusMock = async (context: BrowserContext) => {
+  await mockAcceptedTerms(context);
   await context.route(/\/functions(?:\/v1)?\/system-status(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,

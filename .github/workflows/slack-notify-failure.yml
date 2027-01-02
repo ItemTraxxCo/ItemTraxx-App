@@ -86,7 +86,7 @@ jobs:
           }
           EOF
           )"
-          curl -fsSL -X POST "$SLACK_WEBHOOK_URL" \
+          curl -fsSL --max-redirs 0 -X POST "$SLACK_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             --data "$PAYLOAD"
 

@@ -1,5 +1,5 @@
 import { itemUpdates, purgeItemUpdates } from './itemUpdates.mjs';
-import { blindIndexes, decryptPayload, encryptPayload, generateWorkspaceKeys, unwrapWorkspaceKeys } from './crypto.mjs';
+import { blindIndexes, decryptPayload, encryptPayload, generateWorkspaceKeys, sealSignatory, unwrapWorkspaceKeys } from './crypto.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();
@@ -45,6 +45,14 @@ async function readBody(request, limit) {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
+function coordinatorKey(env) {
+  const key = env.SGW_SUPABASE_SECRET_KEY;
+  if (typeof key !== 'string' || !/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error('Invalid coordinator credential');
+  }
+  return key;
+}
+
 function rpcUrl(env, rpcName) {
   const base = new URL(env.SUPABASE_URL);
   const local = env.SGW_LOCAL_DEV === 'true' && base.protocol === 'http:' && base.hostname === '127.0.0.1' && !!base.port;
@@ -59,7 +67,8 @@ export function coordinatorUrl(env) {
 async function coordinate(action, workspaceId, env) {
   const response = await fetch(coordinatorUrl(env), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json', apikey: coordinatorKey(env) },
     body: JSON.stringify({ p_workspace_id: workspaceId, p_action: action }),
     signal: AbortSignal.timeout(5000),
   });
@@ -72,7 +81,8 @@ async function coordinate(action, workspaceId, env) {
 async function verifyJitTicketWithCoordinator(claims, requiredScope, env) {
   const response = await fetch(rpcUrl(env, 'verify_jit_support_ticket'), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY },
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json', apikey: coordinatorKey(env) },
     body: JSON.stringify({
       p_ticket_id: claims.tid,
       p_token_jti: claims.jti,
@@ -102,25 +112,16 @@ async function verifyJitTicketToken(token, workspaceId, requiredScope, env, veri
     return false;
   }
   if (!object(header) || !object(claims) || header.typ !== 'itx-jit+jwt') return false;
-  const legacy = header.alg === 'ES256';
-  if (!legacy && header.alg !== 'ES384') return false;
-  const namedCurve = legacy ? 'P-256' : 'P-384';
-  const hash = legacy ? 'SHA-256' : 'SHA-384';
+  if (header.alg !== 'ES384') return false;
   const signingInput = encoder.encode(`${parts[0]}.${parts[1]}`);
   try {
-    const split = env.ITX_JIT_TICKET_ES384_PUBLIC_JWK !== undefined;
-    const raw = split
-      ? (legacy ? env.ITX_JIT_TICKET_PUBLIC_JWK : env.ITX_JIT_TICKET_ES384_PUBLIC_JWK)
-      : (legacy && env.ITX_JIT_TICKET_PREVIOUS_PUBLIC_JWK?.trim()) || env.ITX_JIT_TICKET_PUBLIC_JWK;
-    const jwk = JSON.parse(raw);
-    if (!object(jwk) || jwk.kty !== 'EC' || jwk.crv !== namedCurve || jwk.d !== undefined ||
-        (jwk.alg !== undefined && jwk.alg !== header.alg) ||
-        (jwk.kid !== undefined && (typeof jwk.kid !== 'string' || !jwk.kid.trim()))) return false;
-    // Pre-rollover ES256 tickets never carried a kid.
-    if (split && !legacy && !jwk.kid) return false;
-    if (!(legacy && header.kid === undefined) && header.kid !== jwk.kid) return false;
-    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve }, false, ['verify']);
-    if (!await crypto.subtle.verify({ name: 'ECDSA', hash }, key, signature, signingInput)) return false;
+    const jwk = JSON.parse(env.ITX_JIT_TICKET_ES384_PUBLIC_JWK);
+    if (!object(jwk) || jwk.kty !== 'EC' || jwk.crv !== 'P-384' || jwk.alg !== 'ES384' ||
+        jwk.d !== undefined || (jwk.use !== undefined && jwk.use !== 'sig') || !jwk.x || !jwk.y ||
+        typeof jwk.kid !== 'string' || !jwk.kid || jwk.kid.trim() !== jwk.kid ||
+        header.kid !== jwk.kid) return false;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-384' }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-384' }, key, signature, signingInput)) return false;
   } catch {
     return false;
   }
@@ -180,7 +181,8 @@ export async function handleRequest(
     : env.KMS_INTERNAL_SECRET;
   if (typeof secret !== 'string' || secret.length < 32 || !await equalSecret(supplied, `Bearer ${secret}`)) return json(401, { error: 'Unauthorized' });
   const isUpdate = path === '/v1/crypto/item-updates';
-  if (!isUpdate && !['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
+  const isSignatory = path === '/v1/crypto/legal-signatory';
+  if (!isUpdate && !isSignatory && !['/v1/crypto/encrypt', '/v1/crypto/decrypt', '/v1/crypto/hash-index', '/v1/crypto/jit/encrypt', '/v1/crypto/jit/decrypt', '/v1/kms/generate-tenant-keys', '/v1/kms/revoke-tenant-keys'].includes(path)) return json(404, { error: 'Not found' });
   if (env.SGW_RESTORE_HOLD === 'true') return json(503, { error: 'Gateway temporarily unavailable' });
   let body;
   try { body = await readBody(request, isUpdate ? 960000 : 65536); } catch { return json(400, { error: 'Invalid request' }); }
@@ -242,6 +244,11 @@ export async function handleRequest(
       return json(200, { status: provision ? 'active' : 'revoked' });
     } catch { return json(503, { error: 'Lifecycle operation incomplete; reconciliation required' }); }
   }
+  if (isSignatory && (typeof body.id !== 'string' || !UUID.test(body.id) ||
+      typeof body.full_name !== 'string' || !body.full_name.trim() || body.full_name.length > 160 ||
+      typeof body.work_email !== 'string' || !body.work_email.trim() || body.work_email.length > 254)) {
+    return json(400, { error: 'Invalid signatory' });
+  }
   if (isUpdate && (typeof body.item_id !== 'string' || !UUID.test(body.item_id))) return json(400, { error: 'Invalid item' });
   const cryptoOp = path === '/v1/crypto/jit/encrypt'
     ? 'encrypt'
@@ -265,6 +272,12 @@ export async function handleRequest(
     if (wrapped === null) return json(404, { error: 'Workspace key unavailable' });
     const kek = Uint8Array.from(atob(env.MASTER_KEK), (char) => char.charCodeAt(0));
     const keys = await unwrapWorkspaceKeys(kek, body.workspace_id, JSON.parse(wrapped));
+    if (isSignatory) {
+      const envelope = await sealSignatory(keys.dek, body.workspace_id, body.id.toLowerCase(), {
+        full_name: body.full_name, work_email: body.work_email,
+      });
+      return json(200, { ...envelope, key_version: 1 });
+    }
     if (isUpdate) return json(200, await itemUpdates(env.ITEM_UPDATES, keys.dek, body, nowMs));
     if (cryptoOp === 'encrypt') return json(200, { ...await encryptPayload(keys.dek, body.workspace_id, body.id, body.payload), ...await blindIndexes(keys.pepper, body.index_fields ?? {}) });
     if (cryptoOp === 'hash-index') return json(200, await blindIndexes(keys.pepper, body.values));
@@ -272,4 +285,18 @@ export async function handleRequest(
     return json(200, { items });
   } catch { return json(500, { error: 'Cryptographic operation failed' }); }
 }
-export default { fetch: (request, env) => handleRequest(request, env) };
+// Never pass requests, routes, headers, exception strings, crypto material or
+// response bodies into telemetry. Only the status and a fresh correlation ID.
+export async function observedFetch(request, env) {
+  let response;
+  try {
+    response = await handleRequest(request, env);
+  } catch {
+    response = json(500, { error: 'Gateway operation failed' });
+  }
+  const record = 'sgw.status=' + response.status + ' id=' + crypto.randomUUID();
+  if (response.status >= 500) console.error(record);
+  else console.info(record);
+  return response;
+}
+export default { fetch: observedFetch };

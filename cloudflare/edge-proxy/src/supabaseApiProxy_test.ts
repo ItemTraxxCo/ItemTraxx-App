@@ -63,7 +63,7 @@ Deno.test("Data API proxy rejects legacy Supabase cookies", async () => {
       request,
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         SESSION_REFRESH_RATE_LIMITER: {
           limit: () => Promise.resolve({ success: true }),
         },
@@ -99,7 +99,7 @@ Deno.test("successful targeted item reads create signed, actor-scoped audit requ
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-audit-1",
@@ -174,7 +174,7 @@ Deno.test("item status-history reads are sent to the audit endpoint", async () =
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-history-audit",
@@ -208,7 +208,7 @@ Deno.test("ID-filtered activity reads are classified as targeted reads", async (
       }),
       {
         SUPABASE_URL: "https://example.supabase.co",
-        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
         ITX_EDGE_PROXY_SHARED_SECRET: "shared-test-secret",
       } as Env,
       "request-activity-target-audit",
@@ -221,5 +221,65 @@ Deno.test("ID-filtered activity reads are classified as targeted reads", async (
   }
   if (auditBody?.action !== "read_item_target") {
     throw new Error("An explicit item-ID filter must be classified as a targeted read on activity endpoints");
+  }
+});
+
+Deno.test("activity audit binds every log identity without forwarding history contents", async () => {
+  const originalFetch = globalThis.fetch;
+  const bodies: Array<{
+    activity_logs?: Record<string, { workspace_id: string; log_ids: string[] }>;
+    returned_item_ids: string[];
+  }> = [];
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const bytes = init?.body as Uint8Array;
+    const text = new TextDecoder().decode(bytes);
+    if (bytes.byteLength > 64 * 1024 || text.includes("sensitive-note")) {
+      throw new Error("invalid audit payload");
+    }
+    bodies.push(JSON.parse(text));
+    return Response.json({});
+  }) as typeof fetch;
+  const ws = crypto.randomUUID();
+  const item = crypto.randomUUID();
+  const row = { id: crypto.randomUUID(), item_id: item, workspace_id: ws, note: "sensitive-note" };
+  const sibling = { ...row, id: crypto.randomUUID() };
+  const path = "/rest/v1/item_logs";
+  const send = async (rows: Record<string, unknown>[], select = "id,workspace_id,item_id") => {
+    bodies.length = 0;
+    await auditSuccessfulSupabaseRead(
+      new Request("https://edge.example" + path + "?select=" + select),
+      {
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_" + crypto.randomUUID(),
+        ITX_EDGE_PROXY_SHARED_SECRET: crypto.randomUUID(),
+      } as Env,
+      crypto.randomUUID(), path, crypto.randomUUID(), Response.json(rows),
+    );
+    if (!bodies.length) throw new Error("expected a bounded audit payload");
+  };
+  try {
+    await send([row, sibling], "id,workspace_id,item_id,checked_out_by,action_type,action_time,performed_by,item:item_id(name,barcode)");
+    assertEquals(bodies[0].activity_logs, { [item]: { workspace_id: ws, log_ids: [row.id, sibling.id] } },
+      "keep every log ID for a shared item");
+    for (const incomplete of [
+      { ...sibling, workspace_id: crypto.randomUUID() },
+      { ...sibling, id: undefined },
+      { ...sibling, workspace_id: undefined },
+    ]) {
+      await send([row, incomplete]);
+      assertEquals(bodies[0].activity_logs, {}, "a mixed or incomplete group cannot clear an item");
+      assertEquals(bodies[0].returned_item_ids, [item], "never discard the returned target");
+    }
+    await send([row], "id,workspace_id,item_id,id:performed_by");
+    assertEquals(bodies[0].activity_logs, {}, "aliased columns cannot establish log identity");
+    const items = Array.from({ length: 101 }, () => crypto.randomUUID());
+    const many = Array.from({ length: 1000 }, (_, i) =>
+      ({ ...row, id: crypto.randomUUID(), item_id: items[Math.min(i, 100)] }));
+    await send(many);
+    assertEquals(bodies.flatMap((body) => body.returned_item_ids), items, "each item audited once");
+    assertEquals(bodies.flatMap((body) => Object.values(body.activity_logs ?? {}).flatMap((g) => g.log_ids)),
+      many.map((entry) => entry.id), "all log IDs survive batching");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

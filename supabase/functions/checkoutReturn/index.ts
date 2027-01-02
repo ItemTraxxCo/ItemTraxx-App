@@ -1,7 +1,8 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { onlineCheckoutBatchEnabled } from "../_shared/checkoutBatch.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import {
@@ -89,8 +90,8 @@ serve((req) => withRequestSpan(req, "POST /functions/checkoutReturn", async (spa
     }
 
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const publishableKey = Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const publishableKey = getSupabasePublishableKey();
+    const serviceKey = getSupabaseSecretKey();
 
     if (!supabaseUrl || !publishableKey || !serviceKey) {
       return jsonResponse(500, { error: "Server misconfiguration" });

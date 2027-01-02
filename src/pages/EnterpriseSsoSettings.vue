@@ -556,7 +556,7 @@ class SsoManagementRequestError extends Error {
 
 const fetchProviders = async () => {
   const query = organizationId.value ? `?organizationId=${encodeURIComponent(organizationId.value)}` : "";
-  const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers${query}`, { credentials: "include" });
+  const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers${query}`, { redirect: "error", credentials: "include" });
   if (!response.ok) throw new SsoManagementRequestError(response.status);
   const data = await response.json() as { organizationId?: string | null; providers?: Provider[] };
   providers.value = data.providers ?? [];
@@ -695,7 +695,7 @@ const removeProvider = async (id: string) => {
   message.value = "";
   error.value = false;
   try {
-    const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers?providerId=${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include" });
+    const response = await fetch(`${edgeOrigin}/api/itemtraxx/sso/providers?providerId=${encodeURIComponent(id)}`, { method: "DELETE", redirect: "error", credentials: "include" });
     if (!response.ok) {
       error.value = true;
       message.value = "Unable to remove SSO connection";

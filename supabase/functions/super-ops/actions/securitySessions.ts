@@ -135,6 +135,7 @@ const requestPasskeyAuth = async (
     const response = await fetch(
       `${context.supabaseUrl.replace(/\/+$/, "")}/auth/v1/passkeys/${path}`,
       {
+        redirect: "error",
         method: "POST",
         headers: {
           Authorization: `Bearer ${context.accessToken}`,

@@ -7,7 +7,8 @@ declare
 begin
   foreach col in array array[
     'profile_id', 'workspace_id', 'document_type', 'document_version',
-    'document_hash', 'ip_address', 'user_agent', 'accepted_at'
+    'document_hash', 'ip_address', 'user_agent', 'accepted_at',
+    'signatory_ciphertext', 'signatory_nonce', 'signatory_auth_tag', 'signatory_key_version'
   ] loop
     if not exists (
       select 1 from information_schema.columns
@@ -21,9 +22,19 @@ begin
     raise exception 'legal_document_versions registry missing';
   end if;
 
+  if to_regprocedure('public.record_legal_acceptance(uuid,text,text,text,text,text,text)') is not null
+     or has_table_privilege('service_role', 'public.legal_acceptances', 'INSERT')
+     or has_table_privilege('service_role', 'private.pre_rollout_legal_workspaces', 'INSERT')
+     or has_table_privilege('authenticated', 'private.pre_rollout_legal_workspaces', 'INSERT')
+     or has_table_privilege('anon', 'private.pre_rollout_legal_workspaces', 'INSERT')
+     or has_table_privilege('authenticated', 'private.signed_paper_dpas', 'INSERT')
+     or has_table_privilege('anon', 'private.signed_paper_dpas', 'INSERT') then
+    raise exception 'acceptance or exemption write bypass';
+  end if;
+
   foreach fn in array array[
     'public.list_pending_legal_acceptances(uuid)',
-    'public.record_legal_acceptance(uuid,text,text,text,text,text,text)'
+    'public.record_legal_acceptance(uuid,uuid,jsonb,text,text)'
   ] loop
     if to_regprocedure(fn) is null then
       raise exception 'missing function %', fn;

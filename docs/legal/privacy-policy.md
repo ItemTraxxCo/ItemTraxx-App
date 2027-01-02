@@ -1,6 +1,6 @@
 # ItemTraxx Privacy Policy
 
-**Effective date:** [[EFFECTIVE_DATE]]  
+**Effective date:** January 1, 2027\
 **Provider:** [[ENTITY_DESCRIPTION]] ("ItemTraxx," "we," "us")  
 **Contact:** privacy@itemtraxx.com · [[MAILING_ADDRESS]]
 
@@ -21,13 +21,13 @@ ItemTraxx plays two different roles, and the rules differ for each.
 
 | Data | What it is |
 |---|---|
-| **Borrower records** | A borrower **username** and **borrower ID**. By default ItemTraxx generates both: a random codename such as `TideFox481` and a random ID such as `4821KQ`. A Customer administrator can instead type or import their own values, up to 40 characters. ItemTraxx has no fields for a borrower's email address, phone number, date of birth, grade, photo, or address. |
+| **Borrower records** | A Customer administrator enters a **borrower name** (a single name, a first and last name, or a pseudonym) and an **external borrower ID**, such as a library card number. The administrator can also enter an **optional email address** and choose which staff accounts can lend items to the borrower. We encrypt the name, external ID and any email address at rest in the borrower record. |
 | **Checkout history** | Which borrower checked out or returned which item, when, and which staff account recorded it. |
 | **Items** | Item names, barcodes, serial numbers, notes, status, and status history. |
 | **Workspace settings** | Plan limits, due-date rules, feature settings, and organization name and logo. |
 | **Audit entries** | Records of administrative actions in the workspace. |
 
-Customers decide whether borrower usernames and IDs are real names or student numbers. We recommend that they use the generated codenames. A codename is **pseudonymous, not anonymous**: the Customer keeps the information that links a codename to a person. We therefore treat all borrower data as personal information, and as Student Data (as defined in Part B of the [Student Privacy Notice](student-privacy-notice.md)) where the Customer is a school.
+We recommend using a pseudonym and a code when those are enough to identify the borrower. Leave the email field blank unless it is needed for inventory management. A Customer may be able to link a code to a person, so we treat borrower records as personal information. When a school records information about a student, we treat it as Student Data under Part B of the [Student Privacy Notice](student-privacy-notice.md).
 
 ### 2.2 Account and sign-in information (staff, administrators, individual users)
 
@@ -48,13 +48,19 @@ When you make a cookie choice we store it in your browser and keep a record on o
 
 See Section 4. With your consent we collect page views, a pseudonymous identifier (and, once you sign in, your account ID and role), diagnostic logs, and, if you enable both options, privacy-masked session replays.
 
+If you choose to answer a survey, PostHog collects your feedback. We may share your responses with our team in Slack to improve the Service.
+
 ### 2.6 Security and operations data (collected automatically)
 
 To keep the Service secure and running, our infrastructure records: IP address, request URL path, HTTP method, response status, user agent, request IDs, and rate-limiting signals. Our servers also send operational security telemetry to PostHog, our logging and monitoring provider: the request route, method, status, timing, request ID, and user agent, edge-function logs, keyed one-way hashes of the IP address and session credential (rather than the raw values, although the hashes still identify a device to us), and, for rejected or suspicious requests, field names and short snippets of the rejected input with emails and tokens redacted. This server-side telemetry is strictly necessary for security monitoring and infrastructure integrity, so it is always on and is not controlled by the cookie banner. It is separate from client-side analytics, session replay, and user-behavior tracking in your browser, which stay off unless you consent (Section 4). Bot-protection services process your IP address and browser signals on sign-in and password-reset forms to tell people from automated traffic.
 
+We use Slack and incident.io to coordinate responses to outages, security events, and technical failures. Alerts may include a short issue description, a page path, a status code, a request or workspace ID, or a pseudonymous identifier. We design these alerts to exclude borrower records. Please do not include Student Data in support messages or survey responses.
+
 ### 2.7 Error reports
 
-When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is **always on** and is not controlled by the cookie banner. A report can include the error title, message, and reason, the error name, a stack trace, technical context, the page address (origin and path only, without query parameters), your browser's user agent, the environment and release version, your role, the workspace ID, and whether you are on a workspace address. Reports are stored in our database (Supabase), and a short summary (report ID, error name, environment, release, role, workspace ID, and request ID) is posted to our internal Slack channel. Reports are linked to a workspace, not to a borrower, and are designed to exclude borrower data. The free-text fields are length-limited and stripped of control characters but are not otherwise filtered, so if a failure message happened to contain personal information it could be included. To prevent abuse we rate-limit submissions, and we store with each report a one-way hash of a network identifier derived from your IP address (not the address itself) and a one-way hash used for rate limiting. If you have turned on **Diagnostics** (Section 4.2), console and network diagnostics, with sensitive values redacted, are attached to the report as well. Error reports are not sent to PostHog.
+When the app hits a failure, it sends an error report to our own servers. We treat this as essential operational reporting, so it is **always on** and is not controlled by the cookie banner. A report can include the error title, message, and reason, the error name, a stack trace, technical context, the page address (origin and path only, without query parameters), your browser's user agent, the environment and release version, your role, the workspace ID, and whether you are on a workspace address. We store the report in Supabase. Our internal Slack notification includes the report ID, error name, environment, release, role, workspace ID when available, and request ID. It omits the error message, stack trace, and attached console and network diagnostics. We associate reports with a workspace when we can and design them to exclude borrower data. The free-text fields are length-limited and stripped of control characters but are not otherwise filtered, so if a failure message happened to contain personal information it could be included. To prevent abuse we rate-limit submissions, and we store with each report a one-way hash of a network identifier derived from your IP address (not the address itself) and a one-way hash used for rate limiting. If you have turned on **Diagnostics** (Section 4.2), console and network diagnostics, with sensitive values redacted, are attached to the report as well. We do not send this report to PostHog.
+
+With **Diagnostics** enabled, PostHog may separately record a browser exception from the same failure. PostHog can send a summary of the issue to Slack or incident.io to help us investigate. Section 6 explains how long we keep reports, telemetry, and operational notifications.
 
 
 ## 3. How we use information
@@ -95,8 +101,8 @@ We use **no advertising, remarketing, or social-media tracking cookies or pixels
 A banner offers "Essential only," "Accept all," or custom choices:
 
 - **Analytics** controls PostHog page views and identity, Vercel Analytics, and Speed Insights.
-- **Diagnostics** controls PostHog diagnostic logging, and whether console and network diagnostics are attached to an error report. It does **not** control the core error report described in Section 2.7, which is essential operational reporting.
-- **Session replay** records only when **both** Analytics and Diagnostics are on. Replay masks all form inputs and any element we mark as sensitive, which includes borrower usernames and IDs, email addresses, passwords, one-time codes, and security settings. It does not record request headers or bodies.
+- **Diagnostics** controls PostHog diagnostic logging and browser exception tracking, and whether console and network diagnostics are attached to an error report. It does **not** control the core error report described in Section 2.7, which is essential operational reporting.
+- **Session replay** records only when **both** Analytics and Diagnostics are on. Replay masks all form inputs and any element we mark as sensitive, which includes borrower names and external IDs, email addresses, passwords, one-time codes, and security settings. It does not record request headers or bodies.
 
 Until you opt in, none of these tools load or store identifiers. To change your mind, clear the `itemtraxx.com` cookies in your browser (or email privacy@itemtraxx.com); the banner then appears again. When a choice is withdrawn, recording stops and analytics storage is cleared in that browser, across `itemtraxx.com` subdomains. Your choice is stored for one year, after which we ask again.
 
@@ -142,6 +148,7 @@ We will update this table before adding a new service provider that handles Work
 | Administrative audit entries | 730 days (super-administrator entries 1,095 days) |
 | Archived or cancelled workspaces | A 30-day recovery period, then an automated job permanently deletes the workspace data, its staff accounts, support requests and attachments, email delivery logs, and error reports, and records a deletion certificate (workspace name and counts only). Backups age out on the schedule in the next row. |
 | Error reports | [[ERROR_REPORT_RETENTION_DAYS]] days, or until the workspace is permanently deleted, whichever comes first |
+| Internal operational notifications and incident records | We keep limited alerts, technical summaries, and incident history for as long as reasonably needed to troubleshoot failures, maintain reliability, and investigate security issues, subject to our providers’ retention settings. These records may outlast the original report. The error-report deadline above still applies to any copy of the full report. |
 | Backups | Overwritten on a rolling schedule of [[BACKUP_RETENTION_DAYS]] days |
 | Anonymous cookie-consent records | 730 days |
 | Offline checkout packs | Expire within 24 hours; the server record is deleted 7 days after expiry |
@@ -157,7 +164,9 @@ We may keep information longer when the law requires or when needed to resolve a
 
 ## 7. Security
 
-ItemTraxx protects information with measures including: encryption in transit (HTTPS with HSTS preload); encryption at rest by our hosting providers; workspace isolation enforced in the database with row-level security; service-only access for data changes; passwords of at least 12 characters, passkeys, and optional two-factor authentication; step-up verification for privileged actions; session revocation; bot protection and rate limiting on public forms; a content security policy; encrypted offline storage; continuous automated security testing and periodic third-party assessments; and an internal incident-response process. No online service is perfectly secure.
+Before saving a borrower record, ItemTraxx encrypts the borrower's name, external ID and optional email address with a key specific to the workspace. Authorized staff can view these details in the app when their permissions allow it.
+
+Other safeguards include encryption in transit (HTTPS with HSTS preload); encryption at rest by our hosting providers; workspace isolation enforced in the database with row-level security; service-only access for data changes; passwords of at least 12 characters, passkeys, and optional two-factor authentication; step-up verification for privileged actions; session revocation; bot protection and rate limiting on public forms; a content security policy; encrypted offline storage; continuous automated security testing and periodic third-party assessments; and an internal incident-response process. No online service is perfectly secure.
 
 If a security incident affects your personal information, we will notify affected Customers and individuals as required by law, including California Civil Code section 1798.82. When we hold data on a Customer's behalf we notify the Customer without undue delay after we confirm the incident, so it can meet its own obligations: within 72 hours of confirmation for Student Data, and within [[OTHER_DATA_INCIDENT_NOTICE]] for other Customer Data, as set out in the Data Processing Addendum and the Student Data Addendum.
 
@@ -199,7 +208,7 @@ This table summarizes what we collect, why, and how long we keep it, in the last
 | Commercial information | Plan and order records, sales inquiries | Billing, sales follow-up, record keeping | While needed for business and legal records |
 | Audio, visual, or similar information | Screenshots you upload to support | Handle your support request | As in Section 6 |
 | Professional information | Organization and role | Provide the Service and customer support | While the account is active |
-| Student Data | Borrower usernames, borrower IDs, and checkout history entered by a school | Collected on behalf of the school, for educational inventory purposes only | As in Section 6 and the [Student Privacy Notice](student-privacy-notice.md) |
+| Student Data | Borrower names or pseudonyms, external borrower IDs, optional email addresses, access settings and checkout history recorded by a school | Collected on behalf of the school, for educational inventory purposes only | As in Section 6 and the [Student Privacy Notice](student-privacy-notice.md) |
 
 We collect no biometric, health, or precise-location information and no sensitive personal information as defined by the CCPA/CPRA. We draw no inferences for profiling.
 

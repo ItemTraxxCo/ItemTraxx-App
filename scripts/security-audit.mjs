@@ -105,9 +105,9 @@ run(
   ["--test", join(scriptDirectory, "npm-audit-gate.test.mjs")],
 );
 run(
-  "testing .env.example contract",
+  "testing environment and credential transport contracts",
   runtime.nodePath,
-  ["--test", join(scriptDirectory, "env-example-contract.test.mjs")],
+  ["--test", join(scriptDirectory, "env-example-contract.test.mjs"), join(scriptDirectory, "credential-transport.test.mjs")],
 );
 run(
   "npm audit (moderate+)",
@@ -132,7 +132,7 @@ console.log("No unsafe eval/new Function patterns found.");
 console.log("[security] checking sample env file for committed private keys");
 const secretMatches = findMatches(
   join(repositoryRoot, ".env.example"),
-  /sb_secret_|SUPABASE_SERVICE_ROLE_KEY=.+|CLOUDFLARE_API_TOKEN=.+/,
+  /sb_secret_|(?:SGW_SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)=.+|CLOUDFLARE_API_TOKEN=.+/,
 );
 failOnMatches("Potential private secret assignment in .env.example", secretMatches);
 console.log("No private secret assignments found in .env.example.");

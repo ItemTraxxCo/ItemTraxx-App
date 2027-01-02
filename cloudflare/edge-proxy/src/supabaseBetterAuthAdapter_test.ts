@@ -1,7 +1,71 @@
-import { passkey } from "@better-auth/passkey";
+import { passkey } from "./passkey.ts";
 import { passkeyUsagePlugin, recordPasskeyUsage } from "./passkeyUsage.ts";
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { supabaseBetterAuthAdapter } from "./supabaseBetterAuthAdapter.ts";
+import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { createBetterAuthDataClient, resolveBetterAuthDataKey, supabaseBetterAuthAdapter } from "./supabaseBetterAuthAdapter.ts";
+
+Deno.test("Better Auth requires the dedicated secret even if a retired binding is still present", () => {
+  const rollback = { SUPABASE_SERVICE_ROLE_KEY: "test.legacy.jwt" };
+  const modern = { SUPABASE_SECRET_KEY: "sb_secret_test-only" };
+  assertThrows(() => resolveBetterAuthDataKey({ ...rollback, SUPABASE_SECRET_KEY: undefined }), Error, "configuration is missing");
+  assertEquals(resolveBetterAuthDataKey(modern), modern.SUPABASE_SECRET_KEY);
+  assertEquals(resolveBetterAuthDataKey({ ...rollback, ...modern }), modern.SUPABASE_SECRET_KEY);
+  assertThrows(() => resolveBetterAuthDataKey({}), Error, "configuration is missing");
+  for (const invalid of ["", " ", "sb_secret_", "sb_publishable_test", "test.legacy.jwt", "sb_secret_a b"]) {
+    assertThrows(() => resolveBetterAuthDataKey({ ...rollback, SUPABASE_SECRET_KEY: invalid }),
+      Error, "Invalid Better Auth Data API secret configuration");
+  }
+});
+
+Deno.test("Better Auth Data API strips synthetic bearers and preserves user JWTs", async () => {
+  const original = globalThis.fetch;
+  const requests: Request[] = [];
+  globalThis.fetch = ((input, init) => {
+    requests.push(new Request(input, init));
+    return Promise.resolve(Response.json([]));
+  }) as typeof fetch;
+  try {
+    const url = "https://example.supabase.co";
+    const modern = "sb_secret_test-only";
+    const legacy = "test.legacy.jwt";
+    const client = createBetterAuthDataClient(url, modern);
+    await client.from("session").select("id");
+    await client.schema("public").rpc("test_rpc", { test: true });
+    await client.from("user").select("id").setHeader("Authorization", "Bearer test.user.jwt");
+    assertThrows(() => createBetterAuthDataClient(url, legacy), Error, "Invalid Better Auth");
+    assertEquals(requests.length, 3);
+    for (const request of requests) {
+      assertEquals(request.redirect, "manual");
+      assertEquals(request.headers.get("apikey"), modern);
+      assertEquals(request.headers.get("x-client-info"), "itemtraxx-better-auth-server");
+    }
+    assertEquals(requests.map(r => r.headers.get("authorization")),
+      [null, null, "Bearer test.user.jwt"]);
+    assertEquals(requests[0].headers.get("accept-profile"), "better_auth");
+    assertEquals(requests[1].headers.get("content-profile"), "public");
+    assertEquals(await requests[1].json(), { test: true });
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+Deno.test("A rejected modern key does not retry with another credential", async () => {
+  const original = globalThis.fetch;
+  const seen: string[] = [];
+  globalThis.fetch = ((input, init) => {
+    seen.push(new Request(input, init).headers.get("apikey") ?? "");
+    return Promise.resolve(Response.json({ message: "Unauthorized" }, { status: 401 }));
+  }) as typeof fetch;
+  try {
+    const key = resolveBetterAuthDataKey({
+      SUPABASE_SECRET_KEY: "sb_secret_invalid",
+    });
+    const result = await createBetterAuthDataClient("https://example.supabase.co", key).from("user").select("id");
+    assertEquals(result.status, 401);
+    assertEquals(seen, ["sb_secret_invalid"]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 
 type RecordedCall = { method: string; args: unknown[] };
 

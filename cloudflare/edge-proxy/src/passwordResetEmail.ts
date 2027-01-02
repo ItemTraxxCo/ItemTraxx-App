@@ -1,6 +1,7 @@
 import {
   applyEmailTheme,
   buildEmailBrandHeaderHtml,
+  buildEmailCopyrightHtml,
   withEmailBrandLogoAttachment,
 } from "../../../supabase/functions/_shared/emailBranding.ts";
 
@@ -94,7 +95,7 @@ export const buildPasswordResetEmail = ({
                   <a href="${CONTACT_SUPPORT_URL}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  &copy; 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>

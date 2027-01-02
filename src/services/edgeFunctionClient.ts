@@ -28,16 +28,6 @@ import { getEdgeFunctionsBaseUrl } from "./edgeUrls";
 import { captureHandledRequestFailure, capturePostHogLog } from "./posthogDiagnostics";
 import { createRequestId } from "./requestId";
 
-const getDefaultHeaders = (accessToken?: string) => {
-  const headers: Record<string, string> = {};
-
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
-
-  return headers;
-};
-
 const EDGE_FUNCTION_TIMEOUT_MS = 10000;
 const isTenantDisabledError = (payload: unknown) => {
   const parsed = payload as { error?: string; message?: string } | null;
@@ -48,11 +38,9 @@ const isTenantDisabledError = (payload: unknown) => {
 const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
   functionName: string,
   options: EdgeFunctionOptions<TBody>,
-  accessTokenOverride?: string,
-  baseUrlOverride?: string,
   retryCount = 0,
 ) => {
-  const baseUrl = baseUrlOverride ?? getEdgeFunctionsBaseUrl();
+  const baseUrl = getEdgeFunctionsBaseUrl();
   if (!baseUrl) {
     return {
       ok: false,
@@ -63,14 +51,14 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
   }
 
   const method = options.method ?? "POST";
-  const accessToken = accessTokenOverride ?? options.accessToken;
+  const accessToken = options.accessToken;
   const extraHeaders = options.headers ?? {};
   const hasExtraHeaders = Object.keys(extraHeaders).length > 0;
   const useSimpleCorsRequest = Boolean(
     !accessToken && !hasExtraHeaders && options.avoidCorsPreflight !== false,
   );
   const headers: Record<string, string> = {
-    ...getDefaultHeaders(accessToken),
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...extraHeaders,
   };
   const requestId = createRequestId();
@@ -85,7 +73,7 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
   const fetchUrl = baseUrl.startsWith("/")
     ? `${requestUrl.pathname}${requestUrl.search}`
     : requestUrl.toString();
-  const init: RequestInit = { method, headers };
+  let body: string | undefined;
 
   if (options.body !== undefined && method !== "GET") {
     // `text/plain` is a CORS-safelisted content type. The Worker and the
@@ -94,27 +82,29 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
     headers["Content-Type"] = useSimpleCorsRequest
       ? "text/plain;charset=UTF-8"
       : "application/json";
-    init.body = JSON.stringify(options.body);
+    body = JSON.stringify(options.body);
   }
 
   try {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), EDGE_FUNCTION_TIMEOUT_MS);
     let response: Response;
+    let parsed: unknown = null;
     try {
       response = await fetch(fetchUrl, {
-        ...init,
+        method, headers, body,
+        redirect: "error",
         credentials: "include",
         signal: controller.signal,
       });
+      // Headers can arrive before the body. Keep the deadline until both arrive.
+      try {
+        parsed = await response.json();
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+      }
     } finally {
       window.clearTimeout(timeoutId);
-    }
-    let parsed: unknown = null;
-    try {
-      parsed = await response.json();
-    } catch {
-      parsed = null;
     }
 
     const payload = parsed as { error?: string; message?: string } | null;
@@ -220,20 +210,11 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
         error_code: errorCode,
       },
     });
-    if (isAbortError) {
-      return {
-        ok: false,
-        status: 0,
-        data: null,
-        error: "Request timed out. Please try again.",
-        requestId,
-      };
-    }
     return {
       ok: false,
       status: 0,
       data: null,
-      error: "Network request failed.",
+      error: isAbortError ? "Request timed out. Please try again." : "Network request failed.",
       requestId,
     };
   }
@@ -243,7 +224,7 @@ export const invokeEdgeFunction = async <TData = unknown, TBody = unknown>(
   functionName: string,
   options: EdgeFunctionOptions<TBody> = {}
 ): Promise<EdgeFunctionResult<TData>> => {
-  let current = await requestEdgeFunction<TData, TBody>(functionName, options);
+  const current = await requestEdgeFunction<TData, TBody>(functionName, options);
   const method = options.method ?? "POST";
 
   if (
@@ -251,7 +232,7 @@ export const invokeEdgeFunction = async <TData = unknown, TBody = unknown>(
     current.status === 0 &&
     current.error.toLowerCase().includes("timed out")
   ) {
-    return requestEdgeFunction<TData, TBody>(functionName, options, undefined, undefined, 1);
+    return requestEdgeFunction<TData, TBody>(functionName, options, 1);
   }
 
   return current;

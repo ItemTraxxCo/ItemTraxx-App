@@ -1,6 +1,7 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { isKillSwitchWriteBlocked } from "../_shared/killSwitch.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
@@ -133,8 +134,8 @@ serve(async (req) => {
     if (!authHeader) return json(401, { error: "Unauthorized" });
     const token = authHeader.replace(/^Bearer\s+/i, "").trim(),
       url = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL"),
-      publishable = Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY"),
-      service = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      publishable = getSupabasePublishableKey(),
+      service = getSupabaseSecretKey();
     if (!url || !publishable || !service) {
       return json(500, { error: "Server misconfiguration" });
     }
@@ -172,23 +173,37 @@ serve(async (req) => {
       p = (body.payload && typeof body.payload === "object"
         ? body.payload
         : {}) as Record<string, unknown>;
+    const paperDpa = p.signed_paper_dpa;
+    if (paperDpa !== undefined && (
+      typeof paperDpa !== "boolean" || !["create_workspace", "update_workspace"].includes(action)
+    )) {
+      return json(400, { error: "Invalid signed paper DPA setting." });
+    }
+    const saveWorkspaceSettings = (
+      id: string, name: string | null, slug: string | null, policy: ReturnType<typeof policyValues> | null,
+    ) => admin.rpc("super_save_workspace_settings", {
+      p_workspace_id: id,
+      p_actor_id: user.id,
+      p_name: name,
+      p_slug: slug,
+      p_policy: policy,
+      p_signed_paper_dpa: paperDpa ?? null,
+    });
     const startAudit = async (
       actionType: string,
       workspaceId: string | null,
       metadata: Record<string, unknown> = {},
     ) => {
-      const { data, error } = await admin.from("super_admin_audit_logs").insert({
-        actor_id: user.id,
-        actor_email: user.email ?? null,
-        action_type: actionType,
-        target_type: "workspace",
-        target_id: workspaceId,
-        metadata: { ...metadata, audit_stage: "started" },
-      }).select("id").single();
-      if (error || !data?.id) {
+      const { data, error } = await admin.rpc("super_start_workspace_audit", {
+        p_actor_id: user.id,
+        p_action: actionType,
+        p_workspace_id: workspaceId,
+        p_metadata: metadata,
+      });
+      if (error || typeof data !== "string" || !data) {
         throw new Error("Unable to write Super Admin audit log.");
       }
-      return data.id as string;
+      return data;
     };
     const completeAudit = async (
       auditId: string,
@@ -197,7 +212,7 @@ serve(async (req) => {
     ) => {
       const { error } = await admin.from("super_admin_audit_logs").update({
         target_id: workspaceId,
-        metadata: { ...metadata, audit_stage: "completed" },
+        metadata: { ...metadata, actor_profile_id: user.id, audit_stage: "completed" },
       }).eq("id", auditId);
       if (error) {
         // The durable started record remains as evidence of the attempted
@@ -207,7 +222,7 @@ serve(async (req) => {
     };
     const load = async (id?: string) => {
       let q = admin.from("workspaces").select(
-        "id,name,slug,status,primary_admin_profile_id,archived_at,purge_after,purge_state,created_at,workspace_policies(account_category,plan_code,max_items,max_borrowers,checkout_due_hours,feature_flags,contact_name,support_email,billing_email,billing_status,renewal_date,invoice_reference)",
+        "id,name,slug,status,primary_admin_profile_id,archived_at,purge_after,purge_state,created_at,signed_paper_dpa,workspace_policies(account_category,plan_code,max_items,max_borrowers,checkout_due_hours,feature_flags,contact_name,support_email,billing_email,billing_status,renewal_date,invoice_reference)",
       ).order("created_at", { ascending: false });
       if (id) {
         q = q.eq("id", id);
@@ -255,7 +270,7 @@ serve(async (req) => {
     };
     const individualAccountView = (row: any) => {
       if (!row) return row;
-      const { slug: _internalSlug, ...account } = row;
+      const { slug: _internalSlug, signed_paper_dpa: _paperDpa, ...account } = row;
       return account;
     };
     const loadIndividualAccount = async (id: string) => {
@@ -584,11 +599,8 @@ serve(async (req) => {
       if (policy.account_category === "individual") {
         return json(400, { error: "Use the individual account manager for individual accounts." });
       }
-      const auditId = await startAudit("create_workspace", null, {
-        name,
-        slug,
-        account_category: policy.account_category,
-      });
+      const metadata = { name, slug, account_category: policy.account_category, signed_paper_dpa: paperDpa ?? false };
+      const auditId = await startAudit("create_workspace", null, metadata);
       const provisionKeys = Deno.env.get("ITX_SGW_PROVISION_NEW_WORKSPACES") === "true";
       const lifecycleSecret = Deno.env.get("ITX_SGW_LIFECYCLE_SECRET") ?? "";
       if (provisionKeys && lifecycleSecret.length < 32) return json(503, { error: "Workspace encryption is not configured." });
@@ -600,12 +612,7 @@ serve(async (req) => {
       if (error || !w) {
         return json(400, { error: "Unable to create workspace." });
       }
-      const { error: policyError } = await admin.from("workspace_policies").upsert({
-        workspace_id: w.id,
-        ...policy,
-        updated_by: user.id,
-        updated_at: new Date().toISOString(),
-      });
+      const { error: policyError } = await saveWorkspaceSettings(w.id, name, slug, policy);
       if (policyError) {
         await admin.from("workspaces").delete().eq("id", w.id);
         return json(400, { error: "Unable to create workspace settings." });
@@ -660,38 +667,34 @@ serve(async (req) => {
           });
         } catch { return json(503, { error: "Workspace creation requires administrator reconciliation before use." }); }
       }
-      await completeAudit(auditId, w.id, { name, slug, account_category: policy.account_category });
+      await completeAudit(auditId, w.id, metadata);
       return json(200, { data: (await load(w.id))[0] });
     }
     if (action === "update_workspace") {
-      const id = requireUuid(p.id),
-        name = requireText(p.name, { maxLen: 120 }),
-        slug = requireText(p.slug, {
-          maxLen: 63,
-          pattern: SLUG_PATTERN,
-          transform: "lowercase",
-        }),
-        policy = policyValues(p),
-        current = (await load(id))[0];
-      if (current?.account_category === "individual" || policy.account_category === "individual") {
+      const id = requireUuid(p.id);
+      // A coverage-only edit must never resubmit stale billing, identity or
+      // policy fields. Any other payload still requires full validation.
+      const coverageOnly = typeof paperDpa === "boolean" && Object.keys(p).length === 2;
+      const name = coverageOnly ? null : requireText(p.name, { maxLen: 120 });
+      const slug = coverageOnly ? null : requireText(p.slug, {
+        maxLen: 63,
+        pattern: SLUG_PATTERN,
+        transform: "lowercase",
+      });
+      const policy = coverageOnly ? null : policyValues(p);
+      const current = (await load(id))[0];
+      if (!current) return json(404, { error: "Workspace not found." });
+      if (current.account_category === "individual" || policy?.account_category === "individual") {
         return json(400, { error: "Use the individual account manager for individual accounts." });
       }
-      const auditId = await startAudit("update_workspace", id, {
-        name,
-        slug,
-        account_category: policy.account_category,
-      });
-      const { error } = await admin.from("workspaces").update({ name, slug })
-        .eq("id", id);
-      if (error) return json(400, { error: "Unable to update workspace." });
-      const { error: policyError } = await admin.from("workspace_policies").upsert({
-        workspace_id: id,
-        ...policy,
-        updated_by: user.id,
-        updated_at: new Date().toISOString(),
-      });
-      if (policyError) return json(400, { error: "Unable to update workspace settings." });
-      await completeAudit(auditId, id, { name, slug, account_category: policy.account_category });
+      const metadata = {
+        ...(policy ? { name, slug, account_category: policy.account_category } : {}),
+        ...(paperDpa === undefined ? {} : { signed_paper_dpa: paperDpa }),
+      };
+      const auditId = await startAudit("update_workspace", id, metadata);
+      const { error } = await saveWorkspaceSettings(id, name, slug, policy);
+      if (error) return json(400, { error: "Unable to update workspace settings." });
+      await completeAudit(auditId, id, metadata);
       return json(200, { data: (await load(id))[0] });
     }
     if (action === "set_workspace_status") {

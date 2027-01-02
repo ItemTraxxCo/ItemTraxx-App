@@ -185,3 +185,17 @@ The brief lists 7 checks; "Checks 1-11" in the output instructions has no defini
 - `subprocessor-directory.md`: removed GitHub from Section 1 (`Subprocessors`), updated Section 2 (`Tools that do not receive customer data`), updated intro to name only Supabase, Cloudflare, and Google Cloud for Student Data, updated Cloudflare and Google Cloud rows, and added 2026-11-27 change-log entry.
 - `dpa.md`: updated Annex A `Locations` to remove GitHub backup storage reference (`backups created, verified, and stored in encrypted form in [[BACKUP_LOCATION]]`).
 - `privacy-policy.md`: updated Section 5.1 to list only Supabase, Cloudflare, and Google Cloud for Student Data and state that GitHub does not receive production customer data.
+
+### Borrower identity fields and encryption at rest (2026-12-31, draft for review)
+
+- Updated the Privacy Policy, including the Notice at Collection, and both parts of the Student Privacy Notice to cover borrower names or pseudonyms, external borrower IDs and optional email addresses. The student notice retains the recommendation to leave student email blank. The Terms and Cookie Notice use the same borrower terminology.
+- Updated DPA Section 4 and Annex A to describe those categories and application-level encryption at rest with a separate key for each workspace. Authorized operations can decrypt these fields. The description covers borrower records in the database and makes no guarantee about previously exported data or pre-migration backups.
+- Verified the [borrower form](../src/pages/workspace/admin/Borrowers.vue), [broker](../supabase/functions/crypto-broker/handler.ts), [gateway](../cloudflare/sgw/crypto.mjs) and [November 26 retirement migration](../supabase/migrations/20261126225205_retire_plaintext_borrower_columns.sql). These supersede the November 4 blueprint's assumptions about generated defaults, plaintext columns and the absence of an email field.
+- The five revised borrower-policy documents use `BORROWER_POLICY_EFFECTIVE_DATE`, set to December 31, 2026 in [legalTokens.ts](../src/legal/legalTokens.ts). Only unrevised documents using `EFFECTIVE_DATE` retain November 4, 2026. Acceptance versions are unchanged. Review any notice requirements before release.
+
+### Operational alerts and browser diagnostics (2027-01-01)
+
+- Privacy Policy §§2.5–2.7, 4.2 and 6 distinguish the [essential report and Slack summary](../supabase/functions/client-error-report/index.ts) from [consented browser exceptions](../src/services/posthogService.ts), survey feedback, and incident records. The 90-day report limit, earlier workspace deletion, and PostHog telemetry limit are unchanged. The operational category does not extend retention for historical full copies.
+- Cookie Notice §§2.3 and 3 describe the separate exception path and optional surveys. The client preserves survey progress and display state. The previous blanket statement about surveys and feature flags was inaccurate.
+- Subprocessor Directory §1 and the change log describe existing routes through PostHog, Slack and incident.io. No provider, vendor setting, consent default, Student Data authorization, Terms or DPA acceptance version changed.
+- Review point for counsel under Privacy Policy §12: the retention distinction describes existing practice. Any material change requires prior notice to account administrators. Historical Slack copies outside the searchable window remain unverified.

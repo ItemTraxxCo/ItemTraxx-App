@@ -1,7 +1,8 @@
-import { assertEquals, assertNotEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assertEquals, assertNotEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { normalizeBetterAuthCaptchaRequest } from "./authCaptcha.ts";
 import {
   handleBetterAuthRequest,
+  handleInternalAuthAdminRequest,
   isActiveBetterAuthOrganizationMember,
   isActiveBetterAuthOrganizationActor,
   isActiveBetterAuthOrganizationMutation,
@@ -20,6 +21,76 @@ import {
   canConfigureSso,
   summarizeSso,
 } from "./auth.ts";
+
+Deno.test("Better Auth keeps overlapping requests on their original database credentials", async (t) => {
+  const pair = await crypto.subtle.generateKey({
+    name: "RSASSA-PKCS1-v1_5", modulusLength: 3072, hash: "SHA-256",
+    publicExponent: new Uint8Array([1, 0, 1]),
+  }, true, ["sign", "verify"]);
+  const jwk = async (key: CryptoKey) => JSON.stringify({
+    ...await crypto.subtle.exportKey("jwk", key), kid: "overlap-test",
+  });
+  const base = {
+    SUPABASE_URL: "https://db.example.test",
+    ITX_INTERNAL_AUTH_SECRET: crypto.randomUUID(),
+    BETTER_AUTH_URL: "https://edge.example.test",
+    BETTER_AUTH_SECRET: crypto.randomUUID(),
+    BETTER_AUTH_TRUSTED_ORIGINS: "https://app.example.test",
+    BETTER_AUTH_JWT_ISSUER: "https://edge.example.test",
+    BETTER_AUTH_JWT_AUDIENCE: "authenticated",
+    BETTER_AUTH_JWT_PRIVATE_JWK: await jwk(pair.privateKey),
+    BETTER_AUTH_JWT_PUBLIC_JWK: await jwk(pair.publicKey),
+    BETTER_AUTH_PASSKEY_RP_ID: "example.test",
+    BETTER_AUTH_PASSKEY_ORIGIN: "https://app.example.test",
+  };
+  const run = (req: Request, key?: string) => handleInternalAuthAdminRequest(
+    req, { ...base, SUPABASE_SECRET_KEY: key } as Env,
+  );
+  const request = (name: string) => new Request(base.BETTER_AUTH_URL + "/api/auth/internal-admin", {
+    method: "POST",
+    headers: { "x-itx-internal-auth": base.ITX_INTERNAL_AUTH_SECRET },
+    body: JSON.stringify({ action: "create_organization", workspaceId: crypto.randomUUID(), name, slug: name }),
+  });
+  const modern = "sb_secret_first_same-end";
+  for (const [name, first, second] of [
+    ["missing binding during rotation", modern, undefined],
+    ["restore previous modern key", "sb_secret_second_same-end", modern],
+    ["rotation with matching suffixes", modern, "sb_secret_second_same-end"],
+    ["unchanged binding", modern, modern],
+  ] as const) {
+    await t.step(name, async () => {
+      const original = globalThis.fetch;
+      const seen: string[] = [];
+      globalThis.fetch = (async (input, init) => {
+        const rpc = new Request(input, init);
+        const { p_name } = await rpc.json();
+        const expected = p_name === "early" ? first : second;
+        assertEquals(rpc.url, base.SUPABASE_URL + "/rest/v1/rpc/better_auth_create_organization");
+        assertEquals(rpc.headers.get("apikey") === expected, true);
+        assertEquals(rpc.headers.get("authorization"), null);
+        seen.push(p_name);
+        return Response.json({});
+      }) as typeof fetch;
+      try {
+        const early = request("early");
+        const read = early.json.bind(early);
+        // Finish the second request while the first awaits its body after resolving auth.
+        early.json = async () => {
+          if (second === undefined) {
+            await assertRejects(() => run(request("late")), Error, "configuration is missing");
+          } else {
+            assertEquals((await run(request("late"), second)).status, 200);
+          }
+          return read();
+        };
+        assertEquals((await run(early, first)).status, 200);
+        assertEquals(seen, second === undefined ? ["early"] : ["late", "early"]);
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
+  }
+});
 
 Deno.test("Better Auth member-management routes are closed to workspace actors", () => {
   for (

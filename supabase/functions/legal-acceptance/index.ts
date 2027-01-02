@@ -1,6 +1,7 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { resolveCorsHeaders } from "../_shared/cors.ts";
 import { isAccountTokenBlockedBySessionRevocation } from "../_shared/accountSessions.ts";
 import { isSuperAdminTokenBlockedBySessionRevocation } from "../_shared/superAdminSessions.ts";
@@ -8,11 +9,8 @@ import { getRequestId } from "../_shared/observability.ts";
 import { readJsonBody } from "../_shared/requestBody.ts";
 import { requireTrustedEdgeIngress } from "../_shared/trustedIngress.ts";
 import { ValidationError } from "../_shared/validation.ts";
-import {
-  normalizeClientIp,
-  normalizeUserAgent,
-  parseAcceptLegalDocumentRequest,
-} from "../_shared/legalAcceptance.ts";
+import { normalizeClientIp, normalizeUserAgent } from "../_shared/legalAcceptance.ts";
+import { prepareLegalRecords } from "./records.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Headers":
@@ -49,8 +47,8 @@ serve(async (req) => {
   if (ingressError) return ingressError;
 
   const supabaseUrl = (Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL"))?.trim();
-  const publishableKey = (Deno.env.get("ITX_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY"))?.trim();
-  const serviceKey = (Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"))?.trim();
+  const publishableKey = getSupabasePublishableKey();
+  const serviceKey = getSupabaseSecretKey();
   if (!supabaseUrl || !publishableKey || !serviceKey) {
     return jsonResponse(500, { error: "Server misconfiguration." });
   }
@@ -76,7 +74,7 @@ serve(async (req) => {
     }
     return jsonResponse(400, { error: "Invalid request" });
   }
-  const action = body.action;
+  const action = body?.action;
   if (action !== "status" && action !== "accept") {
     return jsonResponse(400, { error: "Invalid request" });
   }
@@ -110,17 +108,26 @@ serve(async (req) => {
     }
     if (revocation.blocked) return jsonResponse(401, { error: "Session revoked." });
 
-    if (action === "status") {
-      const { data: pending, error: pendingError } = await adminClient.rpc(
-        "list_pending_legal_acceptances",
-        { p_profile_id: data.user.id },
-      );
-      if (pendingError) return jsonResponse(503, { error: "Legal document status unavailable." });
-      return jsonResponse(200, { data: { pending: pending ?? [] } });
+    // Reject a stale tab if the browser session changed since the prompt opened.
+    if (body.expected_profile_id !== profile.id || body.expected_workspace_id !== profile.workspace_id ||
+      body.expected_role !== profile.role) {
+      return jsonResponse(409, { error: "Session changed. Reload the page." });
     }
+    const { data: pending, error: pendingError } = await adminClient.rpc(
+      "list_pending_legal_acceptances",
+      { p_profile_id: data.user.id },
+    );
+    if (pendingError || !Array.isArray(pending)) {
+      return jsonResponse(503, { error: "Legal document status unavailable." });
+    }
+    if (action === "status") return jsonResponse(200, { data: { pending } });
 
-    const accept = parseAcceptLegalDocumentRequest(body);
-    if (!accept) return jsonResponse(400, { error: "Invalid request" });
+    // Only eligible, pending signers can reach the crypto worker.
+    if (!pending.length) return jsonResponse(409, { error: "Please refresh your acceptance status." });
+    const documents = await prepareLegalRecords(body, profile, pending).catch((error) => {
+      if (error instanceof ValidationError) throw error;
+      throw new ValidationError("We couldn’t securely save the signature. Try again or contact support if this continues.", 503);
+    });
 
     // IP and user agent are taken from the trusted edge request, never from
     // the client body, so the audit record cannot be forged by the signer.
@@ -128,23 +135,22 @@ serve(async (req) => {
       "record_legal_acceptance",
       {
         p_profile_id: data.user.id,
-        p_document_type: accept.documentType,
-        p_document_version: accept.documentVersion,
-        p_document_hash: accept.documentHash,
+        p_workspace_id: profile.workspace_id,
+        p_documents: documents,
         p_ip_address: normalizeClientIp(req.headers.get("cf-connecting-ip")),
         p_user_agent: normalizeUserAgent(req.headers.get("user-agent")),
-        p_acceptance_method: "clickwrap",
       },
     );
     if (recordError) {
       // 22023 = unknown/retired version or hash mismatch; 42501 = not applicable.
       const code = (recordError as { code?: string }).code;
       if (code === "22023") return jsonResponse(409, { error: "Document version is not current." });
-      if (code === "42501") return jsonResponse(403, { error: "Document does not apply to this account." });
+      if (code === "42501") return jsonResponse(409, { error: "Please refresh your acceptance status." });
       return jsonResponse(503, { error: "Unable to record acceptance." });
     }
     return jsonResponse(200, { data: recorded });
-  } catch {
+  } catch (error) {
+    if (error instanceof ValidationError) return jsonResponse(error.status, { error: error.message });
     return jsonResponse(500, { error: "Request failed." });
   }
 });

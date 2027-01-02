@@ -18,8 +18,11 @@ preview_urls = false
 # Persist Worker invocation and console logs in Cloudflare Workers Logs.
 # Keep full sampling for the initial rollout; lower this if traffic volume
 # makes log volume or retention cost a concern.
+logpush = true
+
 [observability]
 enabled = true
+redact_query_string = true
 
   [observability.logs]
   invocation_logs = true

@@ -1,3 +1,5 @@
+import "./installFetchGuard.ts";
+import { proxyPublishableKey } from "./publishableKey.ts";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   RATE_LIMIT_RETRY_AFTER_SECONDS,
@@ -440,7 +442,7 @@ export default {
           return handleInternalAuthAdminRequest(tracedRequest, env);
         }
 
-        if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+        if (!env.SUPABASE_URL || !proxyPublishableKey(env)) {
           const response = buildError(
             500,
             "Proxy misconfiguration",

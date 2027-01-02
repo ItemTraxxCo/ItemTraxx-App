@@ -14,7 +14,7 @@ const BRAND_LOGO_URL = import.meta.env.VITE_BRAND_LOGO_LIGHT_URL as string | und
 const loadReceiptLogo = async (): Promise<{ dataUrl: string; width: number; height: number } | null> => {
   if (!BRAND_LOGO_URL) return null;
   try {
-    const response = await fetch(BRAND_LOGO_URL, { mode: "cors" });
+    const response = await fetch(BRAND_LOGO_URL, { mode: "cors", credentials: "omit" });
     if (!response.ok) return null;
     const blob = await response.blob();
     const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -102,15 +102,16 @@ export const downloadTransactionReceiptPdf = async (receipt: TransactionReceipt)
   doc.setFontSize(10);
   doc.text(doc.splitTextToSize(footer, right - left), left, y);
 
+  const generatedAt = new Date();
   const pageCount = doc.getNumberOfPages();
   for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
     doc.setPage(pageNumber);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(110, 118, 131);
-    doc.text("© 2026 ItemTraxx", left, 760);
+    doc.text(`© ${generatedAt.getFullYear()} ItemTraxx`, left, 760);
   }
   doc.setTextColor(0, 0, 0);
 
-  doc.save(`transaction-receipt-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pdf`);
+  doc.save(`transaction-receipt-${generatedAt.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.pdf`);
 };

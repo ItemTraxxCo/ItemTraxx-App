@@ -23,8 +23,24 @@ describe("invokeEdgeFunction CORS transport", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("times out a stalled response body without replaying an acceptance", async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetch).mockImplementationOnce(async (_, init) => ({
+      ...jsonResponse({}),
+      json: () => new Promise((_, reject) => {
+        init!.signal!.addEventListener("abort", () => reject(new DOMException("Timeout", "AbortError")));
+      }),
+    } as unknown as Response));
+    const pending = invokeEdgeFunction("legal-acceptance", { body: { action: "accept" } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(vi.mocked(fetch).mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    await expect(pending).resolves.toMatchObject({ ok: false, status: 0, error: expect.stringContaining("timed out") });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("uses a CORS-simple JSON body by default for cookie-authenticated requests", async () => {
@@ -46,6 +62,7 @@ describe("invokeEdgeFunction CORS transport", () => {
     expect(headers["Content-Type"]).toBe("text/plain;charset=UTF-8");
     expect(headers["x-request-id"]).toBeUndefined();
     expect(init?.credentials).toBe("include");
+    expect(init?.redirect).toBe("error");
     expect(JSON.parse(init?.body as string)).toEqual({ action: "list_workspaces" });
   });
 
@@ -85,6 +102,7 @@ describe("invokeEdgeFunction CORS transport", () => {
     const headers = init?.headers as Record<string, string>;
     expect(headers["x-request-id"]).toBeUndefined();
     expect(init?.credentials).toBe("include");
+    expect(init?.redirect).toBe("error");
   });
 
   it("keeps the authenticated bearer transport and request id when a token is supplied", async () => {
@@ -99,6 +117,7 @@ describe("invokeEdgeFunction CORS transport", () => {
 
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
     const headers = init?.headers as Record<string, string>;
+    expect(init?.redirect).toBe("error");
     expect(headers.Authorization).toBe("Bearer token");
     expect(headers["Content-Type"]).toBe("application/json");
     expect(headers["x-request-id"]).toEqual(expect.any(String));

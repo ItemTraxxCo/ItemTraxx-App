@@ -32,7 +32,13 @@ export const clearCookieConsentCookie = (page: Page) =>
     document.cookie = "itemtraxx-cookie-consent=; Max-Age=0; Path=/; SameSite=Lax";
   });
 
+export const mockAcceptedTerms = async (target: Page | BrowserContext) => {
+  await target.route(/\/functions(?:\/v1)?\/legal-acceptance(?:\?.*)?$/, route =>
+    route.fulfill({ json: { data: { pending: [] } } }));
+};
+
 export const mockSystemStatus = async (page: Page) => {
+  await mockAcceptedTerms(page);
   await page.route(/\/functions(?:\/v1)?\/system-status(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       status: 200,

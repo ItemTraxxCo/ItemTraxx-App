@@ -1,8 +1,14 @@
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 import { serve } from "../_shared/serve.ts";
 import { getExternalAuthUser } from "../_shared/externalAuth.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { createClient } from "../_shared/supabaseClient.ts";
 import { sendLoggedResendEmail } from "../_shared/emailDeliveryLog.ts";
-import { applyEmailTheme, buildEmailBrandHeaderHtml, withEmailBrandLogoAttachment } from "../_shared/emailBranding.ts";
+import {
+  applyEmailTheme,
+  buildEmailBrandHeaderHtml,
+  buildEmailCopyrightHtml,
+  withEmailBrandLogoAttachment,
+} from "../_shared/emailBranding.ts";
 import { resolveEmailAddress, resolveEmailFrom } from "../_shared/emailConfig.ts";
 import {
   formatLoginEmailLocation,
@@ -149,7 +155,7 @@ const buildLoginNotificationHtml = (payload: {
                   <a href="${CONTACT_SUPPORT_URL}" style="color:#171717;text-decoration:underline;text-underline-offset:2px;">Contact support</a>
                 </p>
                 <p style="margin:6px 0 0 0;font-size:12px;line-height:1.6;color:#8b8680;">
-                  &copy; 2026 ItemTraxx Co. All rights reserved.
+                  ${buildEmailCopyrightHtml()}
                 </p>
               </td>
             </tr>
@@ -211,7 +217,7 @@ serve(async (req) => {
     const loginContext = resolveLoginContext(payload.login_location);
 
     const supabaseUrl = Deno.env.get("ITX_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("ITX_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceKey = getSupabaseSecretKey();
     const resendApiKey = Deno.env.get("ITX_RESEND_API_KEY");
     const supportEmail = resolveEmailAddress("support", "ITX_SUPPORT_EMAIL");
     const fromEmail = resolveEmailFrom("notifications");

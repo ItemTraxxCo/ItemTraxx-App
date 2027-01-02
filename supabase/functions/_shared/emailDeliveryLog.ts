@@ -92,6 +92,7 @@ export const sendLoggedResendEmail = async (
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

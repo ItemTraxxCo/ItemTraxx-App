@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "types:check": "wrangler types worker-configuration.d.ts --config wrangler.toml --env-file .dev.vars.example --strict-vars false --check",
+    "types": "wrangler types worker-configuration.d.ts --config wrangler.toml --env-file .dev.vars.example --strict-vars false",
+    "types:check": "npm run types -- --check",
     "deploy": "wrangler deploy --config wrangler.toml",
     "versions:upload": "wrangler versions upload --config wrangler.toml"
   },
@@ -19,7 +20,8 @@
     "@better-auth/sso": "1.7.31",
     "@supabase/supabase-js": "2.121.0",
     "better-auth": "1.7.31",
-    "jose": "6.3.1"
+    "jose": "6.3.1",
+    "reflect-metadata": "0.2.2"
   },
   "devDependencies": {
     "typescript": "~6.0.3",
@@ -40,7 +42,8 @@
     "ws": "8.23.4",
     "zod": "4.6.7",
     "workerd": "1.20261208.1",
-    "@peculiar/utils": "4.1.1",
+    "@peculiar/utils": "4.2.0",
+    "@peculiar/x509": "3.1.1",
     "form-data": "4.0.7"
   }
 }

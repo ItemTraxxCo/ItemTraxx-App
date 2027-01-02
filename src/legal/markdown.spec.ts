@@ -85,6 +85,19 @@ describe("legal markdown pipeline", () => {
     expect(slugifyHeading("9. Billing & Renewal!")).toBe("9-billing-and-renewal");
   });
 
+  it("separates the prospective PostHog window from the existing error-report deadline", async () => {
+    const policy = LEGAL_DOCUMENTS.find(doc => doc.slug === "privacy")!;
+    const dom = html(renderLegalMarkdown(await loadLegalMarkdown(policy)).body);
+    const rows = Array.from(dom.querySelectorAll("tr"));
+    const period = (label: string) =>
+      rows.find(row => row.cells[0]?.textContent?.startsWith(label))?.cells[1]?.textContent;
+    expect(period("Error reports")).toBe("90 days, or until the workspace is permanently deleted, whichever comes first");
+    expect(period("PostHog telemetry")).toContain("up to 3 calendar months");
+    expect(period("PostHog telemetry")).toContain("monthly batches");
+    expect(dom.textContent).toContain("Effective date: January 2, 2027");
+    expect(dom.textContent).toContain("collected on or after January 2, 2027");
+  });
+
   it("renders every registered document without leaving markdown syntax behind", async () => {
     for (const doc of LEGAL_DOCUMENTS) {
       const out = renderLegalMarkdown(await loadLegalMarkdown(doc));

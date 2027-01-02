@@ -199,3 +199,8 @@ The brief lists 7 checks; "Checks 1-11" in the output instructions has no defini
 - Cookie Notice §§2.3 and 3 describe the separate exception path and optional surveys. The client preserves survey progress and display state. The previous blanket statement about surveys and feature flags was inaccurate.
 - Subprocessor Directory §1 and the change log describe existing routes through PostHog, Slack and incident.io. No provider, vendor setting, consent default, Student Data authorization, Terms or DPA acceptance version changed.
 - Review point for counsel under Privacy Policy §12: the retention distinction describes existing practice. Any material change requires prior notice to account administrators. Historical Slack copies outside the searchable window remain unverified.
+
+### PostHog telemetry retention (2027-01-02)
+
+- Privacy Policy §6 clarifies the configured window of up to three calendar months and [PostHog's monthly batch deletion](https://posthog.com/docs/privacy/data-storage). The clarification applies prospectively. It does not extend earlier commitments or the 90-day ItemTraxx error-report period.
+- The Cookie Notice describes browser storage lifetimes. The Subprocessor Directory lists providers and processing purposes. Neither specifies a conflicting telemetry period. No change to processors, consent, acceptance versions or customer notifications.

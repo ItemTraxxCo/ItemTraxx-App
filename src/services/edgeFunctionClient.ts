@@ -89,6 +89,7 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), EDGE_FUNCTION_TIMEOUT_MS);
     let response: Response;
+    let parsed: unknown = null;
     try {
       response = await fetch(fetchUrl, {
         method, headers, body,
@@ -96,14 +97,14 @@ const requestEdgeFunction = async <TData = unknown, TBody = unknown>(
         credentials: "include",
         signal: controller.signal,
       });
+      // Headers can arrive before the body. Keep the deadline until both arrive.
+      try {
+        parsed = await response.json();
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+      }
     } finally {
       window.clearTimeout(timeoutId);
-    }
-    let parsed: unknown = null;
-    try {
-      parsed = await response.json();
-    } catch {
-      parsed = null;
     }
 
     const payload = parsed as { error?: string; message?: string } | null;

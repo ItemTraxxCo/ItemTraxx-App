@@ -2258,6 +2258,9 @@
                       "custom"
                     ]
                   },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
+                  },
                   "plan_code": {
                     "type": "string",
                     "enum": [
@@ -2316,6 +2319,9 @@
                       "custom"
                     ]
                   },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
+                  },
                   "plan_code": {
                     "type": "string",
                     "enum": [
@@ -2330,9 +2336,7 @@
                   }
                 },
                 "required": [
-                  "id",
-                  "name",
-                  "slug"
+                  "id"
                 ],
                 "additionalProperties": false
               }
@@ -2503,6 +2507,9 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "signed_paper_dpa": {
+                      "type": "boolean"
                     },
                     "checkout_due_hours": {
                       "type": "integer",
@@ -3421,6 +3428,9 @@
                       "null"
                     ]
                   },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
+                  },
                   "checkout_due_hours": {
                     "type": "integer",
                     "minimum": 0,
@@ -3548,6 +3558,9 @@
                       "null"
                     ]
                   },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
+                  },
                   "checkout_due_hours": {
                     "type": "integer",
                     "minimum": 0,
@@ -3674,6 +3687,9 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
                   },
                   "checkout_due_hours": {
                     "type": "integer",
@@ -3831,6 +3847,9 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "signed_paper_dpa": {
+                    "type": "boolean"
                   },
                   "checkout_due_hours": {
                     "type": "integer",

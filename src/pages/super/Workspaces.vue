@@ -149,13 +149,13 @@
       :title="creating ? 'New workspace' : 'Edit workspace'"
       @close="closeForm"
     >
-      <form id="workspace-policy" @submit.prevent="creating ? create() : saveEdit()">
+      <form id="workspace-policy" :inert="saving" @submit.prevent="creating ? create() : saveEdit()">
         <WorkspaceFields v-if="creating" v-model="draft" include-credentials />
         <WorkspaceFields v-else v-model="editDraft" />
       </form>
       <template #actions
-        ><button @click="closeForm">Cancel</button
-        ><button class="button-primary" :disabled="saving" type="submit" form="workspace-policy">
+        ><button :disabled="saving" @click="closeForm">Cancel</button
+        ><button class="button-primary" :disabled="saving" type="submit" form="workspace-policy" :formnovalidate="coverageOnly">
           {{ creating ? "Create workspace" : "Save changes" }}
         </button></template
       >
@@ -196,6 +196,7 @@ function choose(id: string) {
   tab.value = "Overview";
 }
 function closeForm() {
+  if (saving.value) return;
   creating.value = false;
   editing.value = null;
   draft.value = blankDraft();
@@ -257,6 +258,7 @@ const blankDraft = (): WorkspaceDraft => ({
   auth_email: "",
   password: "",
   account_category: "workspace",
+  signed_paper_dpa: false,
   plan_code: "workspace_core",
   max_items: null,
   max_borrowers: null,
@@ -402,6 +404,24 @@ const WorkspaceFields = defineComponent({
         input("Renewal date", "renewal_date", "date"),
         input("Invoice reference", "invoice_reference"),
         h("fieldset", { class: "sa-flag-fieldset" }, [
+          h("legend", "Legal"),
+          h("label", { class: "sa-flag-row" }, [
+            h("input", {
+              type: "checkbox",
+              class: "sa-flag-checkbox",
+              checked: props.modelValue.signed_paper_dpa === true,
+              disabled: typeof props.modelValue.signed_paper_dpa !== "boolean",
+              "aria-describedby": "paper-dpa-help",
+              onChange: (event: Event) => update("signed_paper_dpa", (event.target as HTMLInputElement).checked),
+            }),
+            h("span", "Signed paper DPA on file"),
+          ]),
+          h("small", { id: "paper-dpa-help", class: "muted" },
+            typeof props.modelValue.signed_paper_dpa === "boolean"
+              ? "While checked, the primary admin skips the Terms and DPA prompt, including future revisions."
+              : "Paper DPA status unavailable. Reload before changing coverage."),
+        ]),
+        h("fieldset", { class: "sa-flag-fieldset" }, [
           h("legend", "Feature flags"),
           h(
             "div",
@@ -437,8 +457,17 @@ const workspaces = ref<SuperWorkspace[]>([]),
   editing = ref<SuperWorkspace | null>(null);
 const draft = ref(blankDraft()),
   editDraft = ref(blankDraft());
+// WorkspaceFields replaces the draft on every change. Keep the original
+// values so a DPA-only save doesn't validate or rewrite unrelated settings.
+const originalDraft = ref(blankDraft());
+const coverageChanged = computed(() => !!editing.value &&
+  editDraft.value.signed_paper_dpa !== originalDraft.value.signed_paper_dpa);
+const coverageOnly = computed(() => coverageChanged.value &&
+  (Object.keys(originalDraft.value) as (keyof WorkspaceDraft)[]).every(key =>
+    key === "signed_paper_dpa" || editDraft.value[key] === originalDraft.value[key]));
 const workspaceUrl = (slug: string) => `https://${slug}.app.itemtraxx.com`;
 const run = async (operation: () => Promise<void>, success: string) => {
+  if (saving.value) return;
   saving.value = true;
   error.value = "";
   message.value = "";
@@ -471,10 +500,14 @@ const load = async () => {
 };
 const create = () => {
   return run(async () => {
-    await createWorkspace(draft.value);
+    const requested = draft.value.signed_paper_dpa;
+    const created = await createWorkspace(draft.value);
     creating.value = false;
     draft.value = blankDraft();
     await load();
+    if (requested && created?.signed_paper_dpa !== true) {
+      throw new Error("Workspace created, but paper DPA coverage was not confirmed. Check Edit workspace before handoff.");
+    }
   }, "Workspace created. Add its exact origin to the Cloudflare allowlist before handoff.");
 };
 const openEdit = (workspace: SuperWorkspace) => {
@@ -486,14 +519,24 @@ const openEdit = (workspace: SuperWorkspace) => {
   editDraft.value = {
     ...blankDraft(),
     ...workspace,
+    signed_paper_dpa: workspace.signed_paper_dpa,
     account_category,
     feature_flags: { ...defaultFlags(), ...(workspace.feature_flags ?? {}) },
   };
+  originalDraft.value = editDraft.value;
 };
 const saveEdit = () =>
   editing.value &&
   run(async () => {
-    await updateWorkspace({ id: editing.value!.id, ...editDraft.value });
+    const id = editing.value!.id;
+    const { signed_paper_dpa, ...settings } = editDraft.value;
+    const requested = coverageChanged.value ? signed_paper_dpa : undefined;
+    const saved = await updateWorkspace(coverageOnly.value && requested !== undefined
+      ? { id, signed_paper_dpa: requested }
+      : { ...settings, id, ...(requested === undefined ? {} : { signed_paper_dpa: requested }) });
+    if (requested !== undefined && (saved?.id !== id || saved.signed_paper_dpa !== requested)) {
+      throw new Error("Paper DPA change was not confirmed. Reload and check the workspace before retrying.");
+    }
     editing.value = null;
     await load();
   }, "Workspace updated. Redeploy the origin allowlist if its slug changed.");

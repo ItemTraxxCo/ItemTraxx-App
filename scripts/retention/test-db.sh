@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [[ ${1:-} == --docker ]]; then
   # Pass only the SQL fixture and migrations, never project secrets or a db volume.
-  tar -cf - scripts/retention/monitor.sql supabase/tests/error_retention.sql supabase/migrations/{20261104120000_preserve_item_history_on_borrower_purge,20270102010000_error_retention,20270102030500_retention_export_attestation}.sql scripts/retention/test-db.sh |
+  tar -cf - scripts/retention/monitor.sql supabase/tests/error_retention.sql supabase/migrations/{20261104120000_preserve_item_history_on_borrower_purge,20270102010000_error_retention,20270102030500_retention_export_attestation,20270102031000_retention_monitor_health}.sql scripts/retention/test-db.sh |
     docker run --rm --pull=never --network none -i --user postgres --entrypoint bash \
       public.ecr.aws/supabase/postgres:17.11.0.004 -ec 'cd "$(mktemp -d)"; tar -xf -; bash scripts/retention/test-db.sh'
   exit
